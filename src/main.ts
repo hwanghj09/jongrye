@@ -1,13 +1,13 @@
 import './styles.css';
 import { GameAudio } from './audio';
-import { BASE_STUDENT_IDS, ENEMIES, enemyDefense, isExam, mapOfStage, promotionFor, SHOP_STUDENT_IDS, STAGES, STUDENTS, studentUnlocked, type StudentId } from './data';
+import { BASE_STUDENT_IDS, ENEMIES, enemyDefense, isExam, mapOfStage, MAX_MORALE, promotionFor, SHOP_STUDENT_IDS, STAGES, STUDENTS, studentUnlocked, type StudentId } from './data';
 import { deploy, newBattle, promote, sell, snackProfile, startWave, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
 import { BattleHud } from './game/hud';
 import { CHAPTERS } from './game/campaign';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
-import { battlePage, catalog, coin, home, icon, settingsFields, settingsPage } from './views';
+import { battlePage, catalog, coin, home, icon, settingsFields, settingsPage, stageSelect, stageStars } from './views';
 
-type Screen = 'home' | 'shop' | 'codex' | 'settings' | 'battle';
+type Screen = 'home' | 'stages' | 'shop' | 'codex' | 'settings' | 'battle';
 type Panel = 'pause' | 'settings' | 'restart' | 'result' | 'chapter';
 
 class GameApp {
@@ -25,6 +25,7 @@ class GameApp {
   private disposeBoard?: () => void;
   private boardReady = false;
   private replaying = false;
+  private stageChapter = 0;
   private speed = 1;
   private placementSlot: number | null = null;
   private hoveredChoice: StudentId | null = null;
@@ -65,6 +66,7 @@ class GameApp {
 
   private renderScreen(focus = true) {
     if (this.screen === 'home') this.screenRoot.innerHTML = home(this.save);
+    if (this.screen === 'stages') this.screenRoot.innerHTML = stageSelect(this.save, this.stageChapter);
     if (this.screen === 'shop' || this.screen === 'codex') this.screenRoot.innerHTML = catalog(this.screen, this.save, this.flipped);
     if (this.screen === 'settings') this.screenRoot.innerHTML = settingsPage(this.save.options, this.capture);
     if (this.screen === 'battle' && this.battle) {
@@ -174,11 +176,33 @@ class GameApp {
     });
   }
 
-  private exitBattle() {
+  private openStageList(stage = this.save.resume?.stage ?? Math.min(this.save.cleared, STAGES.length - 1)) {
+    this.stageChapter = CHAPTERS.findIndex((_, index) => stage + 1 < (CHAPTERS[index + 1]?.firstStage ?? STAGES.length + 1));
+    this.navigate('stages');
+  }
+
+  private selectStage(stage: number) {
+    if (this.screen !== 'stages' || this.panel || !Number.isInteger(stage) || !STAGES[stage] || stage > this.save.cleared) return;
+    if (stage < this.save.cleared) {
+      this.begin(stage, undefined, true);
+    } else if (this.save.resume?.stage === stage) {
+      this.begin(stage, this.save.resume.battle);
+    } else if (this.save.resume?.battle) {
+      this.showPanel('restart', '이 스테이지를 시작할까요?', `<p class="panel-note">이어하기에 저장된 전투를 새 스테이지로 바꿉니다.</p>
+        <div class="panel-actions"><button type="button" class="button" data-action="panel-back">취소</button>
+        <button type="button" class="button primary" data-action="confirm-stage" data-stage="${stage}">시작</button></div>`);
+    } else {
+      this.begin(stage);
+    }
+  }
+
+  private exitBattle(toStageList = false) {
+    const stage = this.battle?.stage;
     if (this.isBattleActive()) this.persist();
     this.releaseBoard();
     this.hidePanel();
-    this.navigate('home');
+    if (toStageList) this.openStageList(stage);
+    else this.navigate('home');
   }
 
   private updateHud() {
@@ -236,7 +260,7 @@ class GameApp {
 
   private backPanel() {
     if (this.panel === 'settings') this.pause();
-    else if (this.panel === 'result') this.exitBattle();
+    else if (this.panel === 'result') this.exitBattle(this.replaying);
     else this.hidePanel();
   }
 
@@ -370,6 +394,9 @@ class GameApp {
     const battle = this.battle!;
     const stage = STAGES[battle.stage];
     const next = victory && battle.stage + 1 < STAGES.length ? battle.stage + 1 : null;
+    const moraleRatio = battle.hp / MAX_MORALE;
+    const stars = victory ? (moraleRatio >= 0.9 ? 3 : moraleRatio >= 0.5 ? 2 : 1) : 0;
+    if (victory) this.save.stars[battle.stage] = Math.max(stars, this.save.stars[battle.stage]);
     let reward = 0;
     if (!this.replaying) {
       if (victory && this.save.cleared <= battle.stage) {
@@ -381,16 +408,19 @@ class GameApp {
     }
     this.persist();
     this.audio.play(victory ? 'win' : 'lose');
-    const title = victory ? (next === null ? '최후의 종례' : '종례가 울렸다') : '방어선이 무너졌다';
+    const canAdvance = next !== null && this.save.resume?.stage === next;
+    const lastClear = victory && next === null && !this.replaying;
+    const title = victory ? (lastClear ? '최후의 종례' : '종례가 울렸다') : '방어선이 무너졌다';
     const note = victory
-      ? (next === null ? '모든 스테이지를 완료했습니다.' : `${stage.title} 완료`)
+      ? (lastClear ? '모든 스테이지를 완료했습니다.' : `${stage.title} 완료`)
       : battle.loss === 'boss' ? '시험지가 방어선을 통과했습니다.' : '정신력을 모두 잃었습니다.';
     this.showPanel('result', title, `<p class="panel-note">${note}</p>
+      ${victory ? `<p class="result-stars">${stageStars(stars)}</p>` : ''}
       ${reward > 0 ? `<p class="result-reward">${coin()} 상점 코인 <strong>+${reward}</strong></p>` : ''}
       <div class="panel-actions">
-        <button type="button" class="button" data-action="exit">메인 메뉴</button>
-        <button type="button" class="button${next === null ? ' primary' : ''}" data-action="retry">다시 도전</button>
-        ${next !== null ? '<button type="button" class="button primary" data-action="next-stage">다음 스테이지</button>' : ''}
+        ${this.replaying ? '<button type="button" class="button" data-action="exit-stage-list">스테이지 선택</button>' : '<button type="button" class="button" data-action="exit">메인 메뉴</button>'}
+        <button type="button" class="button${canAdvance ? '' : ' primary'}" data-action="retry">다시 도전</button>
+        ${canAdvance ? '<button type="button" class="button primary" data-action="next-stage">다음 스테이지</button>' : ''}
       </div>`);
   }
 
@@ -554,6 +584,22 @@ class GameApp {
     const card = button.dataset.card!;
     switch (action) {
       case 'new': this.audio.play('click'); this.wantStart(); break;
+      case 'stages': this.audio.play('click'); this.openStageList(); break;
+      case 'chapter-page': {
+        const chapter = Number(button.dataset.chapter);
+        if (this.screen !== 'stages' || this.panel || !CHAPTERS[chapter]) break;
+        this.stageChapter = chapter;
+        this.audio.play('flip');
+        this.renderScreen(false);
+        this.screenRoot.querySelector<HTMLElement>('.chapter-tab[aria-current="page"]')?.focus({ preventScroll: true });
+        break;
+      }
+      case 'select-stage': this.audio.play('click'); this.selectStage(Number(button.dataset.stage)); break;
+      case 'confirm-stage': {
+        const stage = Number(button.dataset.stage);
+        if (this.screen === 'stages' && this.panel === 'restart' && stage === this.save.cleared && STAGES[stage]) this.begin(stage);
+        break;
+      }
       case 'start-fresh': this.audio.play('click'); this.begin(0); break;
       case 'continue':
         if (this.save.resume) {
@@ -603,8 +649,11 @@ class GameApp {
         this.showPanel('settings', '설정', settingsFields(this.save.options, 'drawer', null), true);
         break;
       case 'exit': this.audio.play('click'); this.exitBattle(); break;
+      case 'exit-stage-list': this.audio.play('click'); this.exitBattle(true); break;
       case 'next-stage':
-        if (this.panel === 'result' && this.save.resume) this.begin(this.save.resume.stage);
+        if (this.panel === 'result' && this.battle?.mode === 'victory' && this.save.resume?.stage === this.battle.stage + 1) {
+          this.begin(this.save.resume.stage, this.save.resume.battle);
+        }
         break;
       case 'retry':
         if (this.panel === 'result' && this.battle) {

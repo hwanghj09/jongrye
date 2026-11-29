@@ -137,6 +137,38 @@ img { display: block; max-width: 100%; }
 }
 .wallet strong { color: var(--ink); font-size: 1.04rem; font-variant-numeric: tabular-nums; }
 
+.stages-page { max-width: 950px; }
+.chapter-tabs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px; margin-bottom: 12px; }
+.chapter-tabs .chapter-tab { min-width: 0; padding-inline: 0; }
+.chapter-tabs .chapter-tab[aria-current='page'] { color: #fff; background: var(--deep-blue); border-color: var(--deep-blue); }
+.chapter-paper {
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid #9baacf; border-left: 4px double #a85958; border-radius: 4px 8px 6px 4px;
+  background: repeating-linear-gradient(transparent 0 27px, #657ca724 27px 28px), var(--sheet);
+  box-shadow: 3px 4px 0 #43578620;
+}
+.chapter-paper h2 { margin-bottom: 15px; color: var(--deep-blue); font-size: clamp(1.06rem, 2.5vw, 1.4rem); overflow-wrap: anywhere; }
+.stage-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.stage-cell {
+  min-width: 0; display: grid; align-content: start; gap: 4px; padding: 10px;
+  text-align: left; color: var(--deep-blue); background: #faf8ef;
+  border: 1px solid #9baacf; border-radius: 5px 4px 6px 3px;
+}
+.stage-cell:hover:not(:disabled) { border-color: var(--deep-blue); background: #eef1f8; }
+.stage-cell:disabled { background: #efede6; color: #515967; }
+.stage-cell-top, .stage-cell-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 3px 6px; }
+.stage-cell-top, .stage-cell-bottom, .stage-map { font-size: 0.75rem; color: var(--muted); }
+.stage-cell.is-cleared .stage-cell-top .icon { color: var(--red); transform: rotate(-9deg); }
+.stage-cell strong { font-size: 0.91rem; overflow-wrap: anywhere; }
+.stage-map { margin-bottom: 4px; }
+.stage-stars { color: #8b561f; letter-spacing: 0.045em; white-space: nowrap; }
+.stage-stars .empty-stars { color: #747887; }
+.result-stars { margin-top: 9px; font-size: 1.35rem; }
+@media (max-width: 600px) {
+  .chapter-tabs { grid-template-columns: repeat(4, 1fr); }
+  .stage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 .catalog-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 .catalog-item { min-width: 0; --card-ink: #29468e; --card-faint: #7f92c1; }
 .codex-page .catalog-item { --card-ink: #923b42; --card-faint: #bb8d86; }

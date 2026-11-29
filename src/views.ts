@@ -3,6 +3,7 @@ import {
   STUDENTS, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
 import { studentStats, type Battle } from './game/battle';
+import { CHAPTERS } from './game/campaign';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
 
 const paths = {
@@ -53,6 +54,7 @@ export function home(save: Save) {
         <nav class="main-menu" aria-label="메인 메뉴">
           <button type="button" class="menu-button primary" data-action="new">${icon('play')} <span>새로 시작</span>${icon('next', 'menu-end')}</button>
           <button type="button" class="menu-button" data-action="continue"${resume ? '' : ' disabled'}>${icon('resume')} <span>이어서 하기${details}</span>${icon('next', 'menu-end')}</button>
+          <button type="button" class="menu-button" data-action="stages">${icon('book')}<span>스테이지 선택</span>${icon('next', 'menu-end')}</button>
           <div class="menu-tabs">
             <button type="button" data-action="shop">${icon('cards')}<span>캐릭터 상점</span></button>
             <button type="button" data-action="codex">${icon('book')}<span>도감</span></button>
@@ -62,6 +64,40 @@ export function home(save: Save) {
       </div>
     </main>
   </div>`;
+}
+
+export function stageStars(count: number) {
+  return `<span class="stage-stars" role="img" aria-label="별 ${count}개">${'★'.repeat(count)}<span class="empty-stars">${'☆'.repeat(3 - count)}</span></span>`;
+}
+
+export function stageSelect(save: Save, chapterIndex: number) {
+  const chapter = CHAPTERS[chapterIndex];
+  const start = chapter.firstStage - 1;
+  const end = (CHAPTERS[chapterIndex + 1]?.firstStage ?? STAGES.length + 1) - 1;
+  const tabs = CHAPTERS.map((entry, index) => `
+    <button type="button" class="button chapter-tab" data-action="chapter-page" data-chapter="${index}"
+      aria-label="${entry.number}챕터 ${entry.title}"${index === chapterIndex ? ' aria-current="page"' : ''}>${entry.number}</button>`).join('');
+  const stages = STAGES.slice(start, end).map(({ title }, index) => {
+    const stage = start + index;
+    const cleared = stage < save.cleared;
+    const locked = stage > save.cleared;
+    const resume = !cleared && save.resume?.stage === stage && save.resume.battle;
+    return `<button type="button" class="stage-cell${cleared ? ' is-cleared' : ''}" data-action="select-stage" data-stage="${stage}"${locked ? ' disabled' : ''}>
+      <span class="stage-cell-top"><span>${stage + 1} 스테이지</span>${locked ? icon('lock') : cleared ? icon('check') : icon('play')}</span>
+      <strong>${title}</strong>
+      <span class="stage-map">${mapOfStage(stage).name}</span>
+      <span class="stage-cell-bottom">${cleared ? stageStars(save.stars[stage]) : ''}<span>${locked ? '잠김' : cleared ? '재도전' : resume ? '이어서 하기' : '시작'}</span></span>
+    </button>`;
+  }).join('');
+  return `<main class="page stages-page">
+    <div class="page-top">${back()}</div>
+    <h1 class="page-title" data-screen-title tabindex="-1">스테이지 선택</h1>
+    <nav class="chapter-tabs" aria-label="챕터 페이지">${tabs}</nav>
+    <section class="chapter-paper" aria-labelledby="chapter-heading">
+      <h2 id="chapter-heading">${chapter.number}챕터 · ${chapter.title}</h2>
+      <div class="stage-grid">${stages}</div>
+    </section>
+  </main>`;
 }
 
 type Catalog = 'shop' | 'codex';

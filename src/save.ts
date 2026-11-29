@@ -22,6 +22,7 @@ export interface Save {
   unlocked: StudentId[];
   seen: EnemyId[];
   cleared: number;
+  stars: number[];
   resume: { stage: number; battle: Battle | null } | null;
   options: Options;
 }
@@ -47,7 +48,8 @@ export function canBind(code: string): boolean {
 
 function blank(): Save {
   return {
-    version: 1, coins: STARTING_COINS, unlocked: BASE_STUDENT_IDS.filter((kind) => studentUnlocked(kind, [])), seen: [], cleared: 0, resume: null,
+    version: 1, coins: STARTING_COINS, unlocked: BASE_STUDENT_IDS.filter((kind) => studentUnlocked(kind, [])), seen: [],
+    cleared: 0, stars: STAGES.map(() => 0), resume: null,
     options: { master: 85, music: 62, effects: 78, muted: false, keys: defaultKeys() },
   };
 }
@@ -165,6 +167,10 @@ export function loadSave(): Save {
     if (!source || source.version !== 1) return result;
     if (integer(source.coins, 0, 100_000)) result.coins = source.coins;
     if (integer(source.cleared, 0, STAGES.length)) result.cleared = source.cleared;
+    const stars = Array.isArray(source.stars) ? source.stars : [];
+    for (let stage = 0; stage < result.cleared; stage++) {
+      result.stars[stage] = integer(stars[stage], 1, 3) ? stars[stage] : 1;
+    }
     if (Array.isArray(source.unlocked)) {
       const unlocked = new Set([...result.unlocked, ...source.unlocked.filter((id) => validId(id, SHOP_STUDENT_IDS))]);
       if (unlocked.has('sleeper')) unlocked.add('yawnSpreader');
