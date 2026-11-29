@@ -390,7 +390,12 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
           const dy = (to.y - from.y) / length;
           ink.lineStyle(event.kind === 'honor' ? 2.9 : 1.8, color, 0.85 - 0.4 * t);
           ink.lineBetween(x - 18 * dx, y - 18 * dy, x, y);
-          if (event.kind === 'athletics') ink.fillStyle(color, 0.9).fillCircle(x, y, 4);
+          if (event.kind === 'troublemaker') {
+            ink.fillStyle(color, 0.92).fillPoints([
+              { x: x - 6, y: y - 2 }, { x: x - 2, y: y - 6 }, { x: x + 4, y: y - 4 },
+              { x: x + 6, y: y + 2 }, { x: x, y: y + 6 }, { x: x - 5, y: y + 3 },
+            ], true);
+          } else if (event.kind === 'athletics') ink.fillStyle(color, 0.9).fillCircle(x, y, 4);
           else ink.fillStyle(color, 0.9).fillTriangle(x + 4 * dx, y + 4 * dy, x - 5 * dx - 3 * dy, y - 5 * dy + 3 * dx, x - 4 * dx + 3 * dy, y - 4 * dy - 3 * dx);
         } else if (!reducedMotion) {
           const size = 5 + 12 * t;

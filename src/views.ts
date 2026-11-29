@@ -72,23 +72,25 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
   const entries = ids.map((id) => {
     const data = shop ? STUDENTS[id as StudentId] : ENEMIES[id as keyof typeof ENEMIES];
     const base = shop ? BASE_STUDENT_IDS.find((kind) => promotionFor(kind)?.options.includes(id as StudentId)) : undefined;
-    const stats = shop ? studentStats({ kind: id as StudentId, level: base ? MAX_UNIT_LEVEL : 1 }) : undefined;
+    const baseTower = shop && BASE_STUDENT_IDS.includes(id as StudentId);
+    const stats = shop ? studentStats({ kind: id as StudentId, level: base && !baseTower ? MAX_UNIT_LEVEL : 1 }) : undefined;
     const secondary = stats?.range ?? ENEMIES[id as EnemyId].hp;
     const unlocked = shop ? studentUnlocked(id as StudentId, save.unlocked) : save.seen.includes(id as EnemyId);
     const visible = flipped.has(id);
-    const status = unlocked ? (shop ? '보유' : '발견') : '잠김';
+    const available = baseTower || unlocked;
+    const status = unlocked ? (shop ? '보유' : '발견') : baseTower ? '배치 가능' : '잠김';
     const purchase = shop ? STUDENTS[id as StudentId].unlock : 0;
-    return `<article class="catalog-item ${unlocked ? '' : 'is-locked'}">
+    return `<article class="catalog-item ${available ? '' : 'is-locked'}">
       <span class="sr-only" id="status-${id}">${status}</span>
       <button type="button" class="flip-card" data-action="flip" data-card="${id}" aria-label="${data.name} ${visible ? '앞면 보기' : '상세 보기'}" aria-pressed="${visible}" aria-describedby="status-${id}${visible ? ` stats-${id}` : ''}">
         <span class="card-turn">
           <span class="card-face card-front" aria-hidden="${visible}">
-            <span class="card-top"><span>${icon(unlocked ? 'check' : 'lock')}${status}</span>${icon('flip')}</span>
+            <span class="card-top"><span>${icon(available ? 'check' : 'lock')}${status}</span>${icon('flip')}</span>
             <img class="catalog-art" src="${art(id)}" alt="">
             <span class="card-name">${data.name}</span><span class="card-role">${data.role}</span>
           </span>
           <span class="card-face card-back" aria-hidden="${!visible}">
-            <span class="card-top"><span>${icon(unlocked ? 'check' : 'lock')}${status}</span>${icon('flip')}</span>
+            <span class="card-top"><span>${icon(available ? 'check' : 'lock')}${status}</span>${icon('flip')}</span>
             <span class="card-name">${data.name}</span>
             <span class="card-stats" id="stats-${id}">
               <span><small>데미지</small><strong>${(stats?.damage ?? data.damage).toLocaleString('ko-KR')}</strong></span>

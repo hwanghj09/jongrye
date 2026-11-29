@@ -3,7 +3,7 @@
 표지와 전투 토큰은 OpenAI ImageGen으로 만든 프로젝트용 원본이다. 사용자가 제공한 참고 이미지에서 모눈종이, 파란 아군과 붉은 적, 볼펜 선과 빗금 표현을 참고했다. 표지는 WebP로 변환했고, 스프라이트 시트는 투명 여백과 바닥 기준점을 맞춰 개별 WebP로 내보냈다.
 
 - 표지 파일은 [title.webp](../public/art/title.webp)다.
-- 카드와 전투 토큰은 [public/art](../public/art)에 있다. 학생 9종, 학생 6종의 2·3레벨 외형, 간식 병사 3종, 적 8종, 중간고사의 강화 모습과 코인 그림을 사용한다.
+- 카드와 전투 토큰은 [public/art](../public/art)에 있다. 학생 11종, 학생 8종의 2·3레벨 외형, 간식 병사 3종, 적 8종, 중간고사의 강화 모습과 코인 그림을 사용한다. 특기생과 말썽쟁이는 ImageGen으로 1·2·3레벨을 생성하고 잔여 배경 알파를 정리한 뒤 기존 토큰과 발 위치를 맞췄다. [특기생](../public/art/specialist.webp) · [말썽쟁이](../public/art/troublemaker.webp)
 - 제목 글꼴은 Noto Serif KR에서 사용하는 글자만 추출했다. [SIL Open Font License](../public/art/title-serif-OFL.txt)
 
 ## ImageGen 프롬프트

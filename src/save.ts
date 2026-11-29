@@ -47,7 +47,7 @@ export function canBind(code: string): boolean {
 
 function blank(): Save {
   return {
-    version: 1, coins: STARTING_COINS, unlocked: [...BASE_STUDENT_IDS], seen: [], cleared: 0, resume: null,
+    version: 1, coins: STARTING_COINS, unlocked: BASE_STUDENT_IDS.filter((kind) => studentUnlocked(kind, [])), seen: [], cleared: 0, resume: null,
     options: { master: 85, music: 62, effects: 78, muted: false, keys: defaultKeys() },
   };
 }
@@ -109,7 +109,8 @@ function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Batt
     || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every((enemy): enemy is Enemy => validEnemy(enemy, length))) return null;
 
   if (new Set(battle.students.map((unit) => unit.slot)).size !== battle.students.length
-    || battle.students.some((unit) => !unlocked.includes(unit.kind) || !studentUnlocked(studentKind(unit), unlocked))
+    || battle.students.some((unit) => (!BASE_STUDENT_IDS.includes(unit.kind) && !unlocked.includes(unit.kind))
+      || (unit.specialization !== undefined && !studentUnlocked(unit.specialization, unlocked)))
     || new Set(battle.enemies.map((enemy) => enemy.id)).size !== battle.enemies.length
     || battle.enemies.some((enemy) => enemy.id >= (battle.nextEnemy as number))
     || (battle.mode === 'ready' && (battle.spawnIndex !== 0 || battle.enemies.length !== 0))) return null;
