@@ -1,4 +1,4 @@
-import { art, ENEMIES, ENEMY_IDS, mapOfStage, MAP_HEIGHT, MAP_WIDTH, MAX_MORALE, STAGES, STUDENTS, STUDENT_IDS, type StudentId } from './data';
+import { art, ENEMIES, ENEMY_IDS, mapOfStage, MAX_MORALE, STAGES, STUDENTS, STUDENT_IDS, type StudentId } from './data';
 import type { Battle } from './game/battle';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
 
@@ -140,34 +140,32 @@ export function battlePage(battle: Battle, unlocked: StudentId[], options: Optio
   const map = mapOfStage(battle.stage);
   return `<main class="battle">
     <h1 class="sr-only" data-screen-title tabindex="-1">전투</h1>
-    <header class="battle-top">
-      <div class="battle-clock">
-        <div class="period" aria-label="교시 진행">
-          <strong id="period-number"></strong>
-          <div class="period-track" id="period-track" aria-hidden="true">${STAGES[battle.stage].waves.map(() => '<i></i>').join('')}</div>
+    <section class="board" aria-label="${map.name} 배치 지도">
+      <div id="game-canvas" aria-hidden="true"></div>
+      <header class="battle-top">
+        <div class="battle-clock">
+          <div class="period" aria-label="교시 진행">
+            <strong id="period-number"></strong>
+            <div class="period-track" id="period-track" aria-hidden="true">${STAGES[battle.stage].waves.map(() => '<i></i>').join('')}</div>
+          </div>
+          <div class="prep-countdown" id="prep-countdown" role="timer" aria-label="다음 교시까지 남은 시간" hidden>${icon('bell')}<strong></strong></div>
         </div>
-        <div class="prep-countdown" id="prep-countdown" role="timer" aria-label="다음 교시까지 남은 시간" hidden>${icon('bell')}<strong></strong></div>
-      </div>
-      <div class="battle-hud">
-        <button type="button" class="button speed-button" data-action="speed" id="speed-button" aria-label="배속 변경">${icon('speed')}<span>1×</span></button>
-        <span class="hud-value" title="남은 체력">${icon('heart', 'morale-icon')}<span class="sr-only">남은 체력 </span><strong id="morale">${battle.hp}</strong><small>/ ${MAX_MORALE}</small></span>
-        <span class="hud-value" title="전투 코인">${coin()}<span class="sr-only">코인 </span><strong id="field-coins">${battle.coins}</strong></span>
-        <button type="button" class="icon-button pause-button" data-action="pause" aria-label="일시정지" title="일시정지 · Esc">${icon('pause')}<kbd>${keyLabel(options.keys.pause)}</kbd></button>
-      </div>
-    </header>
-    <div class="battle-wrap">
-      <section class="board" aria-label="${map.name} 배치 지도">
-        <div id="game-canvas" aria-hidden="true"></div>
-        <div class="board-slots">${map.positions.map(({ x, y }, index) => `<button type="button" data-action="slot" data-slot="${index}" class="board-slot" style="--x:${x / MAP_WIDTH * 100}%; --y:${y / MAP_HEIGHT * 100}%" aria-label="배치 지점 ${index + 1}">${icon('plus')}</button>`).join('')}</div>
-        <div class="board-loading" id="board-loading" role="status">공책을 펼치는 중…</div>
-        <div class="boss-meter" id="boss-meter" hidden><span>중간고사</span><progress max="1" value="1" aria-label="중간고사 체력"></progress></div>
-      </section>
+        <div class="battle-hud">
+          <button type="button" class="button speed-button" data-action="speed" id="speed-button" aria-label="배속 변경">${icon('speed')}<span>1×</span></button>
+          <span class="hud-value" title="남은 체력">${icon('heart', 'morale-icon')}<span class="sr-only">남은 체력 </span><strong id="morale">${battle.hp}</strong><small>/ ${MAX_MORALE}</small></span>
+          <span class="hud-value" title="전투 코인">${coin()}<span class="sr-only">코인 </span><strong id="field-coins">${battle.coins}</strong></span>
+          <button type="button" class="icon-button pause-button" data-action="pause" aria-label="일시정지" title="일시정지 · Esc">${icon('pause')}<kbd>${keyLabel(options.keys.pause)}</kbd></button>
+        </div>
+      </header>
+      <div class="board-slots">${map.positions.map((_, index) => `<button type="button" data-action="slot" data-slot="${index}" class="board-slot" disabled aria-label="배치 지점 ${index + 1}">${icon('plus')}</button>`).join('')}</div>
+      <div class="tower-menu" id="tower-menu" role="group" hidden></div>
+      <div class="board-loading" id="board-loading" role="status">공책을 펼치는 중…</div>
+      <div class="boss-meter" id="boss-meter" hidden><span>중간고사</span><progress max="1" value="1" aria-label="중간고사 체력"></progress></div>
       <section class="battle-deck" aria-label="학생 배치">
         <div class="deck-units">${unlocked.map((id) => `<button type="button" class="unit-button" data-action="pick" data-student="${id}" aria-pressed="false">
           <img src="${art(id)}" alt=""><span>${STUDENTS[id].name}<small>${coin()} ${STUDENTS[id].price}</small></span>
         </button>`).join('')}</div>
-        <div class="deck-detail" id="deck-detail" hidden></div>
       </section>
-    </div>
+    </section>
   </main>`;
 }

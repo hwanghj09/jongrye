@@ -1,7 +1,8 @@
-import { MAX_UNIT_LEVEL, STAGES, STUDENTS, type StudentId } from '../data';
-import { studentStats, upgradeCost, sellValue, type Battle } from './battle';
+import { mapOfStage, MAX_UNIT_LEVEL, STAGES, STUDENTS, type Point, type StudentId } from '../data';
+import { upgradeCost, sellValue, type Battle } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
+import { screenPoint, type BoardLayout } from './layout';
 
 interface Controls {
   ready: boolean;
@@ -25,9 +26,12 @@ export class BattleHud {
   private readonly detail: HTMLElement;
   private readonly boss: HTMLElement;
   private readonly bossHealth: HTMLProgressElement;
-  private detailKey = '';
+  private readonly positions: readonly Point[];
+  private detailSlot: number | null = null;
+  private layout?: BoardLayout;
 
-  constructor(root: HTMLElement) {
+  constructor(root: HTMLElement, stage: number) {
+    this.positions = mapOfStage(stage).positions;
     const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
     this.morale = find('#morale');
     this.coins = find('#field-coins');
@@ -39,9 +43,26 @@ export class BattleHud {
     this.pauseKey = find('.pause-button kbd');
     this.slots = [...root.querySelectorAll<HTMLButtonElement>('.board-slot')];
     this.units = [...root.querySelectorAll<HTMLButtonElement>('.unit-button')];
-    this.detail = find('#deck-detail');
+    this.detail = find('#tower-menu');
     this.boss = find('#boss-meter');
     this.bossHealth = find('#boss-meter progress');
+  }
+
+  resize(layout: BoardLayout) {
+    this.layout = layout;
+    const diameter = 60 * Math.min(layout.scaleX, layout.scaleY);
+    this.slots.forEach((slot, index) => {
+      const point = screenPoint(this.positions[index], layout);
+      slot.style.setProperty('--x', `${point.x}px`);
+      slot.style.setProperty('--y', `${point.y}px`);
+      slot.style.setProperty('--tower-hit', `${Math.max(30, diameter)}px`);
+      slot.style.setProperty('--sprite-rise', `${6 * layout.scaleY}px`);
+    });
+    this.positionTowerMenu();
+  }
+
+  focusTowerMenu() {
+    this.detail.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   }
 
   update(battle: Battle, controls: Controls) {
@@ -66,7 +87,15 @@ export class BattleHud {
       const unit = bySlot.get(index);
       slot.disabled = !controls.ready;
       slot.classList.toggle('occupied', Boolean(unit));
-      slot.classList.toggle('inspected', controls.inspected === index);
+      const inspected = controls.inspected === index;
+      slot.classList.toggle('inspected', inspected);
+      if (unit) {
+        slot.setAttribute('aria-expanded', String(inspected));
+        slot.setAttribute('aria-controls', 'tower-menu');
+      } else {
+        slot.removeAttribute('aria-expanded');
+        slot.removeAttribute('aria-controls');
+      }
       slot.setAttribute('aria-label', unit
         ? `${STUDENTS[unit.kind].name} ${unit.level}단계, ${index + 1}번 지점`
         : `배치 지점 ${index + 1}`);
@@ -85,20 +114,19 @@ export class BattleHud {
 
   private updateDetail(battle: Battle, controls: Controls) {
     const unit = battle.students.find((entry) => entry.slot === controls.inspected);
-    const key = unit ? `${unit.slot}:${unit.kind}` : '';
-    if (key !== this.detailKey) {
+    const previous = this.detailSlot;
+    this.detailSlot = unit?.slot ?? null;
+    let positionChanged = previous !== this.detailSlot;
+    if (positionChanged) {
       const wasFocused = this.detail.contains(document.activeElement);
-      this.detailKey = key;
-      this.detail.innerHTML = unit
-        ? `<div class="unit-info"><strong>${STUDENTS[unit.kind].name} <span data-unit-level></span></strong><small>HP <span data-unit-hp></span></small></div>
-           <button type="button" class="button" data-action="upgrade"></button><button type="button" class="text-button" data-action="sell"></button>`
-        : '';
       this.detail.hidden = !unit;
-      if (wasFocused && !unit) this.units.find((item) => item.dataset.student === controls.selection)?.focus();
+      this.detail.innerHTML = unit
+        ? '<button type="button" class="button" data-action="upgrade"></button><button type="button" class="text-button" data-action="sell"></button>'
+        : '';
+      if (unit) this.detail.setAttribute('aria-label', `${STUDENTS[unit.kind].name} 관리`);
+      else if (wasFocused && previous !== null) this.slots[previous].focus({ preventScroll: true });
     }
     if (!unit) return;
-    this.detail.querySelector('[data-unit-level]')!.textContent = `Lv. ${unit.level}`;
-    this.detail.querySelector('[data-unit-hp]')!.textContent = `${unit.hp} / ${studentStats(unit).hp}`;
     const improve = this.detail.querySelector<HTMLButtonElement>('[data-action="upgrade"]')!;
     const remove = this.detail.querySelector<HTMLButtonElement>('[data-action="sell"]')!;
     const cost = upgradeCost(unit);
@@ -107,7 +135,26 @@ export class BattleHud {
     if (improve.dataset.label !== upgradeLabel) {
       improve.innerHTML = upgradeLabel;
       improve.dataset.label = upgradeLabel;
+      positionChanged = true;
     }
-    remove.textContent = `판매 +${sellValue(unit)}`;
+    const sellLabel = `판매 +${sellValue(unit)}`;
+    if (remove.textContent !== sellLabel) {
+      remove.textContent = sellLabel;
+      positionChanged = true;
+    }
+    if (positionChanged) this.positionTowerMenu();
+  }
+
+  private positionTowerMenu() {
+    const layout = this.layout;
+    if (!layout || this.detailSlot === null) return;
+    const point = screenPoint(this.positions[this.detailSlot], layout);
+    const width = this.detail.offsetWidth;
+    const gap = Math.max(24, 30 * Math.min(layout.scaleX, layout.scaleY)) + 6 * layout.scaleY + 8;
+    const left = Math.max(6, Math.min(point.x - width / 2, layout.width - width - 6));
+    const bottom = Math.max(this.detail.offsetHeight + 6, point.y - gap);
+    this.detail.style.left = `${left}px`;
+    this.detail.style.top = `${bottom}px`;
+    this.detail.style.setProperty('--tail-x', `${Math.max(9, Math.min(point.x - left, width - 9))}px`);
   }
 }

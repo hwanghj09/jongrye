@@ -67,7 +67,7 @@ class GameApp {
     if (this.screen === 'battle' && this.battle) {
       const available = STUDENT_IDS.filter((id) => this.save.unlocked.includes(id));
       this.screenRoot.innerHTML = battlePage(this.battle, available, this.save.options);
-      this.hud = new BattleHud(this.screenRoot);
+      this.hud = new BattleHud(this.screenRoot, this.battle.stage);
       this.updateHud();
     }
     if (focus) this.screenRoot.querySelector<HTMLElement>('[data-screen-title]')?.focus({ preventScroll: true });
@@ -144,6 +144,9 @@ class GameApp {
         active: () => this.battle === battle && this.isBattleActive() && !this.panel && !document.hidden,
         speed: () => this.speed,
         highlight: () => this.highlight(),
+        layout: (layout) => {
+          if (this.battle === battle) this.hud?.resize(layout);
+        },
         ready: () => {
           if (this.battle !== battle) return;
           this.boardReady = true;
@@ -244,12 +247,12 @@ class GameApp {
 
   private toggleSpeed() {
     if (!this.battle || this.panel || !this.isBattleActive()) return;
-    this.speed = this.speed === 1 ? 2 : 1;
+    this.speed = this.speed % 4 + 1;
     this.audio.play('click');
     this.updateHud();
   }
 
-  private chooseSlot(slot: number) {
+  private chooseSlot(slot: number, keyboard: boolean) {
     if (!this.battle || !this.boardReady || !this.isBattleActive() || this.panel || !mapOfStage(this.battle.stage).positions[slot]) return;
     const used = this.battle.students.find((unit) => unit.slot === slot);
     if (used) {
@@ -264,6 +267,7 @@ class GameApp {
       this.notify('전투 코인이 부족합니다.');
     }
     this.updateHud();
+    if (used && keyboard && this.inspected !== null) this.hud?.focusTowerMenu();
   }
 
   private modifyUnit(action: 'upgrade' | 'sell') {
@@ -470,7 +474,14 @@ class GameApp {
   private onClick(event: MouseEvent) {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>('button[data-action]');
-    if (!button || button.disabled) return;
+    if (!button) {
+      if (this.inspected !== null && event.target.closest('#game-canvas')) {
+        this.inspected = null;
+        this.updateHud();
+      }
+      return;
+    }
+    if (button.disabled) return;
     this.audio.unlock();
     const action = button.dataset.action;
     const card = button.dataset.card!;
@@ -511,7 +522,7 @@ class GameApp {
         this.updateHud();
         break;
       }
-      case 'slot': this.chooseSlot(Number(button.dataset.slot)); break;
+      case 'slot': this.chooseSlot(Number(button.dataset.slot), event.detail === 0); break;
       case 'upgrade': case 'sell': this.modifyUnit(action); break;
       case 'speed': this.toggleSpeed(); break;
       case 'pause': this.audio.play('click'); this.pause(); break;
