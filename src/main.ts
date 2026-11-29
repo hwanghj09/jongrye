@@ -23,6 +23,7 @@ class GameApp {
   private hud?: BattleHud;
   private disposeBoard?: () => void;
   private boardReady = false;
+  private replaying = false;
   private speed = 1;
   private selection: StudentId = 'standard';
   private inspected: number | null = null;
@@ -120,12 +121,13 @@ class GameApp {
     this.boardReady = false;
   }
 
-  private begin(stage: number, previous?: Battle | null) {
+  private begin(stage: number, previous?: Battle | null, replaying = false) {
     this.releaseBoard();
     this.hidePanel();
     const battle = previous ?? newBattle(stage);
     this.battle = battle;
-    this.save.resume = { stage, battle };
+    this.replaying = replaying;
+    if (!replaying) this.save.resume = { stage, battle };
     this.speed = 1;
     this.selection = 'standard';
     this.inspected = null;
@@ -227,10 +229,11 @@ class GameApp {
   private pause() {
     if (!this.isBattleActive()) return;
     this.persist();
+    const exitHint = this.replaying ? '재도전을 종료하고 메인 메뉴로 이동' : '전투를 저장하고 메인 메뉴로 이동';
     this.showPanel('pause', '일시정지', `<nav class="pause-menu" aria-label="일시정지 메뉴">
       <button type="button" class="menu-button primary" data-action="resume">${icon('play')}<span>계속하기</span>${icon('next', 'menu-end')}</button>
       <button type="button" class="menu-button" data-action="pause-settings">${icon('settings')}<span>설정</span>${icon('next', 'menu-end')}</button>
-      <button type="button" class="menu-button" data-action="exit" title="전투를 저장하고 메인 메뉴로 이동">${icon('exit')}<span>나가기</span>${icon('next', 'menu-end')}</button>
+      <button type="button" class="menu-button" data-action="exit" title="${exitHint}">${icon('exit')}<span>나가기</span>${icon('next', 'menu-end')}</button>
     </nav>`, true);
   }
 
@@ -328,14 +331,16 @@ class GameApp {
   private finish(victory: boolean) {
     const battle = this.battle!;
     const stage = STAGES[battle.stage];
-    let reward = 0;
-    if (victory && this.save.cleared <= battle.stage) {
-      reward = stage.reward;
-      this.save.coins += reward;
-      this.save.cleared = battle.stage + 1;
-    }
     const next = victory && battle.stage + 1 < STAGES.length ? battle.stage + 1 : null;
-    this.save.resume = victory ? (next === null ? null : { stage: next, battle: null }) : { stage: battle.stage, battle: null };
+    let reward = 0;
+    if (!this.replaying) {
+      if (victory && this.save.cleared <= battle.stage) {
+        reward = stage.reward;
+        this.save.coins += reward;
+        this.save.cleared = battle.stage + 1;
+      }
+      this.save.resume = victory ? (next === null ? null : { stage: next, battle: null }) : { stage: battle.stage, battle: null };
+    }
     this.persist();
     this.audio.play(victory ? 'win' : 'lose');
     const title = victory ? (next === null ? '최후의 종례' : '종례가 울렸다') : '방어선이 무너졌다';
@@ -346,8 +351,8 @@ class GameApp {
       ${reward > 0 ? `<p class="result-reward">${coin()} 상점 코인 <strong>+${reward}</strong></p>` : ''}
       <div class="panel-actions">
         <button type="button" class="button" data-action="exit">메인 메뉴</button>
-        ${next !== null ? '<button type="button" class="button primary" data-action="next-stage">다음 스테이지</button>' :
-          !victory ? '<button type="button" class="button primary" data-action="retry">다시 도전</button>' : ''}
+        <button type="button" class="button${next === null ? ' primary' : ''}" data-action="retry">다시 도전</button>
+        ${next !== null ? '<button type="button" class="button primary" data-action="next-stage">다음 스테이지</button>' : ''}
       </div>`);
   }
 
@@ -552,7 +557,10 @@ class GameApp {
         if (this.panel === 'result' && this.save.resume) this.begin(this.save.resume.stage);
         break;
       case 'retry':
-        if (this.panel === 'result' && this.battle) this.begin(this.battle.stage);
+        if (this.panel === 'result' && this.battle) {
+          const replaying = this.replaying || this.battle.mode === 'victory';
+          this.begin(this.battle.stage, undefined, replaying);
+        }
         break;
     }
   }
