@@ -1,4 +1,5 @@
 import { CAMPUS_MAPS, CAMPAIGN_EXPANSION } from './game/campaign';
+import type { SchoolEventId } from './game/school-events';
 
 export const STUDENTS = {
   standard: { name: '일반 학생', price: 100, unlock: 0, damage: 16, range: 148, interval: 0.74, role: '기본 공격', trait: '종이비행기를 빠르게 날려 선두를 공격합니다.', color: 0x457eae },
@@ -173,6 +174,7 @@ export interface Stage {
   reward: number;
   enemyHealth: number;
   finale?: boolean;
+  schoolEvent?: SchoolEventId;
   waves: readonly Wave[];
 }
 

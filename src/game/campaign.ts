@@ -1,4 +1,5 @@
 import type { BattleMap, Point, SpawnGroup, Stage } from '../data';
+import type { SchoolEventId } from './school-events';
 
 type Pair = readonly [number, number];
 
@@ -94,11 +95,18 @@ const formations = {
   briefing: [['brash', 1, 0.75], ['intern', 8, 0.75], ['teacher', 5, 0.98]],
   supportRush: [['record', 1, 0.57], ['teacher', 10, 0.57], ['assignment', 8, 0.79]],
   timetable: [['schedule', 1, 1.12], ['assignment', 4, 1.12], ['intern', 8, 0.66]],
+  deadlineCrowd: [['assignment', 8, 0.95], ['intern', 7, 0.66], ['scold', 1, 1.7]],
+  deadlineRush: [['assignment', 10, 0.79], ['teacher', 7, 0.57], ['bookEnglish', 2, 0.62]],
+  trackStart: [['teacher', 7, 0.75], ['bookEnglish', 9, 0.62]],
+  trackHush: [['scold', 1, 1.7], ['teacher', 7, 0.75], ['bookEnglish', 8, 0.62]],
+  trackFinal: [['teacher', 7, 0.64], ['bookEnglish', 7, 0.58]],
+  visitors: [['teacher', 7, 0.8], ['intern', 7, 0.65], ['armored', 4, 1.45]],
+  openLecture: [['scold', 1, 1.7], ['teacher', 8, 0.7], ['intern', 6, 0.66]],
 } satisfies Record<string, readonly SpawnGroup[]>;
 
 type Formation = keyof typeof formations;
 type Plan = readonly [Formation, Formation, Formation, Formation, Formation, Formation, Formation];
-type Mission = readonly [title: string, map: keyof typeof CAMPUS_MAPS, coins: number, health: number, plan: Plan];
+type Mission = readonly [title: string, map: keyof typeof CAMPUS_MAPS, coins: number, health: number, plan: Plan, schoolEvent?: SchoolEventId];
 
 const missions: readonly Mission[] = [
   ['도서관 입구', 'library', 850, 1.13, ['reading', 'lecture', 'armor', 'deadline', 'sprint', 'hush', 'paired']],
@@ -122,16 +130,16 @@ const missions: readonly Mission[] = [
   ['모의 기말고사', 'examHall', 1_140, 1.32, ['lecture', 'escort', 'deadline', 'hush', 'paired', 'siege', 'final']],
 
   ['컴퓨터실 접속', 'computerLab', 1_170, 1.30, ['mathIntro', 'bookRush', 'bookDefense', 'deadline', 'hush', 'escort', 'paired']],
-  ['파일 제출 마감', 'computerLab', 1_190, 1.32, ['lecture', 'deadline', 'rush', 'hush', 'bookDefense', 'pursuit', 'escort']],
-  ['서버실 경보', 'computerLab', 1_210, 1.34, ['sprint', 'stacks', 'deadline', 'hush', 'pursuit', 'staff', 'paired']],
-  ['백업 완료', 'computerLab', 1_230, 1.35, ['reading', 'escort', 'rush', 'paired', 'stacks', 'staff', 'siege']],
-  ['교무실 뒷문', 'faculty', 1_220, 1.34, ['briefing', 'stacks', 'deadline', 'hush', 'escort', 'rush', 'staff']],
+  ['파일 제출 마감', 'computerLab', 1_190, 1.32, ['lecture', 'deadline', 'rush', 'deadlineCrowd', 'bookDefense', 'deadlineRush', 'escort'], 'deadline'],
+  ['서버실 경보', 'computerLab', 1_210, 1.34, ['sprint', 'stacks', 'deadline', 'hush', 'pursuit', 'staff', 'paired'], 'groupProject'],
+  ['백업 완료', 'computerLab', 1_230, 1.35, ['reading', 'escort', 'rush', 'paired', 'stacks', 'staff', 'siege'], 'popQuiz'],
+  ['교무실 뒷문', 'faculty', 1_220, 1.34, ['briefing', 'visitors', 'deadline', 'hush', 'escort', 'openLecture', 'staff'], 'openClass'],
   ['흩어진 출석부', 'faculty', 1_240, 1.36, ['subjects', 'hush', 'escort', 'stacks', 'paired', 'supportRush', 'siege']],
   ['떨어진 시간표', 'faculty', 1_260, 1.37, ['timetable', 'rush', 'hush', 'bookDefense', 'staff', 'supportRush', 'paired']],
-  ['교무실 비상 통로', 'faculty', 1_280, 1.39, ['briefing', 'escort', 'supportRush', 'paired', 'stacks', 'staff', 'siege']],
+  ['교무실 비상 통로', 'faculty', 1_280, 1.39, ['briefing', 'escort', 'supportRush', 'paired', 'stacks', 'staff', 'siege'], 'seatSwap'],
 
   ['운동장 북문', 'field', 1_260, 1.37, ['reading', 'sprint', 'deadline', 'rush', 'escort', 'pursuit', 'paired']],
-  ['운동장 이어달리기', 'field', 1_280, 1.39, ['sprint', 'deadline', 'pursuit', 'hush', 'rush', 'escort', 'staff']],
+  ['운동장 이어달리기', 'field', 1_280, 1.39, ['trackStart', 'deadline', 'pursuit', 'trackHush', 'rush', 'escort', 'trackFinal'], 'sportsDay'],
   ['트랙 안쪽 방어선', 'field', 1_300, 1.40, ['lecture', 'stacks', 'rush', 'pursuit', 'paired', 'staff', 'siege']],
   ['운동장 마지막 바퀴', 'field', 1_325, 1.42, ['sprint', 'rush', 'escort', 'pursuit', 'staff', 'siege', 'mock']],
   ['본관으로 가는 길', 'school', 1_320, 1.41, ['briefing', 'bookDefense', 'timetable', 'pursuit', 'hush', 'paired', 'staff']],
@@ -139,13 +147,13 @@ const missions: readonly Mission[] = [
   ['학생 연합 집결', 'school', 1_360, 1.43, ['sprint', 'hush', 'escort', 'pursuit', 'stacks', 'staff', 'paired']],
   ['시험장 진입로', 'school', 1_380, 1.44, ['lecture', 'pursuit', 'paired', 'stacks', 'staff', 'siege', 'mock']],
   ['기말고사 입실', 'examHall', 1_360, 1.43, ['reading', 'deadline', 'stacks', 'hush', 'pursuit', 'staff', 'escort']],
-  ['시험지 배부', 'examHall', 1_390, 1.44, ['lecture', 'hush', 'pursuit', 'paired', 'stacks', 'staff', 'siege']],
-  ['종례 직전', 'examHall', 1_420, 1.46, ['sprint', 'escort', 'staff', 'deadline', 'pursuit', 'siege', 'mock']],
+  ['시험지 배부', 'examHall', 1_390, 1.44, ['lecture', 'hush', 'pursuit', 'paired', 'stacks', 'staff', 'siege'], 'nightStudy'],
+  ['종례 직전', 'examHall', 1_420, 1.46, ['sprint', 'escort', 'staff', 'deadline', 'pursuit', 'siege', 'mock'], 'examSeason'],
   ['최후의 종례', 'examHall', 1_460, 1.48, ['lecture', 'stacks', 'deadline', 'pursuit', 'staff', 'siege', 'lastBell']],
 ];
 
-export const CAMPAIGN_EXPANSION: readonly Stage[] = missions.map(([title, map, startingCoins, enemyHealth, plan], stage) => ({
-  title, map, startingCoins, enemyHealth,
+export const CAMPAIGN_EXPANSION: readonly Stage[] = missions.map(([title, map, startingCoins, enemyHealth, plan, schoolEvent], stage) => ({
+  title, map, startingCoins, enemyHealth, schoolEvent,
   finale: plan[6] === 'lastBell',
   reward: 280 + 15 * stage,
   waves: plan.map((formation, wave) => ({

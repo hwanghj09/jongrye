@@ -3,6 +3,7 @@ import {
   SNACK_IDS, STAGES, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
 } from './data';
 import { currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, LUNCH_MENU_IDS, LUNCH_WAVE, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
+import { SCHOOL_EVENTS } from './game/school-events';
 
 const KEY = 'jongrye.save.v1';
 const STARTING_COINS = 145;
@@ -121,10 +122,11 @@ function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Batt
   const battle = object(value);
   const slots = mapOfStage(stage).positions.length;
   const length = pathLength(stage);
+  const maxSpawnTime = STAGES[stage].schoolEvent === 'nightStudy' ? 4 * SCHOOL_EVENTS.nightStudy.spawnDelay : 4;
   if (!battle || battle.stage !== stage || !integer(battle.wave, 0, STAGES[stage].waves.length - 1)
     || (battle.mode !== 'ready' && battle.mode !== 'wave') || battle.loss !== null
     || !integer(battle.hp, 1, MAX_MORALE) || !integer(battle.coins, 0, 100_000)
-    || !integer(battle.spawnIndex, 0, 100) || !number(battle.spawnTime, -1000, 4)
+    || !integer(battle.spawnIndex, 0, 100) || !number(battle.spawnTime, -1000, maxSpawnTime)
     || !integer(battle.nextEnemy, 1, 10_001) || !integer(battle.defeated, 0, 10_000) || !integer(battle.leaks, 0, 10_000)
     || !Array.isArray(battle.students) || battle.students.length > slots || !battle.students.every((unit): unit is Student => validStudent(unit, slots))
     || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every((enemy): enemy is Enemy => validEnemy(enemy, length, slots, stage))) return null;
@@ -137,7 +139,7 @@ function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Batt
 
   const savedLunch = battle.wave === LUNCH_WAVE ? object(battle.lunch) : undefined;
   const lunch = savedLunch && (validId(savedLunch.menu, LUNCH_MENU_IDS) ? { menu: savedLunch.menu } : {});
-  const limit = preparationSeconds(battle.wave, Boolean(lunch));
+  const limit = preparationSeconds(battle.wave, Boolean(lunch), stage);
   const preparation = battle.mode === 'ready' ? (number(battle.preparation, 0, limit) ? battle.preparation : limit) : 0;
   const students = battle.students.map(({ slot, kind, level, cooldown, stunned, specialization, snackCursor }) => ({
     slot, kind, level, cooldown, stunned, ...(specialization ? { specialization } : {}),

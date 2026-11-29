@@ -4,6 +4,7 @@ import {
 } from './data';
 import { LUNCH_MENU_IDS, LUNCH_MENUS, studentStats, type Battle } from './game/battle';
 import { CHAPTERS } from './game/campaign';
+import { SCHOOL_EVENTS } from './game/school-events';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
 
 const paths = {
@@ -77,7 +78,7 @@ export function stageSelect(save: Save, chapterIndex: number) {
   const tabs = CHAPTERS.map((entry, index) => `
     <button type="button" class="button chapter-tab" data-action="chapter-page" data-chapter="${index}"
       aria-label="${entry.number}챕터 ${entry.title}"${index === chapterIndex ? ' aria-current="page"' : ''}>${entry.number}</button>`).join('');
-  const stages = STAGES.slice(start, end).map(({ title }, index) => {
+  const stages = STAGES.slice(start, end).map(({ title, schoolEvent }, index) => {
     const stage = start + index;
     const cleared = stage < save.cleared;
     const locked = stage > save.cleared;
@@ -86,6 +87,7 @@ export function stageSelect(save: Save, chapterIndex: number) {
       <span class="stage-cell-top"><span>${stage + 1} 스테이지</span>${locked ? icon('lock') : cleared ? icon('check') : icon('play')}</span>
       <strong>${title}</strong>
       <span class="stage-map">${mapOfStage(stage).name}</span>
+      ${schoolEvent ? `<span class="stage-event" title="${SCHOOL_EVENTS[schoolEvent].rule}">${SCHOOL_EVENTS[schoolEvent].name}</span>` : ''}
       <span class="stage-cell-bottom">${cleared ? stageStars(save.stars[stage]) : ''}<span>${locked ? '잠김' : cleared ? '재도전' : resume ? '이어서 하기' : '시작'}</span></span>
     </button>`;
   }).join('');
@@ -124,7 +126,7 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
           <span class="card-face card-front" aria-hidden="${visible}">
             <span class="card-top"><span>${icon(available ? 'check' : 'lock')}${status}</span>${icon('flip')}</span>
             <img class="catalog-art" src="${art(id)}" alt="">
-            <span class="card-name">${data.name}</span><span class="card-role">${data.role}</span>
+            <span class="card-name">${data.name}</span>${shop ? `<span class="card-role">${data.role}</span>` : ''}
           </span>
           <span class="card-face card-back" aria-hidden="${!visible}">
             <span class="card-top"><span>${icon(available ? 'check' : 'lock')}${status}</span>${icon('flip')}</span>
@@ -186,6 +188,8 @@ export function settingsPage(options: Options, capture: Shortcut | null) {
 
 export function battlePage(battle: Battle, options: Options) {
   const map = mapOfStage(battle.stage);
+  const eventId = STAGES[battle.stage].schoolEvent;
+  const event = eventId && SCHOOL_EVENTS[eventId];
   return `<main class="battle">
     <h1 class="sr-only" data-screen-title tabindex="-1">전투</h1>
     <section class="board" aria-label="${map.name} 배치 지도">
@@ -204,7 +208,8 @@ export function battlePage(battle: Battle, options: Options) {
           <span class="hud-value" title="전투 코인">${coin()}<span class="sr-only">코인 </span><strong id="field-coins">${battle.coins}</strong></span>
           <button type="button" class="icon-button pause-button" data-action="pause" aria-label="일시정지" title="일시정지 · Esc">${icon('pause')}<kbd>${keyLabel(options.keys.pause)}</kbd></button>
         </div>
-        <div class="wave-preview" id="wave-preview"><span id="wave-types"></span><strong id="wave-notice" role="status"></strong></div>
+        <div class="wave-preview" id="wave-preview"><span id="wave-names"></span><strong id="wave-notice" role="status"></strong></div>
+        ${event ? `<div class="school-event"><strong>${event.name}</strong><span>${event.rule}</span></div>` : ''}
         <section class="lunch-box" id="lunch-box" aria-labelledby="lunch-title" hidden>
           <div class="lunch-heading"><strong id="lunch-title">점심시간</strong><span id="lunch-status" role="status"></span></div>
           <div class="lunch-choices" id="lunch-choices">

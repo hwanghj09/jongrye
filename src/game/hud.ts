@@ -1,5 +1,5 @@
 import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
-import { currentPlan, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, SYNERGIES, synergyApplies, synergyLinks, upgradeCost, type Battle, type PromotionProgress, type Student } from './battle';
+import { deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, upgradeCost, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
@@ -47,7 +47,7 @@ export class BattleHud {
   private readonly seconds: HTMLElement;
   private readonly dots: HTMLElement[];
   private readonly preview: HTMLElement;
-  private readonly waveTypes: HTMLElement;
+  private readonly waveNames: HTMLElement;
   private readonly waveNotice: HTMLElement;
   private readonly lunchBox: HTMLElement;
   private readonly lunchTitle: HTMLElement;
@@ -78,7 +78,7 @@ export class BattleHud {
     this.seconds = find('#prep-countdown strong');
     this.dots = [...root.querySelectorAll<HTMLElement>('#period-track i')];
     this.preview = find('#wave-preview');
-    this.waveTypes = find('#wave-types');
+    this.waveNames = find('#wave-names');
     this.waveNotice = find('#wave-notice');
     this.lunchBox = find('#lunch-box');
     this.lunchTitle = find('#lunch-title');
@@ -145,13 +145,14 @@ export class BattleHud {
       dot.classList.toggle('current', index === battle.wave && battle.mode !== 'victory');
       dot.classList.toggle('is-warning', disrupted && index === battle.wave);
     });
-    const planned = [...new Set(currentPlan(battle).map((entry) => entry.kind))];
-    const types = [...new Set(planned.map((kind) => ENEMIES[kind].role))].join(' · ');
+    const { kinds: planned, hidden } = waveIntel(battle);
+    const names = planned.map((kind) => ENEMIES[kind].name).join(' · ');
     const first = planned.filter((kind) => !controls.seen.includes(kind));
-    const notice = bossWarning ?? (disrupted ? '시간표 교란 예고' : first.length ? `첫 등장 ${first.length}종` : '');
-    if (this.waveTypes.textContent !== types) this.waveTypes.textContent = types;
+    const notice = bossWarning ?? (disrupted ? '시간표 교란 예고' : hidden ? '미공개 1종' : first.length ? `첫 등장 ${first.length}종` : '');
+    if (this.waveNames.textContent !== names) this.waveNames.textContent = names;
     if (this.waveNotice.textContent !== notice) this.waveNotice.textContent = notice;
-    const details = planned.map((kind) => `${ENEMIES[kind].name} (${ENEMIES[kind].role})${first.includes(kind) ? ' · 첫 등장' : ''}`).join('\n');
+    const details = planned.map((kind) => `${ENEMIES[kind].name}${first.includes(kind) ? ' · 첫 등장' : ''}`)
+      .concat(hidden ? ['미공개 1종'] : []).join('\n');
     if (this.preview.title !== details) this.preview.title = details;
     this.preview.classList.toggle('is-warning', disrupted);
     this.countdown.hidden = battle.mode !== 'ready';
@@ -179,7 +180,9 @@ export class BattleHud {
     this.slots.forEach((slot, index) => {
       const unit = bySlot.get(index);
       const placing = controls.placementSlot === index;
-      slot.disabled = !controls.ready;
+      const restricted = controls.ready && !unit && !deploymentSlotAllowed(battle.stage, index);
+      slot.disabled = !controls.ready || restricted;
+      slot.classList.toggle('restricted', restricted);
       slot.classList.toggle('occupied', Boolean(unit));
       slot.classList.toggle('placing', placing);
       const inspected = controls.inspected === index;
@@ -193,7 +196,7 @@ export class BattleHud {
       }
       slot.setAttribute('aria-label', unit
         ? `${STUDENTS[studentKind(unit)].name} ${unit.level}단계, ${index + 1}번 지점`
-        : `배치 지점 ${index + 1}`);
+        : `배치 지점 ${index + 1}${restricted ? ' 사용 불가' : ''}`);
     });
     const placementChanged = this.placementSlot !== controls.placementSlot;
     this.placementSlot = controls.placementSlot;
@@ -267,7 +270,7 @@ export class BattleHud {
       this.detail.innerHTML = `
         <p class="tower-name" id="tower-name"><strong>${name}</strong> <small>${level}</small></p>
         ${towerStats(unit, canUpgrade)}
-        ${effects.map((id) => `<p class="tower-synergy"><strong>${SYNERGIES[id].name}</strong> · ${SYNERGIES[id].effect}</p>`).join('')}
+        ${effects.map((id) => `<p class="tower-synergy"><strong>${SYNERGIES[id].name}</strong> · ${SYNERGIES[id].effect} +${synergyBonus(id, battle.stage)}%</p>`).join('')}
         ${promotionActions ? `<div class="tower-promotions">${promotionActions}</div>` : ''}
         <div class="tower-actions">${upgradeAction}<button type="button" class="text-button" data-action="sell">판매 +${sellValue(unit)}</button></div>`;
     }

@@ -161,6 +161,7 @@ img { display: block; max-width: 100%; }
 .stage-cell.is-cleared .stage-cell-top .icon { color: var(--red); transform: rotate(-9deg); }
 .stage-cell strong { font-size: 0.91rem; overflow-wrap: anywhere; }
 .stage-map { margin-bottom: 4px; }
+.stage-event { color: #684520; font-size: 0.74rem; font-weight: 700; }
 .stage-stars { color: #8b561f; letter-spacing: 0.045em; white-space: nowrap; }
 .stage-stars .empty-stars { color: #747887; }
 .result-stars { margin-top: 9px; font-size: 1.35rem; }

@@ -1,7 +1,7 @@
 import './styles.css';
 import { GameAudio } from './audio';
 import { BASE_STUDENT_IDS, ENEMIES, enemyDefense, isExam, mapOfStage, MAX_MORALE, promotionFor, SHOP_STUDENT_IDS, STAGES, STUDENTS, studentUnlocked, type StudentId } from './data';
-import { chooseLunch, deploy, newBattle, promote, sell, snackProfile, startWave, studentStats, upgrade, type Battle, type BattleEvent, type LunchMenuId } from './game/battle';
+import { chooseLunch, deploy, deploymentSlotAllowed, newBattle, promote, sell, snackProfile, startWave, studentStats, upgrade, type Battle, type BattleEvent, type LunchMenuId } from './game/battle';
 import { BattleHud } from './game/hud';
 import { CHAPTERS } from './game/campaign';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
@@ -295,6 +295,7 @@ class GameApp {
   private chooseSlot(slot: number, keyboard: boolean) {
     if (!this.battle || !this.boardReady || !this.isBattleActive() || this.panel || !mapOfStage(this.battle.stage).positions[slot]) return;
     const used = this.battle.students.find((unit) => unit.slot === slot);
+    if (!used && !deploymentSlotAllowed(this.battle.stage, slot)) return;
     this.audio.play('click');
     if (used) {
       this.closePlacement();
