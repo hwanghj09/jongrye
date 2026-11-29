@@ -1,12 +1,11 @@
 import { ENEMY_IDS, MAX_MORALE, MAX_UNIT_LEVEL, mapOfStage, STAGES, STARTING_STUDENTS, STUDENT_IDS, type EnemyId, type StudentId } from './data';
-import { pathLength, currentPlan, type Battle, type Enemy, type Student } from './game/battle';
+import { pathLength, currentPlan, preparationSeconds, type Battle, type Enemy, type Student } from './game/battle';
 
 const KEY = 'jongrye.save.v1';
 const STARTING_COINS = 145;
 
 export const SHORTCUTS = {
   pause: { name: '일시정지', code: 'Escape' },
-  start: { name: '수업 시작', code: 'Enter' },
   speed: { name: '배속 변경', code: 'Space' },
 } as const;
 
@@ -27,7 +26,7 @@ export interface Save {
 export const shortcutIds = Object.keys(SHORTCUTS) as Shortcut[];
 
 export function defaultKeys(): Options['keys'] {
-  return { pause: SHORTCUTS.pause.code, start: SHORTCUTS.start.code, speed: SHORTCUTS.speed.code };
+  return { pause: SHORTCUTS.pause.code, speed: SHORTCUTS.speed.code };
 }
 
 export function keyLabel(code: string): string {
@@ -100,7 +99,9 @@ function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Batt
     || battle.enemies.some((enemy) => enemy.id >= (battle.nextEnemy as number))
     || (battle.mode === 'ready' && (battle.spawnIndex !== 0 || battle.enemies.length !== 0))) return null;
 
-  const restored = battle as unknown as Battle;
+  const limit = preparationSeconds(battle.wave);
+  const preparation = battle.mode === 'ready' ? (number(battle.preparation, 0, limit) ? battle.preparation : limit) : 0;
+  const restored = { ...battle, preparation } as unknown as Battle;
   return restored.spawnIndex <= currentPlan(restored).length ? restored : null;
 }
 

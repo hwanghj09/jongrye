@@ -1,7 +1,7 @@
 import './styles.css';
 import { GameAudio } from './audio';
 import { mapOfStage, STAGES, STUDENTS, STUDENT_IDS, type StudentId } from './data';
-import { deploy, newBattle, sell, startWave, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
+import { deploy, newBattle, sell, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
 import { BattleHud } from './game/hud';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
 import { battlePage, catalog, coin, home, icon, settingsFields, settingsPage } from './views';
@@ -24,7 +24,7 @@ class GameApp {
   private disposeBoard?: () => void;
   private boardReady = false;
   private speed = 1;
-  private selection: StudentId | null = 'standard';
+  private selection: StudentId = 'standard';
   private inspected: number | null = null;
   private hovered: number | null = null;
   private toastTimer = 0;
@@ -56,7 +56,7 @@ class GameApp {
       if (this.isBattleActive()) this.persist();
     });
     window.setInterval(() => {
-      if (this.battle?.mode === 'wave' && !this.panel && !document.hidden) this.persist();
+      if (this.boardReady && this.isBattleActive() && !this.panel && !document.hidden) this.persist();
     }, 1250);
   }
 
@@ -183,7 +183,7 @@ class GameApp {
     const point = mapOfStage(this.battle.stage).positions[slot];
     if (!point) return null;
     const unit = this.battle.students.find((entry) => entry.slot === slot);
-    const range = unit ? studentStats(unit).range : this.selection ? STUDENTS[this.selection].range : 0;
+    const range = unit ? studentStats(unit).range : STUDENTS[this.selection].range;
     return range ? { point, range } : null;
   }
 
@@ -242,20 +242,6 @@ class GameApp {
       <button type="button" class="button primary" data-action="start-fresh">새로 시작</button></div>`);
   }
 
-  private startClass() {
-    if (!this.battle || !this.boardReady || this.panel || this.battle.mode !== 'ready') return;
-    if (this.battle.students.length === 0) {
-      this.notify('수업을 시작하기 전에 학생을 배치하세요.');
-      return;
-    }
-    if (!startWave(this.battle)) return;
-    this.clearToast();
-    this.audio.play('bell');
-    this.persist();
-    this.updateMusic();
-    this.updateHud();
-  }
-
   private toggleSpeed() {
     if (!this.battle || this.panel || !this.isBattleActive()) return;
     this.speed = this.speed === 1 ? 2 : 1;
@@ -269,9 +255,6 @@ class GameApp {
     if (used) {
       this.inspected = this.inspected === slot ? null : slot;
       this.audio.play('click');
-    } else if (!this.selection) {
-      this.inspected = null;
-      this.notify('배치할 학생을 선택하세요.');
     } else if (deploy(this.battle, this.selection, slot)) {
       this.inspected = null;
       this.audio.play('place');
@@ -301,12 +284,9 @@ class GameApp {
           if (!this.save.seen.includes(event.kind)) {
             this.save.seen.push(event.kind);
             discovery = true;
-            if (event.kind === 'armored') this.notify('중장갑 선생님은 강한 한 방에 약합니다.');
-            if (event.kind === 'scold') this.notify('붉은 원 안에서는 학생의 공격이 느려집니다.');
           }
           if (event.kind === 'exam') {
             this.audio.play('boss');
-            this.notify('중간고사가 등장했습니다.');
           }
           break;
         case 'ink':
@@ -317,11 +297,13 @@ class GameApp {
           break;
         case 'boss':
           this.audio.play('boss');
-          this.notify(event.phase === 2 ? '시간 부족 · 주위 학생 공격 봉인' : '종료 임박 · 중간고사 가속');
+          break;
+        case 'class-start':
+          this.audio.play('bell');
+          this.persist();
           break;
         case 'clear':
           this.audio.play('clear');
-          this.notify(`쉬는 시간 · 전투 코인 +${event.bonus}`);
           this.persist();
           break;
         case 'finish':
@@ -473,11 +455,10 @@ class GameApp {
       return;
     }
     if (this.screen !== 'battle' || this.panel || this.isActivationKey(event)) return;
-    if (code === keys.start || code === keys.speed) {
+    if (code === keys.speed) {
       event.preventDefault();
       this.audio.unlock();
-      if (code === keys.start) this.startClass();
-      else this.toggleSpeed();
+      this.toggleSpeed();
     }
   }
 
@@ -532,7 +513,6 @@ class GameApp {
       }
       case 'slot': this.chooseSlot(Number(button.dataset.slot)); break;
       case 'upgrade': case 'sell': this.modifyUnit(action); break;
-      case 'wave': this.startClass(); break;
       case 'speed': this.toggleSpeed(); break;
       case 'pause': this.audio.play('click'); this.pause(); break;
       case 'resume': this.audio.play('click'); this.hidePanel(); break;

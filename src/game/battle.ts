@@ -32,6 +32,7 @@ export interface Battle {
   coins: number;
   spawnIndex: number;
   spawnTime: number;
+  preparation: number;
   nextEnemy: number;
   students: Student[];
   enemies: Enemy[];
@@ -46,7 +47,9 @@ export type BattleEvent =
   | { type: 'ink'; at: Point; color: number }
   | { type: 'leak'; kind: EnemyId }
   | { type: 'boss'; phase: Enemy['phase'] }
-  | { type: 'clear'; bonus: number }
+  | { type: 'countdown' }
+  | { type: 'class-start' }
+  | { type: 'clear' }
   | { type: 'finish'; victory: boolean };
 
 const routes = STAGES.map((_, index) => {
@@ -90,10 +93,14 @@ function within(from: Point, to: Point, range: number): boolean {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2 <= range ** 2;
 }
 
+export function preparationSeconds(wave: number): number {
+  return wave === 0 ? 18 : 8;
+}
+
 export function newBattle(stage = 0): Battle {
   return {
     stage, wave: 0, mode: 'ready', hp: MAX_MORALE, coins: STAGES[stage].startingCoins,
-    spawnIndex: 0, spawnTime: 0, nextEnemy: 1, students: [], enemies: [],
+    spawnIndex: 0, spawnTime: 0, preparation: preparationSeconds(0), nextEnemy: 1, students: [], enemies: [],
     defeated: 0, leaks: 0, loss: null,
   };
 }
@@ -150,14 +157,6 @@ export function sell(battle: Battle, slot: number): boolean {
   if (!isActive(battle) || index === -1) return false;
   battle.coins += sellValue(battle.students[index]);
   battle.students.splice(index, 1);
-  return true;
-}
-
-export function startWave(battle: Battle): boolean {
-  if (battle.mode !== 'ready') return false;
-  battle.mode = 'wave';
-  battle.spawnIndex = 0;
-  battle.spawnTime = 0.38;
   return true;
 }
 
@@ -271,6 +270,16 @@ function attack(battle: Battle, student: Student, events: BattleEvent[]) {
 }
 
 export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
+  if (battle.mode === 'ready') {
+    const previous = Math.ceil(battle.preparation);
+    battle.preparation = Math.max(0, battle.preparation - seconds);
+    if (battle.preparation > 0) {
+      return Math.ceil(battle.preparation) !== previous ? [{ type: 'countdown' }] : [];
+    }
+    battle.mode = 'wave';
+    battle.spawnTime = 0.38;
+    return [{ type: 'class-start' }];
+  }
   if (battle.mode !== 'wave') return [];
   const events: BattleEvent[] = [];
   const plan = currentPlan(battle);
@@ -334,7 +343,8 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       battle.spawnIndex = 0;
       battle.spawnTime = 0;
       battle.mode = 'ready';
-      events.push({ type: 'clear', bonus });
+      battle.preparation = preparationSeconds(battle.wave);
+      events.push({ type: 'clear' });
     }
   }
   return events;

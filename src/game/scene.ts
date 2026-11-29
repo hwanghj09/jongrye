@@ -141,7 +141,7 @@ function drawDesks(canvas: Phaser.GameObjects.Graphics) {
 export function mountBattle(element: HTMLElement, battle: Battle, view: BattleView): () => void {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const step = 1 / 45;
-  const { path, positions } = mapOfStage(battle.stage);
+  const { positions } = mapOfStage(battle.stage);
 
   class Classroom extends Phaser.Scene {
     private rings!: Phaser.GameObjects.Graphics;
@@ -158,9 +158,6 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
 
     create() {
       drawNotebook(this.add.graphics(), battle.stage);
-      const font = { fontFamily: 'Malgun Gothic, Apple SD Gothic Neo, sans-serif', fontSize: '13px', color: '#614849' };
-      this.add.text(22, path[0].y - 42, '입구', font).setAlpha(0.85);
-      this.add.text(973, path[path.length - 1].y + 43, '방어선', { ...font, color: '#324d8f' }).setOrigin(1, 0);
       this.rings = this.add.graphics().setDepth(1);
       this.effects = this.add.graphics().setDepth(5);
       view.ready();
@@ -171,13 +168,14 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       const seconds = Math.min(delta, 80) / 1000;
       if (view.active()) {
         this.motionTime += seconds;
-        this.accumulator += seconds * view.speed();
+        const mode = battle.mode;
+        this.accumulator += seconds * (mode === 'wave' ? view.speed() : 1);
         const events: BattleEvent[] = [];
-        while (this.accumulator >= step && battle.mode === 'wave') {
+        while (this.accumulator >= step && battle.mode === mode) {
           events.push(...stepBattle(battle, step));
           this.accumulator -= step;
         }
-        if (battle.mode !== 'wave') this.accumulator = 0;
+        if (battle.mode !== mode) this.accumulator = 0;
         for (const data of events) {
           if (data.type === 'shot' || data.type === 'ink') this.particles.push({ event: data, time: 0 });
         }
