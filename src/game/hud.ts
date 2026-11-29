@@ -16,7 +16,7 @@ export class BattleHud {
   private readonly morale: HTMLElement;
   private readonly coins: HTMLElement;
   private readonly period: HTMLElement;
-  private readonly countdown: HTMLElement;
+  private readonly countdown: HTMLButtonElement;
   private readonly seconds: HTMLElement;
   private readonly dots: HTMLElement[];
   private readonly speed: HTMLButtonElement;
@@ -75,6 +75,7 @@ export class BattleHud {
       dot.classList.toggle('current', index === battle.wave && battle.mode !== 'victory');
     });
     this.countdown.hidden = battle.mode !== 'ready';
+    this.countdown.disabled = !controls.ready || this.countdown.hidden;
     if (!this.countdown.hidden) this.seconds.textContent = `${Math.ceil(battle.preparation)}초`;
     const pauseCode = keyLabel(controls.options.keys.pause);
     this.pauseKey.textContent = pauseCode;

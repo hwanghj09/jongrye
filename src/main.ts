@@ -1,7 +1,7 @@
 import './styles.css';
 import { GameAudio } from './audio';
 import { mapOfStage, STAGES, STUDENTS, STUDENT_IDS, type StudentId } from './data';
-import { deploy, newBattle, sell, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
+import { deploy, newBattle, sell, startWave, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
 import { BattleHud } from './game/hud';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
 import { battlePage, catalog, coin, home, icon, settingsFields, settingsPage } from './views';
@@ -524,6 +524,15 @@ class GameApp {
       }
       case 'slot': this.chooseSlot(Number(button.dataset.slot), event.detail === 0); break;
       case 'upgrade': case 'sell': this.modifyUnit(action); break;
+      case 'start-now':
+        if (this.battle && this.boardReady && !this.panel && this.battle.mode === 'ready') {
+          const wasFocused = document.activeElement === button;
+          this.battleEvents(startWave(this.battle));
+          if (wasFocused) {
+            this.screenRoot.querySelector<HTMLElement>('[data-screen-title]')?.focus({ preventScroll: true });
+          }
+        }
+        break;
       case 'speed': this.toggleSpeed(); break;
       case 'pause': this.audio.play('click'); this.pause(); break;
       case 'resume': this.audio.play('click'); this.hidePanel(); break;

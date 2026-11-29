@@ -43,7 +43,8 @@ export interface Battle {
 
 export type BattleEvent =
   | { type: 'spawn'; kind: EnemyId }
-  | { type: 'shot'; kind: StudentId; from: Point; to: Point }
+  | { type: 'shot'; slot: number; kind: StudentId; from: Point; to: Point }
+  | { type: 'enemy-action'; id: number; kind: 'teacher' | 'scold' | 'exam'; from: Point; to?: Point }
   | { type: 'ink'; at: Point; color: number }
   | { type: 'leak'; kind: EnemyId }
   | { type: 'boss'; phase: Enemy['phase'] }
@@ -180,23 +181,26 @@ function speed(enemy: Enemy): number {
 
 function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
   if (enemy.ability > 0 || enemy.distance < 75) return;
+  const { kind, id } = enemy;
+  if (kind !== 'exam' && kind !== 'teacher' && kind !== 'scold') return;
   const at = pointOnPath(battle.stage, enemy.distance);
-  if (enemy.kind === 'scold') {
+  const action = { type: 'enemy-action', id, kind, from: at } as const;
+  if (kind === 'scold') {
     spawn(battle, 'book', events, Math.max(0, enemy.distance - 52));
     enemy.ability = 8.4;
-    events.push({ type: 'ink', at, color: ENEMIES.scold.color });
+    events.push(action, { type: 'ink', at, color: ENEMIES.scold.color });
     return;
   }
-  if (enemy.kind === 'exam') {
+  if (kind === 'exam') {
     spawn(battle, enemy.phase === 3 ? 'assignment' : 'book', events, Math.max(0, enemy.distance - 61));
+    enemy.ability = [7.8, 6.4, 5.1][enemy.phase - 1];
     if (enemy.phase === 1) {
-      enemy.ability = 7.8;
+      events.push(action);
       return;
     }
-    enemy.ability = enemy.phase === 2 ? 6.4 : 5.1;
-  } else if (enemy.kind === 'teacher') {
+  } else {
     enemy.ability = 3.1;
-  } else return;
+  }
 
   const { positions } = mapOfStage(battle.stage);
   let closest: Student | undefined;
@@ -210,10 +214,14 @@ function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
       closest = student;
     }
   }
-  if (!closest) return;
+  if (!closest) {
+    if (kind === 'exam') events.push(action);
+    return;
+  }
   closest.hp -= enemy.kind === 'exam' ? 9 + enemy.phase * 2 : 7;
   if (enemy.kind === 'exam') closest.stunned = enemy.phase === 2 ? 1.25 : 1.75;
-  events.push({ type: 'ink', at: positions[closest.slot], color: 0xb34335 });
+  const to = positions[closest.slot];
+  events.push({ ...action, to }, { type: 'ink', at: to, color: 0xb34335 });
 }
 
 function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: BattleEvent[]) {
@@ -250,7 +258,7 @@ function attack(battle: Battle, student: Student, events: BattleEvent[]) {
   }
   if (!target || !to) return;
   student.cooldown = stats.interval;
-  events.push({ type: 'shot', kind: student.kind, from, to });
+  events.push({ type: 'shot', slot: student.slot, kind: student.kind, from, to });
 
   let damage = stats.damage;
   if (student.kind === 'honor' && (target.kind === 'book' || target.kind === 'exam')) damage = Math.round(damage * 1.34);
@@ -269,6 +277,14 @@ function attack(battle: Battle, student: Student, events: BattleEvent[]) {
   }
 }
 
+export function startWave(battle: Battle): BattleEvent[] {
+  if (battle.mode !== 'ready') return [];
+  battle.preparation = 0;
+  battle.mode = 'wave';
+  battle.spawnTime = 0.38;
+  return [{ type: 'class-start' }];
+}
+
 export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   if (battle.mode === 'ready') {
     const previous = Math.ceil(battle.preparation);
@@ -276,9 +292,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
     if (battle.preparation > 0) {
       return Math.ceil(battle.preparation) !== previous ? [{ type: 'countdown' }] : [];
     }
-    battle.mode = 'wave';
-    battle.spawnTime = 0.38;
-    return [{ type: 'class-start' }];
+    return startWave(battle);
   }
   if (battle.mode !== 'wave') return [];
   const events: BattleEvent[] = [];

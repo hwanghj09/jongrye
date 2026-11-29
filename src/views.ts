@@ -148,7 +148,7 @@ export function battlePage(battle: Battle, unlocked: StudentId[], options: Optio
             <strong id="period-number"></strong>
             <div class="period-track" id="period-track" aria-hidden="true">${STAGES[battle.stage].waves.map(() => '<i></i>').join('')}</div>
           </div>
-          <div class="prep-countdown" id="prep-countdown" role="timer" aria-label="다음 교시까지 남은 시간" hidden>${icon('bell')}<strong></strong></div>
+          <button type="button" class="icon-button prep-countdown" id="prep-countdown" data-action="start-now" aria-label="교시 바로 시작" aria-describedby="prep-seconds" title="교시 바로 시작" disabled hidden>${icon('play')}<strong id="prep-seconds"></strong></button>
         </div>
         <div class="battle-hud">
           <button type="button" class="button speed-button" data-action="speed" id="speed-button" aria-label="배속 변경">${icon('speed')}<span>1×</span></button>

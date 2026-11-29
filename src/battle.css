@@ -31,10 +31,11 @@
 }
 .period-track i.done { background: #7388b9; }
 .period-track i.current { background: var(--deep-blue); border-color: var(--deep-blue); opacity: 1; }
-.prep-countdown {
-  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 57px;
-  color: var(--deep-blue); font-size: 0.81rem; font-variant-numeric: tabular-nums;
+.battle-clock .prep-countdown {
+  min-height: 34px; padding: 4px 7px; gap: 4px;
+  color: var(--deep-blue); font-size: 0.81rem; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+.prep-countdown .icon { width: 1em; height: 1em; }
 .battle-hud .speed-button { min-width: 56px; min-height: 39px; padding-inline: 9px; font-size: 0.84rem; }
 
 .board {
@@ -117,7 +118,7 @@
 @media (max-width: 715px) {
   .battle-clock { gap: 5px; }
   .period-track i { width: 8px; }
-  .prep-countdown { min-width: 39px; font-size: 0.76rem; }
+  .battle-clock .prep-countdown { min-height: 31px; padding: 3px 5px; font-size: 0.76rem; }
   .battle-hud .speed-button { min-width: 34px; min-height: 34px; padding: 4px 5px; }
   .speed-button .icon { display: none; }
   .board-slot::before { inset: 4px; }
@@ -128,8 +129,15 @@
   .battle-hud { gap: 4px; }
 }
 @media (max-width: 420px) {
-  .period-track, .hud-value small, .prep-countdown .icon { display: none; }
+  .period-track, .hud-value small { display: none; }
   .battle-top { gap: 4px; }
   .battle-clock { gap: 4px; }
-  .prep-countdown { min-width: 27px; }
+}
+
+@media (max-width: 360px) {
+  .battle-top { left: 8px; right: 8px; }
+  .period > strong { font-size: 0.73rem; }
+  .hud-value { padding-inline: 4px; gap: 4px; font-size: 0.78rem; }
+  .battle-hud, .battle-clock { gap: 3px; }
+  .battle-hud .speed-button, .battle-hud .pause-button { min-width: 30px; }
 }
