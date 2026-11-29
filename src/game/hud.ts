@@ -1,4 +1,4 @@
-import { art, ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentTexture, type Point, type StudentId } from '../data';
+import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentTexture, type Point, type StudentId } from '../data';
 import { MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, upgradeCost, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
@@ -32,7 +32,7 @@ function towerStats(unit: Student, canUpgrade: boolean) {
   return `<table class="tower-stats">
     <caption class="sr-only">공격 능력치</caption>
     ${next ? '<thead><tr><td></td><th scope="col">현재</th><th scope="col">강화 후</th></tr></thead>' : ''}
-    <tbody>${rows.map(([label, value, improved]) => `
+    <tbody><tr><th scope="row">피해 유형</th><td colspan="${next ? 2 : 1}">${DAMAGE_LABELS[damageTypeOf(studentKind(unit))]}</td></tr>${rows.map(([label, value, improved]) => `
       <tr><th scope="row">${label}</th><td>${value}</td>${improved === undefined ? '' : `<td class="tower-stat-next">${improved}</td>`}</tr>`).join('')}
     </tbody>
   </table>`;
@@ -213,10 +213,11 @@ export class BattleHud {
         ? `<button type="button" class="button primary" data-action="upgrade">강화 ${coin()} ${cost}<span class="sr-only"> 전투 코인</span></button>` : '';
       const promotionActions = promotion?.options.map((kind, index) => {
         const option = STUDENTS[kind];
+        const effect = `${DAMAGE_LABELS[damageTypeOf(kind)]} · ${option.role}`;
         const path = ['A', 'B', 'C'][index];
-        return `<button type="button" class="button promotion" data-action="promote" data-student="${kind}" aria-label="${path} 경로, ${option.name} 전직, ${option.role}, ${promotion.cost} 전투 코인" aria-describedby="promotion-${kind}-requirement">
+        return `<button type="button" class="button promotion" data-action="promote" data-student="${kind}" aria-label="${path} 경로, ${option.name} 전직, ${effect}, ${promotion.cost} 전투 코인" aria-describedby="promotion-${kind}-requirement">
           <img src="${art(studentTexture(kind, MAX_UNIT_LEVEL))}" alt="">
-          <span><strong>${path} · ${option.name}</strong><small class="promotion-role">${option.role}</small><small id="promotion-${kind}-requirement" class="promotion-requirement" hidden></small></span>
+          <span><strong>${path} · ${option.name}</strong><small class="promotion-role">${effect}</small><small id="promotion-${kind}-requirement" class="promotion-requirement" hidden></small></span>
           <small class="promotion-price">${coin()} ${promotion.cost}</small>
         </button>`;
       }).join('');

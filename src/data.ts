@@ -34,12 +34,29 @@ export const ENEMIES = {
   assignment: { name: '수행평가', damage: 16, hp: 276, speed: 53, reward: 30, role: '가속', trait: '마감이 다가올수록 빨라집니다. 놓치면 정신력 피해가 큽니다.', color: 0xa44739 },
   exam: { name: '중간고사', damage: 38, hp: 2700, speed: 26, reward: 100, role: '보스', trait: '교과서와 수행평가를 소환합니다. 2페이즈는 주변 적을 가속하고 범위 안의 무작위 학생을 봉인합니다. 3페이즈는 소환과 봉인이 강화됩니다.', color: 0x8e2e2f },
   armored: { name: '중장갑 선생님', damage: 16, hp: 427, speed: 44, reward: 32, armor: 11, role: '중장갑', trait: '두꺼운 교과서로 공격을 막아 매 타격의 피해를 최대 11 줄입니다.', color: 0x9d4341 },
-  scold: { name: '잔소리 선생님', damage: 22, hp: 730, speed: 41, reward: 52, radius: 136, attackRate: 0.68, role: '엘리트', trait: '붉은 원 안에서 학생의 공격이 느려집니다. 전진하면서 교과서를 소환합니다.', color: 0x923239 },
+  scold: { name: '잔소리 선생님', damage: 22, hp: 730, speed: 41, reward: 52, radius: 136, attackRate: 0.68, magicResistance: 0.2, role: '엘리트', trait: '붉은 원 안에서 학생의 공격이 느려집니다. 전진하면서 교과서를 소환합니다.', color: 0x923239 },
   finalExam: { name: '기말고사', damage: 48, hp: 4300, speed: 29, reward: 160, role: '최종 보스', trait: '체력에 따라 가속하며 수행평가와 교과서를 소환하고 주변 학생의 공격을 막습니다.', color: 0x7c272e },
 } as const;
 
 export type StudentId = keyof typeof STUDENTS;
 export type EnemyId = keyof typeof ENEMIES;
+export const DAMAGE_LABELS = { physical: '일반 피해', magic: '마법 피해' } as const;
+export type DamageType = keyof typeof DAMAGE_LABELS;
+
+const magicAttackers = new Set<StudentId>(['art', 'music', 'sleeper', 'sleepKing', 'yawnSpreader', 'sleepwalker', 'prankMaster']);
+
+export function damageTypeOf(kind: StudentId): DamageType {
+  return magicAttackers.has(kind) ? 'magic' : 'physical';
+}
+
+export function enemyDefense(kind: EnemyId) {
+  const enemy = ENEMIES[kind];
+  return {
+    armor: 'armor' in enemy ? enemy.armor : 0,
+    magicResistance: 'magicResistance' in enemy ? enemy.magicResistance : 0,
+  };
+}
+
 export const STUDENT_IDS = Object.keys(STUDENTS) as StudentId[];
 export const ENEMY_IDS = Object.keys(ENEMIES) as EnemyId[];
 export const BASE_STUDENT_IDS: readonly StudentId[] = ['standard', 'honor', 'specialist', 'sleeper', 'snack', 'troublemaker'];

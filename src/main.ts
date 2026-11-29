@@ -1,6 +1,6 @@
 import './styles.css';
 import { GameAudio } from './audio';
-import { BASE_STUDENT_IDS, isExam, mapOfStage, promotionFor, SHOP_STUDENT_IDS, STAGES, STUDENTS, studentUnlocked, type StudentId } from './data';
+import { BASE_STUDENT_IDS, ENEMIES, enemyDefense, isExam, mapOfStage, promotionFor, SHOP_STUDENT_IDS, STAGES, STUDENTS, studentUnlocked, type StudentId } from './data';
 import { deploy, newBattle, promote, sell, snackProfile, startWave, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
 import { BattleHud } from './game/hud';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
@@ -319,6 +319,10 @@ class GameApp {
           if (!this.save.seen.includes(event.kind)) {
             this.save.seen.push(event.kind);
             discovery = true;
+            const { armor, magicResistance } = enemyDefense(event.kind);
+            if (armor || magicResistance) {
+              this.notify(`${ENEMIES[event.kind].name} 등장 · 방어력 ${armor} · 마법 저항 ${Math.round(magicResistance * 100)}%`);
+            }
           }
           if (isExam(event.kind)) {
             this.audio.play('boss');

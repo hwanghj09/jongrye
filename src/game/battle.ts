@@ -1,6 +1,6 @@
 import {
-  BASE_STUDENT_IDS, ENEMIES, isExam, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SNACK_IDS, SNACKS, STAGES, STUDENTS, studentUnlocked,
-  type EnemyId, type Point, type SnackId, type StudentId,
+  BASE_STUDENT_IDS, damageTypeOf, ENEMIES, enemyDefense, isExam, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SNACK_IDS, SNACKS, STAGES, STUDENTS, studentUnlocked,
+  type DamageType, type EnemyId, type Point, type SnackId, type StudentId,
 } from '../data';
 
 export interface Student {
@@ -320,11 +320,17 @@ function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
   events.push({ ...action, to }, { type: 'ink', at: to, color: 0xb34335 });
 }
 
-function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: BattleEvent[], slot: number, armorPierce = 0) {
-  const baseArmor = enemy.kind === 'armored' ? ENEMIES.armored.armor : 0;
-  const armor = Math.round(Math.max(0, baseArmor - (enemy.armorDown ? PROMOTION_EFFECTS.armorReduction : 0)) * (1 - armorPierce));
+export function damageAfterDefense(damage: number, type: DamageType, armor: number, magicResistance: number, multiplier: number) {
+  const reduced = type === 'magic' ? damage * (1 - magicResistance) : damage - armor;
+  return Math.max(1, Math.round(reduced * multiplier));
+}
+
+function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: BattleEvent[], slot: number, attacker: StudentId) {
+  const defense = enemyDefense(enemy.kind);
+  const armorPierce = attacker === 'scienceSpecialist' ? PROMOTION_EFFECTS.armorPierce : 0;
+  const armor = Math.round(Math.max(0, defense.armor - (enemy.armorDown ? PROMOTION_EFFECTS.armorReduction : 0)) * (1 - armorPierce));
   const multiplier = enemy.mark && enemy.mark.slot !== slot ? PROMOTION_EFFECTS.markMultiplier : 1;
-  enemy.hp = Math.max(0, enemy.hp - Math.max(1, Math.round((damage - armor) * multiplier)));
+  enemy.hp = Math.max(0, enemy.hp - damageAfterDefense(damage, damageTypeOf(attacker), armor, defense.magicResistance, multiplier));
   if (enemy.hp === 0) {
     battle.defeated++;
     battle.coins += ENEMIES[enemy.kind].reward;
@@ -382,14 +388,14 @@ function attack(battle: Battle, student: Student, empowered: boolean, events: Ba
   if (kind === 'ace' && boss) damage = Math.round(damage * 1.45);
   if (kind === 'archiveExpert' && (target.kind === 'book' || target.kind === 'assignment')) damage = Math.round(damage * 1.4);
   if (kind === 'artsSpecialist' && (target.kind === 'teacher' || target.kind === 'assignment')) damage = Math.round(damage * 1.35);
-  damageEnemy(battle, target, damage, events, student.slot, kind === 'scienceSpecialist' ? PROMOTION_EFFECTS.armorPierce : 0);
+  damageEnemy(battle, target, damage, events, student.slot, kind);
 
   if (kind === 'art' || kind === 'music') {
     const radius = kind === 'art' ? 63 : 53;
     const splash = Math.round(damage * (kind === 'art' ? 0.76 : 0.54));
     for (const other of battle.enemies) {
       if (other !== target && other.hp > 0 && within(to, pointOnPath(battle.stage, other.distance), radius)) {
-        damageEnemy(battle, other, splash, events, student.slot);
+        damageEnemy(battle, other, splash, events, student.slot, kind);
       }
     }
   }
@@ -462,7 +468,7 @@ function moveSnacks(battle: Battle, seconds: number, events: BattleEvent[]) {
         type: 'snack-strike', id: soldier.id, kind: soldier.kind,
         from: { x: soldier.x, y: soldier.y }, to: nearest.point,
       });
-      damageEnemy(battle, nearest.enemy, soldier.damage, events, soldier.slot);
+      damageEnemy(battle, nearest.enemy, soldier.damage, events, soldier.slot, 'snack');
       soldier.cooldown = snack.interval;
       if (soldier.kind === 'milk' && !isExam(nearest.enemy.kind)) nearest.enemy.slow = Math.max(nearest.enemy.slow, profile.milkSlow);
     }
@@ -478,7 +484,7 @@ function triggerTraps(battle: Battle, seconds: number, events: BattleEvent[]) {
     const at = pointOnPath(battle.stage, trap.distance);
     for (const enemy of battle.enemies) {
       if (enemy.hp > 0 && within(at, pointOnPath(battle.stage, enemy.distance), PROMOTION_EFFECTS.trapRadius)) {
-        damageEnemy(battle, enemy, trap.damage, events, trap.slot);
+        damageEnemy(battle, enemy, trap.damage, events, trap.slot, 'prankMaster');
       }
     }
     events.push({ type: 'ink', at, color: STUDENTS.prankMaster.color });

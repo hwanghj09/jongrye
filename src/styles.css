@@ -140,6 +140,7 @@ img { display: block; max-width: 100%; }
 .catalog-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 .catalog-item { min-width: 0; --card-ink: #29468e; --card-faint: #7f92c1; }
 .codex-page .catalog-item { --card-ink: #923b42; --card-faint: #bb8d86; }
+.codex-page .flip-card { min-height: 295px; }
 .catalog-item.is-locked { --card-ink: #565c67; --card-faint: #a0a3ab; }
 .flip-card {
   display: block; position: relative; width: 100%; min-height: 239px; aspect-ratio: 0.78;
@@ -174,6 +175,9 @@ img { display: block; max-width: 100%; }
 .card-stats > span:not(.card-trait) { border-top: 1px solid var(--card-faint); padding-top: 6px; }
 .card-stats small { display: block; font-size: 0.72rem; color: var(--muted); margin-bottom: 2px; }
 .card-stats strong { font-size: 1.15rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.codex-page .card-stats { gap: 6px; }
+.codex-page .card-stats > span:not(.card-trait) { padding-top: 3px; }
+.codex-page .card-stats strong { font-size: 1rem; }
 .card-trait { grid-column: 1 / -1; font-size: 0.79rem; line-height: 1.47; color: var(--ink); }
 .card-trait small { margin-bottom: 3px; }
 .card-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 47px; margin-top: 8px; padding-bottom: 4px; border-bottom: 1px solid #7787a159; }
@@ -260,6 +264,7 @@ img { display: block; max-width: 100%; }
   .cover { padding-inline: 16px; }
   .catalog-grid { gap: 8px; }
   .page { padding-inline: 12px; }
+  .codex-page .flip-card { min-height: 325px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

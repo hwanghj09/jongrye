@@ -1,5 +1,5 @@
 import {
-  art, BASE_STUDENT_IDS, ENEMIES, ENEMY_IDS, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, STAGES,
+  art, BASE_STUDENT_IDS, ENEMIES, ENEMY_IDS, enemyDefense, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, STAGES,
   STUDENTS, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
 import { studentStats, type Battle } from './game/battle';
@@ -75,6 +75,7 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
     const baseTower = shop && BASE_STUDENT_IDS.includes(id as StudentId);
     const stats = shop ? studentStats({ kind: id as StudentId, level: base && !baseTower ? MAX_UNIT_LEVEL : 1 }) : undefined;
     const secondary = stats?.range ?? ENEMIES[id as EnemyId].hp;
+    const defense = shop ? null : enemyDefense(id as EnemyId);
     const unlocked = shop ? studentUnlocked(id as StudentId, save.unlocked) : save.seen.includes(id as EnemyId);
     const visible = flipped.has(id);
     const available = baseTower || unlocked;
@@ -95,6 +96,8 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
             <span class="card-stats" id="stats-${id}">
               <span><small>데미지</small><strong>${(stats?.damage ?? data.damage).toLocaleString('ko-KR')}</strong></span>
               <span><small>${shop ? '사거리' : 'HP'}</small><strong>${secondary.toLocaleString('ko-KR')}</strong></span>
+              ${defense ? `<span><small>방어력</small><strong>${defense.armor}</strong></span>
+              <span><small>마법 저항</small><strong>${Math.round(defense.magicResistance * 100)}%</strong></span>` : ''}
               <span class="card-trait"><small>특징</small>${data.trait}</span>
             </span>
           </span>
