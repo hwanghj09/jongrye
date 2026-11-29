@@ -167,7 +167,7 @@ export function battlePage(battle: Battle, options: Options) {
       <div class="board-slots">${map.positions.map((_, index) => `<button type="button" data-action="slot" data-slot="${index}" class="board-slot" disabled aria-label="배치 지점 ${index + 1}">${icon('plus')}</button>`).join('')}</div>
       <div class="tower-menu" id="tower-menu" role="group" aria-labelledby="tower-name" hidden></div>
       <div class="board-loading" id="board-loading" role="status">공책을 펼치는 중…</div>
-      <div class="boss-meter" id="boss-meter" hidden><span></span><progress max="1" value="1" aria-label="보스 체력"></progress></div>
+      <div class="boss-meter" id="boss-meter" hidden><span role="status"></span><progress max="1" value="1" aria-label="보스 체력"></progress></div>
       <section class="battle-deck" aria-label="학생 배치">
         <div class="deck-units">${BASE_STUDENT_IDS.map((id) => `<button type="button" class="unit-button" data-action="pick" data-student="${id}" aria-pressed="false">
           <img src="${art(id)}" alt=""><span>${STUDENTS[id].name}<small>${coin()} ${STUDENTS[id].price}</small></span>

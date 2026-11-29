@@ -17,7 +17,7 @@ export const ENEMIES = {
   intern: { name: '교생', damage: 8, hp: 102, speed: 65, reward: 15, role: '일반', trait: '교과서 틈에서 따라오는 교생 낙서입니다.', color: 0x74534e },
   teacher: { name: '젊은 선생님', damage: 12, hp: 158, speed: 86, reward: 20, role: '돌격', trait: '체력이 낮아지면 가속하고, 가까운 학생의 공격을 잠깐 막습니다.', color: 0xb34843 },
   assignment: { name: '수행평가', damage: 16, hp: 276, speed: 53, reward: 30, role: '가속', trait: '마감이 다가올수록 빨라집니다. 놓치면 정신력 피해가 큽니다.', color: 0xa44739 },
-  exam: { name: '중간고사', damage: 38, hp: 2700, speed: 26, reward: 100, role: '보스', trait: '시험지를 소환합니다. 체력 70%, 30%에서 가속하고 주변 학생을 방해합니다.', color: 0x8e2e2f },
+  exam: { name: '중간고사', damage: 38, hp: 2700, speed: 26, reward: 100, role: '보스', trait: '교과서와 수행평가를 소환합니다. 2페이즈는 주변 적을 가속하고 범위 안의 무작위 학생을 봉인합니다. 3페이즈는 소환과 봉인이 강화됩니다.', color: 0x8e2e2f },
   armored: { name: '중장갑 선생님', damage: 16, hp: 427, speed: 44, reward: 32, armor: 11, role: '중장갑', trait: '두꺼운 교과서로 공격을 막아 매 타격의 피해를 최대 11 줄입니다.', color: 0x9d4341 },
   scold: { name: '잔소리 선생님', damage: 22, hp: 730, speed: 41, reward: 52, radius: 136, attackRate: 0.68, role: '엘리트', trait: '붉은 원 안에서 학생의 공격이 느려집니다. 전진하면서 교과서를 소환합니다.', color: 0x923239 },
   finalExam: { name: '기말고사', damage: 48, hp: 4300, speed: 29, reward: 160, role: '최종 보스', trait: '체력에 따라 가속하며 수행평가와 교과서를 소환하고 주변 학생의 공격을 막습니다.', color: 0x7c272e },

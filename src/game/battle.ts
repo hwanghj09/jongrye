@@ -66,6 +66,13 @@ export type BattleEvent =
   | { type: 'clear' }
   | { type: 'finish'; victory: boolean };
 
+export const MIDTERM_PHASES = [
+  { name: '시험 시작', summons: ['book', 'assignment'], interval: 10, stun: 0 },
+  { name: '시간 부족', summons: ['book'], interval: 6.4, stun: 1.25 },
+  { name: '종료 5분 전', summons: ['assignment', 'book', 'book'], interval: 5.1, stun: 2.15 },
+] as const;
+export const MIDTERM_AURA = { radius: 140, speedMultiplier: 1.15 } as const;
+
 const routes = STAGES.map((_, index) => {
   const { path } = mapOfStage(index);
   const segments = path.slice(1).map((end, segmentIndex) => {
@@ -210,6 +217,7 @@ function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
   if (enemy.ability > 0 || enemy.distance < 75) return;
   const { kind, id } = enemy;
   const boss = isExam(kind);
+  const midterm = kind === 'exam' ? MIDTERM_PHASES[enemy.phase - 1] : undefined;
   if (!boss && kind !== 'teacher' && kind !== 'scold') return;
   const at = pointOnPath(battle.stage, enemy.distance);
   const action = { type: 'enemy-action', id, kind, from: at } as const;
@@ -220,8 +228,15 @@ function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
     return;
   }
   if (boss) {
-    spawn(battle, enemy.phase === 3 ? 'assignment' : 'book', events, Math.max(0, enemy.distance - 61));
-    enemy.ability = [7.8, 6.4, 5.1][enemy.phase - 1];
+    const summonDistance = Math.max(0, enemy.distance - 61);
+    if (midterm) {
+      midterm.summons.forEach((summon, index) => {
+        spawn(battle, summon, events, Math.max(0, summonDistance - index * 18));
+      });
+    } else {
+      spawn(battle, enemy.phase === 3 ? 'assignment' : 'book', events, summonDistance);
+    }
+    enemy.ability = midterm?.interval ?? [7.8, 6.4, 5.1][enemy.phase - 1];
     if (enemy.phase === 1) {
       events.push(action);
       return;
@@ -231,23 +246,29 @@ function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
   }
 
   const { positions } = mapOfStage(battle.stage);
-  let closest: Student | undefined;
-  let minDistance = (boss ? 174 : 88) ** 2;
-  for (const student of battle.students) {
-    const position = positions[student.slot];
-    const distance = (at.x - position.x) ** 2 + (at.y - position.y) ** 2;
-    if (distance < minDistance) {
-      minDistance = distance;
-      closest = student;
+  const range = boss ? 174 : 88;
+  let target: Student | undefined;
+  if (midterm) {
+    const eligible = battle.students.filter((student) => within(at, positions[student.slot], range));
+    target = eligible[Math.floor(Math.random() * eligible.length)];
+  } else {
+    let minDistance = range ** 2;
+    for (const student of battle.students) {
+      const position = positions[student.slot];
+      const distance = (at.x - position.x) ** 2 + (at.y - position.y) ** 2;
+      if (distance < minDistance) {
+        minDistance = distance;
+        target = student;
+      }
     }
   }
-  if (!closest) {
+  if (!target) {
     if (boss) events.push(action);
     return;
   }
-  const stun = boss ? (enemy.phase === 2 ? 1.25 : 1.75) : 0.42;
-  closest.stunned = Math.max(closest.stunned, stun);
-  const to = positions[closest.slot];
+  const stun = midterm?.stun ?? (boss ? (enemy.phase === 2 ? 1.25 : 1.75) : 0.42);
+  target.stunned = Math.max(target.stunned, stun);
+  const to = positions[target.slot];
   events.push({ ...action, to }, { type: 'ink', at: to, color: 0xb34335 });
 }
 
@@ -394,12 +415,16 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   }
 
   const length = pathLength(battle.stage);
+  const midterm = battle.enemies.find((enemy) => enemy.kind === 'exam' && enemy.phase === 2 && enemy.hp > 0);
+  const auraCenter = midterm && pointOnPath(battle.stage, midterm.distance);
   const suppression: Point[] = [];
   const moving = battle.enemies.length;
   for (let index = 0; index < moving; index++) {
     const enemy = battle.enemies[index];
     enemy.age += seconds;
-    enemy.distance += speed(enemy) * seconds;
+    const boosted = auraCenter && !isExam(enemy.kind)
+      && within(auraCenter, pointOnPath(battle.stage, enemy.distance), MIDTERM_AURA.radius);
+    enemy.distance += speed(enemy) * seconds * (boosted ? MIDTERM_AURA.speedMultiplier : 1);
     enemy.slow = Math.max(0, enemy.slow - seconds);
     if (enemy.distance >= length) {
       battle.hp = Math.max(0, battle.hp - ENEMIES[enemy.kind].damage);

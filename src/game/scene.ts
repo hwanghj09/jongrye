@@ -3,7 +3,7 @@ import {
   art, ENEMIES, ENEMY_IDS, isExam, mapOfStage, MAP_HEIGHT, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS, SNACK_IDS, STAGES,
   STUDENT_IDS, STUDENTS, studentTexture, type Point,
 } from '../data';
-import { pathLength, pointOnPath, stepBattle, studentKind, type Battle, type BattleEvent } from './battle';
+import { MIDTERM_AURA, pathLength, pointOnPath, stepBattle, studentKind, type Battle, type BattleEvent } from './battle';
 import { boardLayout, orientPoint, type BoardLayout } from './layout';
 
 type ViewEvent = Extract<BattleEvent, { type: 'ink' | 'shot' }>;
@@ -333,6 +333,10 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         const skin = enemy.kind === 'exam' && enemy.phase > 1 ? 'exam-rage' : enemy.kind;
         const elite = enemy.kind === 'armored' || enemy.kind === 'scold';
         const size = boss ? 100 : elite ? 65 : 51;
+        if (enemy.kind === 'exam' && enemy.phase === 2) {
+          rings.fillStyle(ENEMIES.exam.color, 0.045).fillCircle(x, y, MIDTERM_AURA.radius);
+          rings.lineStyle(1.4, ENEMIES.exam.color, 0.37).strokeCircle(x, y, MIDTERM_AURA.radius);
+        }
         if (enemy.kind === 'finalExam' && enemy.phase > 1) {
           rings.lineStyle(1.4, ENEMIES.finalExam.color, 0.41).strokeEllipse(x, y + 18, 73, 28);
           if (enemy.phase === 3) rings.strokeEllipse(x, y + 18, 84, 34);

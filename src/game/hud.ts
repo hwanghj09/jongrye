@@ -1,5 +1,5 @@
 import { ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentUnlocked, type Point, type StudentId } from '../data';
-import { sellValue, studentKind, studentStats, upgradeCost, type Battle, type Student } from './battle';
+import { MIDTERM_PHASES, sellValue, studentKind, studentStats, upgradeCost, type Battle, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
@@ -135,12 +135,14 @@ export class BattleHud {
     const bossHidden = !exam || battle.mode !== 'wave';
     const bossVisibilityChanged = this.boss.hidden !== bossHidden;
     this.boss.hidden = bossHidden;
+    this.boss.classList.toggle('midterm-warning', exam?.kind === 'exam' && exam.phase === 3);
     if (exam) {
       this.bossHealth.value = exam.hp / exam.maxHp;
       const name = ENEMIES[exam.kind].name;
-      if (this.bossName.textContent !== name) {
-        this.bossName.textContent = name;
-        this.bossHealth.setAttribute('aria-label', `${name} 체력`);
+      const label = exam.kind === 'exam' ? `${name} · ${MIDTERM_PHASES[exam.phase - 1].name}` : name;
+      if (this.bossName.textContent !== label) {
+        this.bossName.textContent = label;
+        this.bossHealth.setAttribute('aria-label', `${label} 체력`);
       }
     }
     this.updateDetail(battle, controls);
