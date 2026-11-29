@@ -1,7 +1,7 @@
 import './styles.css';
 import { GameAudio } from './audio';
-import { mapOfStage, STAGES, STUDENTS, STUDENT_IDS, type StudentId } from './data';
-import { deploy, newBattle, sell, startWave, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
+import { isExam, mapOfStage, SHOP_STUDENT_IDS, STAGES, STUDENTS, type StudentId } from './data';
+import { deploy, newBattle, promote, sell, startWave, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
 import { BattleHud } from './game/hud';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
 import { battlePage, catalog, coin, home, icon, settingsFields, settingsPage } from './views';
@@ -65,7 +65,7 @@ class GameApp {
     if (this.screen === 'shop' || this.screen === 'codex') this.screenRoot.innerHTML = catalog(this.screen, this.save, this.flipped);
     if (this.screen === 'settings') this.screenRoot.innerHTML = settingsPage(this.save.options, this.capture);
     if (this.screen === 'battle' && this.battle) {
-      const available = STUDENT_IDS.filter((id) => this.save.unlocked.includes(id));
+      const available = SHOP_STUDENT_IDS.filter((id) => this.save.unlocked.includes(id));
       this.screenRoot.innerHTML = battlePage(this.battle, available, this.save.options);
       this.hud = new BattleHud(this.screenRoot, this.battle.stage);
       this.updateHud();
@@ -193,7 +193,7 @@ class GameApp {
   private updateMusic() {
     const battle = this.battle;
     if (battle?.mode === 'wave') {
-      this.audio.setMusic(battle.enemies.some((enemy) => enemy.kind === 'exam') ? 'boss' : 'battle', this.panel !== null);
+      this.audio.setMusic(battle.enemies.some((enemy) => isExam(enemy.kind)) ? 'boss' : 'battle', this.panel !== null);
     } else {
       this.audio.setMusic(battle ? 'ready' : 'title', this.panel !== null);
     }
@@ -270,12 +270,14 @@ class GameApp {
     if (used && keyboard && this.inspected !== null) this.hud?.focusTowerMenu();
   }
 
-  private modifyUnit(action: 'upgrade' | 'sell') {
+  private modifyUnit(action: 'upgrade' | 'sell' | 'promote', kind?: StudentId) {
     const battle = this.battle;
     if (!battle || this.inspected === null || this.panel || !this.isBattleActive()) return;
-    if (!(action === 'upgrade' ? upgrade : sell)(battle, this.inspected)) return;
+    const change = action === 'promote' ? kind && promote(battle, this.inspected, kind)
+      : (action === 'upgrade' ? upgrade : sell)(battle, this.inspected);
+    if (!change) return;
     if (action === 'sell') this.inspected = null;
-    this.audio.play(action === 'upgrade' ? 'upgrade' : 'click');
+    this.audio.play(action === 'sell' ? 'click' : 'upgrade');
     this.persist();
     this.updateHud();
   }
@@ -289,10 +291,14 @@ class GameApp {
             this.save.seen.push(event.kind);
             discovery = true;
           }
-          if (event.kind === 'exam') {
+          if (isExam(event.kind)) {
             this.audio.play('boss');
           }
           break;
+        case 'shot':
+          if (event.kind === 'snack') this.audio.play('summon');
+          break;
+        case 'snack-strike':
         case 'ink':
           this.audio.play('hit');
           break;
@@ -336,7 +342,7 @@ class GameApp {
     const title = victory ? (next === null ? '최후의 종례' : '종례가 울렸다') : '방어선이 무너졌다';
     const note = victory
       ? (next === null ? '모든 스테이지를 완료했습니다.' : `${stage.title} 완료`)
-      : battle.loss === 'boss' ? '중간고사가 방어선을 통과했습니다.' : '정신력을 모두 잃었습니다.';
+      : battle.loss === 'boss' ? '시험지가 방어선을 통과했습니다.' : '정신력을 모두 잃었습니다.';
     this.showPanel('result', title, `<p class="panel-note">${note}</p>
       ${reward > 0 ? `<p class="result-reward">${coin()} 상점 코인 <strong>+${reward}</strong></p>` : ''}
       <div class="panel-actions">
@@ -361,7 +367,7 @@ class GameApp {
 
   private purchase(kind: StudentId) {
     const item = STUDENTS[kind];
-    if (this.screen !== 'shop' || !STUDENT_IDS.includes(kind) || this.save.unlocked.includes(kind) || this.save.coins < item.unlock) return;
+    if (this.screen !== 'shop' || !SHOP_STUDENT_IDS.includes(kind) || this.save.unlocked.includes(kind) || this.save.coins < item.unlock) return;
     this.save.coins -= item.unlock;
     this.save.unlocked.push(kind);
     this.persist();
@@ -524,6 +530,7 @@ class GameApp {
       }
       case 'slot': this.chooseSlot(Number(button.dataset.slot), event.detail === 0); break;
       case 'upgrade': case 'sell': this.modifyUnit(action); break;
+      case 'promote': this.modifyUnit(action, button.dataset.student as StudentId); break;
       case 'start-now':
         if (this.battle && this.boardReady && !this.panel && this.battle.mode === 'ready') {
           const wasFocused = document.activeElement === button;

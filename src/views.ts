@@ -1,4 +1,4 @@
-import { art, ENEMIES, ENEMY_IDS, mapOfStage, MAX_MORALE, STAGES, STUDENTS, STUDENT_IDS, type StudentId } from './data';
+import { art, ENEMIES, ENEMY_IDS, mapOfStage, MAX_MORALE, SHOP_STUDENT_IDS, STAGES, STUDENTS, type EnemyId, type StudentId } from './data';
 import type { Battle } from './game/battle';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
 
@@ -37,7 +37,7 @@ const muteButton = (options: Options) => `<button type="button" class="icon-butt
 
 export function home(save: Save) {
   const resume = save.resume;
-  const details = resume ? `<span class="resume-detail">${STAGES[resume.stage].title} · ${(resume.battle?.wave ?? 0) + 1}교시</span>` : '';
+  const details = resume ? `<span class="resume-detail">${resume.stage + 1}/${STAGES.length} · ${STAGES[resume.stage].title} · ${(resume.battle?.wave ?? 0) + 1}교시</span>` : '';
   return `<div class="home">
     <header class="masthead">
       ${brand()}${muteButton(save.options)}
@@ -65,9 +65,10 @@ type Catalog = 'shop' | 'codex';
 
 export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
   const shop = kind === 'shop';
-  const ids = shop ? STUDENT_IDS : ENEMY_IDS;
+  const ids = shop ? SHOP_STUDENT_IDS : ENEMY_IDS;
   const entries = ids.map((id) => {
     const data = shop ? STUDENTS[id as StudentId] : ENEMIES[id as keyof typeof ENEMIES];
+    const secondary = shop ? STUDENTS[id as StudentId].range : ENEMIES[id as EnemyId].hp;
     const unlocked = (shop ? save.unlocked : save.seen).some((entry) => entry === id);
     const visible = flipped.has(id);
     const status = unlocked ? (shop ? '보유' : '발견') : '잠김';
@@ -86,7 +87,7 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
             <span class="card-name">${data.name}</span>
             <span class="card-stats" id="stats-${id}">
               <span><small>데미지</small><strong>${data.damage.toLocaleString('ko-KR')}</strong></span>
-              <span><small>HP</small><strong>${data.hp.toLocaleString('ko-KR')}</strong></span>
+              <span><small>${shop ? '사거리' : 'HP'}</small><strong>${secondary.toLocaleString('ko-KR')}</strong></span>
               <span class="card-trait"><small>특징</small>${data.trait}</span>
             </span>
           </span>
@@ -160,7 +161,7 @@ export function battlePage(battle: Battle, unlocked: StudentId[], options: Optio
       <div class="board-slots">${map.positions.map((_, index) => `<button type="button" data-action="slot" data-slot="${index}" class="board-slot" disabled aria-label="배치 지점 ${index + 1}">${icon('plus')}</button>`).join('')}</div>
       <div class="tower-menu" id="tower-menu" role="group" hidden></div>
       <div class="board-loading" id="board-loading" role="status">공책을 펼치는 중…</div>
-      <div class="boss-meter" id="boss-meter" hidden><span>중간고사</span><progress max="1" value="1" aria-label="중간고사 체력"></progress></div>
+      <div class="boss-meter" id="boss-meter" hidden><span></span><progress max="1" value="1" aria-label="보스 체력"></progress></div>
       <section class="battle-deck" aria-label="학생 배치">
         <div class="deck-units">${unlocked.map((id) => `<button type="button" class="unit-button" data-action="pick" data-student="${id}" aria-pressed="false">
           <img src="${art(id)}" alt=""><span>${STUDENTS[id].name}<small>${coin()} ${STUDENTS[id].price}</small></span>

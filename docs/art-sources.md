@@ -3,10 +3,22 @@
 표지와 전투 토큰은 OpenAI ImageGen으로 만든 프로젝트용 원본이다. 사용자가 제공한 참고 이미지에서 모눈종이, 파란 아군과 붉은 적, 볼펜 선과 빗금 표현을 참고했다. 표지는 WebP로 변환했고, 스프라이트 시트는 투명 여백과 바닥 기준점을 맞춰 개별 WebP로 내보냈다.
 
 - 표지 파일은 [title.webp](../public/art/title.webp)다.
-- 카드와 전투 토큰은 [public/art](../public/art)에 있다. 학생 5종, 적 7종, 중간고사의 강화 모습과 코인 그림을 사용한다.
+- 카드와 전투 토큰은 [public/art](../public/art)에 있다. 학생 9종, 학생 6종의 2·3레벨 외형, 간식 병사 3종, 적 8종, 중간고사의 강화 모습과 코인 그림을 사용한다.
 - 제목 글꼴은 Noto Serif KR에서 사용하는 글자만 추출했다. [SIL Open Font License](../public/art/title-serif-OFL.txt)
 
 ## ImageGen 프롬프트
+
+### 학생 강화와 전직
+
+다섯 학생의 2·3레벨 그림에 장비와 소품을 더해 단계가 보이게 했다. 기존 캐릭터 시트를 외형 참고로 사용했다.
+
+Using the five BLUE student characters in the reference only (top row four plus sleeping hooded student at row 2 left), create a NEW transparent sprite atlas for the same game, showing their two upgrades. STRICT geometric arrangement: exactly FIVE equally spaced columns and TWO rows, exactly TEN sprites with their entire bodies and props in their own cells, centered with generous margin, no overlap. Wide landscape. Headerless, no words or numbers, no reference enemies, no line grid, transparent outside silhouettes. Maintain the original character hairstyle, role, overhead chibi perspective, off-white inner paper, and real thin cobalt-blue ballpoint contours and precise pen hatching from the reference. No anime paint, no colored fills or blacks. Both rows column order: (1) uniform school student with a paper glider; (2) glasses student with graphite pencil; (3) headband athlete with dodgeball; (4) beret painter with brush; (5) hooded sleepy student with pillow. TOP ROW represents upgrade stage 2: (1) paper airplane and messenger satchel; (2) a long mechanical-pencil prop and notebook; (3) headband, knee pads and a big striped ball; (4) short apron, large paintbrush and palette; (5) hood and large checkered pillow. BOTTOM ROW represents upgrade stage 3: (1) wide paper-glider wings jutting out on both sides of the satchel; (2) oversized split pencil and open notebook held against a tidy long school coat; (3) prominent striped sports jacket and larger paneled ball held high; (4) splatter-pattern apron with a fan of long broad brushes and palette; (5) a wide hood plus oversized cloud-shaped pillow and a little star patch. Keep the five identities recognizable. Alignment and readable silhouettes at 50 pixels are essential. Full bodies, no typography, no weaponry, no glow, no ground shadow, transparent unobstructed padding between all individual sprites.
+
+### 전직 학생, 매점 단골과 기말고사
+
+음악부, 반장, 전교 1등, 매점 단골의 1·2·3레벨, 빵·주스·우유 병사와 기말고사를 개별 토큰으로 잘랐다.
+
+Create a completely new transparent game sprite sheet that stylistically matches the pen drawings in the reference. Exactly FIVE equal columns and TWO equal rows in wide landscape, exactly ten independent isolated game tokens centered with wide transparent gutters. Real single-color blue ballpoint contours and hand hatching over pale off-white character shapes for all blue allies. Red ballpoint only for the enemy. Tilted top-down chibi tabletop icons, simple and readable at 40px. No lettering, no labels, no frames, no grids, no backdrops, no color blocking or realistic violence. TOP ROW left-to-right: (1) blue school music club student with round headphone earmuffs and a small melodica with a few tiny musical-note outlines next to it; (2) blue class president with tidy swept-back hair, a paper rosette and a clipboard displayed proudly; (3) blue top-ranked student with long neat uniform jacket, small academic lapel star, round glasses, holding a very large sharpened pencil and thick open notebook; (4) blue school canteen regular student with crooked fringe, blue canteen apron and a small cardboard box of snacks; (5) RED final exam enemy monster, dominant crown made of thick leveled exam papers, two angry eyes in the center and loose paper arms, emphatic dark red ballpoint hatching. BOTTOM ROW left-to-right: (1) small blue animated bread bun with small feet and raised paper mitten arms; (2) small blue animated juice box with bendy straw, face and legs; (3) small blue animated milk carton with blue stripes, face and little feet; (4) the same top-row canteen regular upgraded with a bigger snack tray, apron, and shelves of multiple morsels on their box; (5) the same canteen regular further upgraded, has a wide shoulder snack satchel and a prominent two-tier snack crate. Keep each token fully inside its cell, distinct silhouettes and true alpha around each.
 
 ### 학교의 역습 캐릭터
 

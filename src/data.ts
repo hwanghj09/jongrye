@@ -1,25 +1,63 @@
+import { CAMPUS_MAPS, CAMPAIGN_EXPANSION } from './game/campaign';
+
 export const STUDENTS = {
-  standard: { name: '일반 학생', price: 100, unlock: 0, damage: 16, hp: 68, range: 148, interval: 0.74, role: '기본 공격', trait: '종이비행기를 빠르게 날려 선두를 공격합니다.', color: 0x457eae },
-  honor: { name: '모범생', price: 150, unlock: 0, damage: 28, hp: 55, range: 176, interval: 1.1, role: '단일 공격', trait: '연필로 정밀하게 공격합니다. 교과서와 중간고사에 추가 피해를 줍니다.', color: 0x5a62a1 },
-  athletics: { name: '체육부', price: 200, unlock: 135, damage: 26, hp: 100, range: 128, interval: 1.2, role: '밀어내기', trait: '피구공으로 일반 적을 뒤로 밀어냅니다. 보스에게는 추가 피해를 줍니다.', color: 0x328b91 },
-  art: { name: '미술부', price: 225, unlock: 180, damage: 20, hp: 62, range: 155, interval: 1.27, role: '범위 공격', trait: '물감 폭탄으로 가까이 모여 있는 적에게 범위 피해를 줍니다.', color: 0x855da3 },
-  sleeper: { name: '잠만보', price: 175, unlock: 95, damage: 10, hp: 78, range: 162, interval: 0.92, role: '이동 방해', trait: '터져 나오는 하품으로 일반 적의 이동 속도를 낮춥니다.', color: 0x4085a3 },
+  standard: { name: '일반 학생', price: 100, unlock: 0, damage: 16, range: 148, interval: 0.74, role: '기본 공격', trait: '종이비행기를 빠르게 날려 선두를 공격합니다.', color: 0x457eae },
+  honor: { name: '모범생', price: 150, unlock: 0, damage: 28, range: 176, interval: 1.1, role: '단일 공격', trait: '연필로 정밀하게 공격합니다. 교과서와 시험 보스에게 추가 피해를 줍니다.', color: 0x5a62a1 },
+  athletics: { name: '체육부', price: 200, unlock: 135, damage: 26, range: 128, interval: 1.2, role: '밀어내기', trait: '피구공으로 일반 적을 뒤로 밀어냅니다. 보스에게는 추가 피해를 줍니다.', color: 0x328b91 },
+  art: { name: '미술부', price: 225, unlock: 180, damage: 20, range: 155, interval: 1.27, role: '범위 공격', trait: '물감 폭탄으로 가까이 모여 있는 적에게 범위 피해를 줍니다.', color: 0x855da3 },
+  sleeper: { name: '잠만보', price: 175, unlock: 95, damage: 10, range: 162, interval: 0.92, role: '이동 방해', trait: '터져 나오는 하품으로 일반 적의 이동 속도를 낮춥니다.', color: 0x4085a3 },
+  music: { name: '음악부', price: 0, unlock: 0, damage: 20, range: 157, interval: 1.09, role: '공격 속도 지원', trait: '음파로 범위 피해를 주고 가까운 학생의 공격 속도를 높입니다.', color: 0x4c69a6 },
+  leader: { name: '반장', price: 0, unlock: 0, damage: 32, range: 171, interval: 1.05, role: '공격력 지원', trait: '가까운 학생들의 공격 피해를 높입니다.', color: 0x315992 },
+  ace: { name: '전교 1등', price: 0, unlock: 0, damage: 47, range: 207, interval: 1.08, role: '보스 대응', trait: '먼 거리에서 한 적을 공격하고 시험 보스에게 추가 피해를 줍니다.', color: 0x445e9d },
+  snack: { name: '매점 단골', price: 225, unlock: 205, damage: 22, range: 245, interval: 2.65, role: '병사 소환', trait: '빵, 주스, 우유 병사를 차례로 소환합니다. 간식 병사는 적에게 다가가 일정 시간 싸웁니다.', color: 0x3878a5 },
 } as const;
 
 export const ENEMIES = {
   book: { name: '교과서', damage: 6, hp: 72, speed: 53, reward: 11, role: '일반', trait: '가벼운 책장을 퍼덕이며 여럿이 몰려옵니다.', color: 0xa35b47 },
   intern: { name: '교생', damage: 8, hp: 102, speed: 65, reward: 15, role: '일반', trait: '교과서 틈에서 따라오는 교생 낙서입니다.', color: 0x74534e },
-  teacher: { name: '젊은 선생님', damage: 12, hp: 158, speed: 86, reward: 20, role: '돌격', trait: '체력이 낮아지면 가속하고, 가까운 학생의 HP를 깎습니다.', color: 0xb34843 },
+  teacher: { name: '젊은 선생님', damage: 12, hp: 158, speed: 86, reward: 20, role: '돌격', trait: '체력이 낮아지면 가속하고, 가까운 학생의 공격을 잠깐 막습니다.', color: 0xb34843 },
   assignment: { name: '수행평가', damage: 16, hp: 276, speed: 53, reward: 30, role: '가속', trait: '마감이 다가올수록 빨라집니다. 놓치면 정신력 피해가 큽니다.', color: 0xa44739 },
   exam: { name: '중간고사', damage: 38, hp: 2700, speed: 26, reward: 100, role: '보스', trait: '시험지를 소환합니다. 체력 70%, 30%에서 가속하고 주변 학생을 방해합니다.', color: 0x8e2e2f },
   armored: { name: '중장갑 선생님', damage: 16, hp: 427, speed: 44, reward: 32, armor: 11, role: '중장갑', trait: '두꺼운 교과서로 공격을 막아 매 타격의 피해를 최대 11 줄입니다.', color: 0x9d4341 },
   scold: { name: '잔소리 선생님', damage: 22, hp: 730, speed: 41, reward: 52, radius: 136, attackRate: 0.68, role: '엘리트', trait: '붉은 원 안에서 학생의 공격이 느려집니다. 전진하면서 교과서를 소환합니다.', color: 0x923239 },
+  finalExam: { name: '기말고사', damage: 48, hp: 4300, speed: 29, reward: 160, role: '최종 보스', trait: '체력에 따라 가속하며 수행평가와 교과서를 소환하고 주변 학생의 공격을 막습니다.', color: 0x7c272e },
 } as const;
 
 export type StudentId = keyof typeof STUDENTS;
 export type EnemyId = keyof typeof ENEMIES;
 export const STUDENT_IDS = Object.keys(STUDENTS) as StudentId[];
 export const ENEMY_IDS = Object.keys(ENEMIES) as EnemyId[];
+export const SHOP_STUDENT_IDS: readonly StudentId[] = ['standard', 'honor', 'athletics', 'art', 'sleeper', 'snack'];
+
+interface Promotion {
+  cost: number;
+  options: readonly StudentId[];
+}
+
+const PROMOTIONS: Partial<Record<StudentId, Promotion>> = {
+  standard: { cost: 155, options: ['athletics', 'art', 'music'] },
+  honor: { cost: 205, options: ['leader', 'ace'] },
+};
+
+export function promotionFor(kind: StudentId): Promotion | undefined {
+  return PROMOTIONS[kind];
+}
+
+export const SNACKS = {
+  bread: { speed: 155, damage: 1.14, interval: 0.73 },
+  juice: { speed: 205, damage: 0.82, interval: 0.56 },
+  milk: { speed: 174, damage: 0.91, interval: 0.67 },
+} as const;
+export type SnackId = keyof typeof SNACKS;
+export const SNACK_IDS = Object.keys(SNACKS) as SnackId[];
+
+export function isExam(kind: EnemyId): kind is 'exam' | 'finalExam' {
+  return kind === 'exam' || kind === 'finalExam';
+}
+
+export function studentTexture(kind: StudentId, level: number): string {
+  return level > 1 && SHOP_STUDENT_IDS.includes(kind) ? `${kind}-${level}` : kind;
+}
 export const STARTING_STUDENTS: StudentId[] = ['standard', 'honor'];
 
 export const MAP_WIDTH = 1000;
@@ -28,13 +66,14 @@ export const MAX_MORALE = 100;
 export const MAX_UNIT_LEVEL = 3;
 export interface Point { x: number; y: number }
 
-interface BattleMap {
+export interface BattleMap {
   name: string;
   path: readonly Point[];
   positions: readonly Point[];
 }
 
 const MAPS = {
+  ...CAMPUS_MAPS,
   classroom: {
     name: '교실',
     path: [
@@ -66,7 +105,7 @@ const MAPS = {
   },
 } satisfies Record<string, BattleMap>;
 
-type SpawnGroup = readonly [enemy: EnemyId, count: number, delay: number];
+export type SpawnGroup = readonly [enemy: EnemyId, count: number, delay: number];
 type Wave = { groups: readonly SpawnGroup[]; bonus: number };
 
 export interface Stage {
@@ -127,6 +166,7 @@ export const STAGES: readonly Stage[] = [
       { groups: [['armored', 4, 1.5], ['scold', 2, 3.7], ['assignment', 8, 0.88]], bonus: 0 },
     ],
   },
+  ...CAMPAIGN_EXPANSION,
 ];
 
 export function mapOfStage(stage: number): BattleMap {

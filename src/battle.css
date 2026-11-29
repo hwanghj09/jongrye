@@ -103,6 +103,7 @@
 .unit-button.unaffordable:not([aria-pressed='true']) { background: #efede4; color: #596176; }
 .tower-menu {
   position: absolute; z-index: 3; transform: translateY(-100%); display: flex; align-items: center; gap: 5px;
+  flex-wrap: wrap; max-width: calc(100% - 12px); width: max-content;
   padding: 3px 5px; background: var(--sheet); border: 1px solid #7389b7; border-radius: 5px;
   box-shadow: 0 3px 9px #26395625;
 }
@@ -111,10 +112,15 @@
   transform: translateX(-50%) rotate(45deg); background: var(--sheet);
   border: solid #7389b7; border-width: 0 1px 1px 0; pointer-events: none;
 }
+.tower-menu.below { transform: none; }
+.tower-menu.below::after { top: -5px; bottom: auto; border-width: 1px 0 0 1px; }
 .tower-menu > .button, .tower-menu > .text-button {
   position: relative; z-index: 1; font-size: 0.8rem; min-height: 34px; white-space: nowrap;
 }
 .tower-menu > .button { padding: 5px 7px; }
+.tower-menu > .promotion { display: grid; justify-items: center; gap: 1px; min-height: 42px; }
+.promotion small { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+.promotion small .coin-icon { width: 12px; height: 12px; }
 @media (max-width: 715px) {
   .battle-clock { gap: 5px; }
   .period-track i { width: 8px; }

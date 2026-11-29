@@ -1,7 +1,7 @@
 import type { Options } from './save';
 
 export type Music = 'title' | 'ready' | 'battle' | 'boss';
-export type Sound = 'click' | 'flip' | 'purchase' | 'place' | 'upgrade' | 'bell' | 'hit' | 'leak' | 'boss' | 'clear' | 'win' | 'lose';
+export type Sound = 'click' | 'flip' | 'purchase' | 'place' | 'upgrade' | 'bell' | 'summon' | 'hit' | 'leak' | 'boss' | 'clear' | 'win' | 'lose';
 
 const PROGRESSION = [
   [50, 57, 62, 65], [46, 53, 58, 62], [48, 55, 60, 64], [45, 52, 57, 61],
@@ -201,6 +201,10 @@ export class GameAudio {
           this.tone(bus, hz, now + index * 0.006, 1.1 - index * 0.16, 0.15 / (index + 1), 'sine');
           this.tone(bus, hz * 0.90, now + 0.22 + index * 0.008, 0.95 - index * 0.14, 0.10 / (index + 1), 'sine');
         }
+        break;
+      case 'summon':
+        this.noise(bus, now, 0.09, 0.07, 2100);
+        notes([65, 72], 0.053, 0.15, 0.08, 'triangle');
         break;
       case 'hit':
         if (now - this.lastHit < 0.11) return;

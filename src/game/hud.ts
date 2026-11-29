@@ -1,5 +1,5 @@
-import { mapOfStage, MAX_UNIT_LEVEL, STAGES, STUDENTS, type Point, type StudentId } from '../data';
-import { upgradeCost, sellValue, type Battle } from './battle';
+import { ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, type Point, type StudentId } from '../data';
+import { sellValue, studentKind, upgradeCost, type Battle } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
@@ -26,8 +26,10 @@ export class BattleHud {
   private readonly detail: HTMLElement;
   private readonly boss: HTMLElement;
   private readonly bossHealth: HTMLProgressElement;
+  private readonly bossName: HTMLElement;
   private readonly positions: readonly Point[];
   private detailSlot: number | null = null;
+  private detailKey = '';
   private layout?: BoardLayout;
 
   constructor(root: HTMLElement, stage: number) {
@@ -46,6 +48,7 @@ export class BattleHud {
     this.detail = find('#tower-menu');
     this.boss = find('#boss-meter');
     this.bossHealth = find('#boss-meter progress');
+    this.bossName = find('#boss-meter span');
   }
 
   resize(layout: BoardLayout) {
@@ -98,7 +101,7 @@ export class BattleHud {
         slot.removeAttribute('aria-controls');
       }
       slot.setAttribute('aria-label', unit
-        ? `${STUDENTS[unit.kind].name} ${unit.level}단계, ${index + 1}번 지점`
+        ? `${STUDENTS[studentKind(unit)].name} ${unit.level}단계, ${index + 1}번 지점`
         : `배치 지점 ${index + 1}`);
     });
     for (const element of this.units) {
@@ -107,36 +110,65 @@ export class BattleHud {
       element.classList.toggle('unaffordable', battle.coins < STUDENTS[kind].price);
     }
 
-    const exam = battle.enemies.find((entry) => entry.kind === 'exam' && entry.hp > 0);
-    this.boss.hidden = !exam || battle.mode !== 'wave';
-    if (exam) this.bossHealth.value = exam.hp / exam.maxHp;
+    const exam = battle.enemies.find((entry) => isExam(entry.kind) && entry.hp > 0);
+    const bossHidden = !exam || battle.mode !== 'wave';
+    const bossVisibilityChanged = this.boss.hidden !== bossHidden;
+    this.boss.hidden = bossHidden;
+    if (exam) {
+      this.bossHealth.value = exam.hp / exam.maxHp;
+      const name = ENEMIES[exam.kind].name;
+      if (this.bossName.textContent !== name) {
+        this.bossName.textContent = name;
+        this.bossHealth.setAttribute('aria-label', `${name} 체력`);
+      }
+    }
     this.updateDetail(battle, controls);
+    if (bossVisibilityChanged) this.positionTowerMenu();
   }
 
   private updateDetail(battle: Battle, controls: Controls) {
     const unit = battle.students.find((entry) => entry.slot === controls.inspected);
     const previous = this.detailSlot;
     this.detailSlot = unit?.slot ?? null;
-    let positionChanged = previous !== this.detailSlot;
-    if (positionChanged) {
-      const wasFocused = this.detail.contains(document.activeElement);
+    const promotion = unit?.level === MAX_UNIT_LEVEL && !unit.specialization ? promotionFor(unit.kind) : undefined;
+    const key = unit ? `${unit.slot}:${unit.kind}:${unit.level}:${unit.specialization ?? ''}` : '';
+    const changed = key !== this.detailKey;
+    const wasFocused = changed && this.detail.contains(document.activeElement);
+    let positionChanged = changed;
+    if (changed) {
+      this.detailKey = key;
       this.detail.hidden = !unit;
-      this.detail.innerHTML = unit
-        ? '<button type="button" class="button" data-action="upgrade"></button><button type="button" class="text-button" data-action="sell"></button>'
-        : '';
-      if (unit) this.detail.setAttribute('aria-label', `${STUDENTS[unit.kind].name} 관리`);
-      else if (wasFocused && previous !== null) this.slots[previous].focus({ preventScroll: true });
+      if (unit) {
+        const name = STUDENTS[studentKind(unit)].name;
+        const actions = promotion ? promotion.options.map((kind) => `
+          <button type="button" class="button promotion" data-action="promote" data-student="${kind}">
+            <span>${STUDENTS[kind].name}</span><small>${coin()} ${promotion.cost}</small>
+          </button>`).join('') : '<button type="button" class="button" data-action="upgrade"></button>';
+        this.detail.innerHTML = actions + '<button type="button" class="text-button" data-action="sell"></button>';
+        this.detail.setAttribute('aria-label', `${name} ${promotion ? '전직' : '관리'}`);
+      } else {
+        this.detail.innerHTML = '';
+        if (wasFocused && previous !== null) this.slots[previous].focus({ preventScroll: true });
+      }
     }
     if (!unit) return;
-    const improve = this.detail.querySelector<HTMLButtonElement>('[data-action="upgrade"]')!;
+    const improve = this.detail.querySelector<HTMLButtonElement>('[data-action="upgrade"]');
     const remove = this.detail.querySelector<HTMLButtonElement>('[data-action="sell"]')!;
-    const cost = upgradeCost(unit);
-    improve.disabled = unit.level >= MAX_UNIT_LEVEL || battle.coins < cost;
-    const upgradeLabel = unit.level >= MAX_UNIT_LEVEL ? '최대 강화' : `강화 ${coin()} ${cost}`;
-    if (improve.dataset.label !== upgradeLabel) {
-      improve.innerHTML = upgradeLabel;
-      improve.dataset.label = upgradeLabel;
-      positionChanged = true;
+    if (improve) {
+      const cost = upgradeCost(unit);
+      improve.disabled = unit.level >= MAX_UNIT_LEVEL || battle.coins < cost;
+      const upgradeLabel = unit.specialization ? STUDENTS[unit.specialization].name
+        : unit.level >= MAX_UNIT_LEVEL ? '최대 강화' : `강화 ${coin()} ${cost}`;
+      if (improve.dataset.label !== upgradeLabel) {
+        improve.innerHTML = upgradeLabel;
+        improve.dataset.label = upgradeLabel;
+        positionChanged = true;
+      }
+    }
+    if (promotion) {
+      for (const button of this.detail.querySelectorAll<HTMLButtonElement>('[data-action="promote"]')) {
+        button.disabled = battle.coins < promotion.cost;
+      }
     }
     const sellLabel = `판매 +${sellValue(unit)}`;
     if (remove.textContent !== sellLabel) {
@@ -144,6 +176,7 @@ export class BattleHud {
       positionChanged = true;
     }
     if (positionChanged) this.positionTowerMenu();
+    if (wasFocused) this.focusTowerMenu();
   }
 
   private positionTowerMenu() {
@@ -151,11 +184,17 @@ export class BattleHud {
     if (!layout || this.detailSlot === null) return;
     const point = screenPoint(this.positions[this.detailSlot], layout);
     const width = this.detail.offsetWidth;
-    const gap = Math.max(24, 30 * Math.min(layout.scaleX, layout.scaleY)) + 6 * layout.scaleY + 8;
+    const height = this.detail.offsetHeight;
+    const radius = Math.max(24, 30 * Math.min(layout.scaleX, layout.scaleY));
     const left = Math.max(6, Math.min(point.x - width / 2, layout.width - width - 6));
-    const bottom = Math.max(this.detail.offsetHeight + 6, point.y - gap);
+    const bossLeft = (layout.width - this.boss.offsetWidth) / 2;
+    const sharesBossColumn = !this.boss.hidden && left < layout.width - bossLeft && left + width > bossLeft;
+    const topLimit = sharesBossColumn ? Math.max(layout.top, this.boss.offsetTop + this.boss.offsetHeight + 6) : layout.top;
+    const above = point.y - radius - 6 * layout.scaleY - 8;
+    const below = above - height < topLimit;
+    this.detail.classList.toggle('below', below);
     this.detail.style.left = `${left}px`;
-    this.detail.style.top = `${bottom}px`;
+    this.detail.style.top = `${below ? Math.max(topLimit, point.y + radius + 8) : above}px`;
     this.detail.style.setProperty('--tail-x', `${Math.max(9, Math.min(point.x - left, width - 9))}px`);
   }
 }

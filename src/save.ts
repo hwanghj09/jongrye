@@ -1,5 +1,8 @@
-import { ENEMY_IDS, MAX_MORALE, MAX_UNIT_LEVEL, mapOfStage, STAGES, STARTING_STUDENTS, STUDENT_IDS, type EnemyId, type StudentId } from './data';
-import { pathLength, currentPlan, preparationSeconds, type Battle, type Enemy, type Student } from './game/battle';
+import {
+  ENEMY_IDS, MAP_HEIGHT, MAP_WIDTH, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, SNACK_IDS,
+  STAGES, STARTING_STUDENTS, STUDENT_IDS, type EnemyId, type StudentId,
+} from './data';
+import { pathLength, currentPlan, preparationSeconds, SNACK_LIFETIME, type Battle, type Enemy, type SnackSoldier, type Student } from './game/battle';
 
 const KEY = 'jongrye.save.v1';
 const STARTING_COINS = 145;
@@ -68,9 +71,21 @@ function validId<T extends string>(value: unknown, list: readonly T[]): value is
 
 function validStudent(value: unknown, slots: number): value is Student {
   const unit = object(value);
-  return !!unit && validId(unit.kind, STUDENT_IDS) && integer(unit.slot, 0, slots - 1)
-    && integer(unit.level, 1, MAX_UNIT_LEVEL) && number(unit.hp, 1, 200)
-    && number(unit.cooldown, 0, 5) && number(unit.stunned, 0, 5);
+  if (!unit || !validId(unit.kind, SHOP_STUDENT_IDS) || !integer(unit.slot, 0, slots - 1)
+    || !integer(unit.level, 1, MAX_UNIT_LEVEL) || !number(unit.cooldown, 0, 5) || !number(unit.stunned, 0, 5)
+    || (unit.snackCursor !== undefined && (unit.kind !== 'snack' || !integer(unit.snackCursor, 0, SNACK_IDS.length - 1)))) return false;
+  const specialization = unit.specialization;
+  return specialization === undefined || (unit.level === MAX_UNIT_LEVEL && validId(specialization, STUDENT_IDS)
+    && (promotionFor(unit.kind)?.options.includes(specialization) ?? false));
+}
+
+function validSoldier(value: unknown, students: Student[]): value is SnackSoldier {
+  const troop = object(value);
+  return !!troop && integer(troop.id, 1, 10_000) && validId(troop.kind, SNACK_IDS)
+    && students.some((unit) => unit.kind === 'snack' && unit.slot === troop.slot)
+    && number(troop.x, -30, MAP_WIDTH + 30) && number(troop.y, 0, MAP_HEIGHT)
+    && integer(troop.damage, 1, 120) && number(troop.lifetime, Number.MIN_VALUE, SNACK_LIFETIME)
+    && number(troop.cooldown, 0, 1);
 }
 
 function validEnemy(value: unknown, length: number): value is Enemy {
@@ -101,7 +116,24 @@ function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Batt
 
   const limit = preparationSeconds(battle.wave);
   const preparation = battle.mode === 'ready' ? (number(battle.preparation, 0, limit) ? battle.preparation : limit) : 0;
-  const restored = { ...battle, preparation } as unknown as Battle;
+  const students = battle.students.map(({ slot, kind, level, cooldown, stunned, specialization, snackCursor }) => ({
+    slot, kind, level, cooldown, stunned, ...(specialization ? { specialization } : {}),
+    ...(snackCursor === undefined ? {} : { snackCursor }),
+  }));
+  const soldiers: SnackSoldier[] = [];
+  const seen = new Set<number>();
+  if (battle.mode === 'wave' && Array.isArray(battle.soldiers)) {
+    for (const troop of battle.soldiers) {
+      if (validSoldier(troop, students) && !seen.has(troop.id)
+        && soldiers.filter((soldier) => soldier.slot === troop.slot).length < 3) {
+        soldiers.push(troop);
+        seen.add(troop.id);
+      }
+    }
+  }
+  const nextId = Math.max(0, ...seen) + 1;
+  const nextSoldier = integer(battle.nextSoldier, nextId, 10_001) ? battle.nextSoldier : nextId;
+  const restored = { ...battle, preparation, students, soldiers, nextSoldier } as unknown as Battle;
   return restored.spawnIndex <= currentPlan(restored).length ? restored : null;
 }
 
@@ -113,7 +145,7 @@ export function loadSave(): Save {
     if (integer(source.coins, 0, 100_000)) result.coins = source.coins;
     if (integer(source.cleared, 0, STAGES.length)) result.cleared = source.cleared;
     if (Array.isArray(source.unlocked)) {
-      result.unlocked = [...new Set([...result.unlocked, ...source.unlocked.filter((id) => validId(id, STUDENT_IDS))])];
+      result.unlocked = [...new Set([...result.unlocked, ...source.unlocked.filter((id) => validId(id, SHOP_STUDENT_IDS))])];
     }
     if (Array.isArray(source.seen)) result.seen = [...new Set(source.seen.filter((id) => validId(id, ENEMY_IDS)))];
     const resume = object(source.resume);

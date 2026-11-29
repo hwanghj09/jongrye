@@ -1,15 +1,25 @@
 import {
-  ENEMIES, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, STAGES, STUDENTS,
-  type EnemyId, type Point, type StudentId,
+  ENEMIES, isExam, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, SNACK_IDS, SNACKS, STAGES, STUDENTS,
+  type EnemyId, type Point, type SnackId, type StudentId,
 } from '../data';
 
 export interface Student {
   slot: number;
   kind: StudentId;
-  hp: number;
+  specialization?: StudentId;
+  snackCursor?: number;
   level: number;
   cooldown: number;
   stunned: number;
+}
+
+export interface SnackSoldier extends Point {
+  id: number;
+  slot: number;
+  kind: SnackId;
+  damage: number;
+  lifetime: number;
+  cooldown: number;
 }
 
 export interface Enemy {
@@ -36,6 +46,8 @@ export interface Battle {
   nextEnemy: number;
   students: Student[];
   enemies: Enemy[];
+  soldiers: SnackSoldier[];
+  nextSoldier: number;
   defeated: number;
   leaks: number;
   loss: 'morale' | 'boss' | null;
@@ -44,7 +56,8 @@ export interface Battle {
 export type BattleEvent =
   | { type: 'spawn'; kind: EnemyId }
   | { type: 'shot'; slot: number; kind: StudentId; from: Point; to: Point }
-  | { type: 'enemy-action'; id: number; kind: 'teacher' | 'scold' | 'exam'; from: Point; to?: Point }
+  | { type: 'enemy-action'; id: number; kind: 'teacher' | 'scold' | 'exam' | 'finalExam'; from: Point; to?: Point }
+  | { type: 'snack-strike'; id: number; kind: SnackId; from: Point; to: Point }
   | { type: 'ink'; at: Point; color: number }
   | { type: 'leak'; kind: EnemyId }
   | { type: 'boss'; phase: Enemy['phase'] }
@@ -102,7 +115,7 @@ export function newBattle(stage = 0): Battle {
   return {
     stage, wave: 0, mode: 'ready', hp: MAX_MORALE, coins: STAGES[stage].startingCoins,
     spawnIndex: 0, spawnTime: 0, preparation: preparationSeconds(0), nextEnemy: 1, students: [], enemies: [],
-    defeated: 0, leaks: 0, loss: null,
+    soldiers: [], nextSoldier: 1, defeated: 0, leaks: 0, loss: null,
   };
 }
 
@@ -110,12 +123,15 @@ export function currentPlan(battle: Battle) {
   return spawnPlans[battle.stage][battle.wave];
 }
 
+export function studentKind(student: Student): StudentId {
+  return student.specialization ?? student.kind;
+}
+
 export function studentStats(student: Student) {
-  const { damage, hp, range, interval } = STUDENTS[student.kind];
+  const { damage, range, interval } = STUDENTS[studentKind(student)];
   const upgrades = student.level - 1;
   return {
     damage: Math.round(damage * (1 + 0.44 * upgrades)),
-    hp: hp + 16 * upgrades,
     range: range + 13 * upgrades,
     interval: interval * (1 - 0.11 * upgrades),
   };
@@ -127,7 +143,8 @@ export function upgradeCost(student: Student): number {
 
 export function sellValue(student: Student): number {
   const paid = STUDENTS[student.kind].price + (student.level > 1 ? upgradeCost({ ...student, level: 1 }) : 0)
-    + (student.level > 2 ? upgradeCost({ ...student, level: 2 }) : 0);
+    + (student.level > 2 ? upgradeCost({ ...student, level: 2 }) : 0)
+    + (student.specialization ? promotionFor(student.kind)?.cost ?? 0 : 0);
   return Math.floor(paid * 0.55);
 }
 
@@ -137,10 +154,10 @@ function isActive(battle: Battle): boolean {
 
 export function deploy(battle: Battle, kind: StudentId, slot: number): boolean {
   const data = STUDENTS[kind];
-  if (!isActive(battle) || !mapOfStage(battle.stage).positions[slot] || battle.coins < data.price
+  if (!isActive(battle) || !SHOP_STUDENT_IDS.includes(kind) || !mapOfStage(battle.stage).positions[slot] || battle.coins < data.price
     || battle.students.some((student) => student.slot === slot)) return false;
   battle.coins -= data.price;
-  battle.students.push({ slot, kind, hp: data.hp, level: 1, cooldown: 0, stunned: 0 });
+  battle.students.push({ slot, kind, level: 1, cooldown: 0, stunned: 0 });
   return true;
 }
 
@@ -149,7 +166,16 @@ export function upgrade(battle: Battle, slot: number): boolean {
   if (!isActive(battle) || !student || student.level >= MAX_UNIT_LEVEL || battle.coins < upgradeCost(student)) return false;
   battle.coins -= upgradeCost(student);
   student.level += 1;
-  student.hp = Math.min(studentStats(student).hp, student.hp + 27);
+  return true;
+}
+
+export function promote(battle: Battle, slot: number, kind: StudentId): boolean {
+  const student = battle.students.find((unit) => unit.slot === slot);
+  if (!isActive(battle) || !student || student.level !== MAX_UNIT_LEVEL || student.specialization) return false;
+  const promotion = promotionFor(student.kind);
+  if (!promotion || !promotion.options.includes(kind) || battle.coins < promotion.cost) return false;
+  battle.coins -= promotion.cost;
+  student.specialization = kind;
   return true;
 }
 
@@ -158,21 +184,22 @@ export function sell(battle: Battle, slot: number): boolean {
   if (!isActive(battle) || index === -1) return false;
   battle.coins += sellValue(battle.students[index]);
   battle.students.splice(index, 1);
+  battle.soldiers = battle.soldiers.filter((soldier) => soldier.slot !== slot);
   return true;
 }
 
 function spawn(battle: Battle, kind: EnemyId, events: BattleEvent[], distance = 0) {
-  const hp = kind === 'exam' ? ENEMIES.exam.hp : Math.round(ENEMIES[kind].hp * STAGES[battle.stage].enemyHealth);
+  const hp = isExam(kind) ? ENEMIES[kind].hp : Math.round(ENEMIES[kind].hp * STAGES[battle.stage].enemyHealth);
   battle.enemies.push({
     id: battle.nextEnemy++, kind, hp, maxHp: hp, distance, age: 0,
-    slow: 0, ability: kind === 'exam' ? 6.5 : kind === 'scold' ? 7.2 : 1.9, phase: 1,
+    slow: 0, ability: isExam(kind) ? 6.5 : kind === 'scold' ? 7.2 : 1.9, phase: 1,
   });
   events.push({ type: 'spawn', kind });
 }
 
 function speed(enemy: Enemy): number {
   const base = ENEMIES[enemy.kind].speed;
-  if (enemy.kind === 'exam') return base * [1, 1.22, 1.5][enemy.phase - 1];
+  if (isExam(enemy.kind)) return base * [1, 1.22, 1.5][enemy.phase - 1];
   const slow = enemy.slow > 0 ? 0.56 : 1;
   if (enemy.kind === 'assignment') return (base + Math.min(enemy.age * 3, 62)) * slow;
   if (enemy.kind === 'teacher' && enemy.hp <= enemy.maxHp * 0.45) return base * 1.3 * slow;
@@ -182,7 +209,8 @@ function speed(enemy: Enemy): number {
 function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
   if (enemy.ability > 0 || enemy.distance < 75) return;
   const { kind, id } = enemy;
-  if (kind !== 'exam' && kind !== 'teacher' && kind !== 'scold') return;
+  const boss = isExam(kind);
+  if (!boss && kind !== 'teacher' && kind !== 'scold') return;
   const at = pointOnPath(battle.stage, enemy.distance);
   const action = { type: 'enemy-action', id, kind, from: at } as const;
   if (kind === 'scold') {
@@ -191,7 +219,7 @@ function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
     events.push(action, { type: 'ink', at, color: ENEMIES.scold.color });
     return;
   }
-  if (kind === 'exam') {
+  if (boss) {
     spawn(battle, enemy.phase === 3 ? 'assignment' : 'book', events, Math.max(0, enemy.distance - 61));
     enemy.ability = [7.8, 6.4, 5.1][enemy.phase - 1];
     if (enemy.phase === 1) {
@@ -204,9 +232,8 @@ function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
 
   const { positions } = mapOfStage(battle.stage);
   let closest: Student | undefined;
-  let minDistance = (enemy.kind === 'exam' ? 174 : 88) ** 2;
+  let minDistance = (boss ? 174 : 88) ** 2;
   for (const student of battle.students) {
-    if (student.hp <= 0) continue;
     const position = positions[student.slot];
     const distance = (at.x - position.x) ** 2 + (at.y - position.y) ** 2;
     if (distance < minDistance) {
@@ -215,11 +242,11 @@ function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
     }
   }
   if (!closest) {
-    if (kind === 'exam') events.push(action);
+    if (boss) events.push(action);
     return;
   }
-  closest.hp -= enemy.kind === 'exam' ? 9 + enemy.phase * 2 : 7;
-  if (enemy.kind === 'exam') closest.stunned = enemy.phase === 2 ? 1.25 : 1.75;
+  const stun = boss ? (enemy.phase === 2 ? 1.25 : 1.75) : 0.42;
+  closest.stunned = Math.max(closest.stunned, stun);
   const to = positions[closest.slot];
   events.push({ ...action, to }, { type: 'ink', at: to, color: 0xb34335 });
 }
@@ -231,7 +258,7 @@ function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: Battl
     battle.defeated++;
     battle.coins += ENEMIES[enemy.kind].reward;
     events.push({ type: 'ink', at: pointOnPath(battle.stage, enemy.distance), color: ENEMIES[enemy.kind].color });
-  } else if (enemy.kind === 'exam') {
+  } else if (isExam(enemy.kind)) {
     const ratio = enemy.hp / enemy.maxHp;
     const next = ratio <= 0.3 ? 3 : ratio <= 0.7 ? 2 : 1;
     // Emit crossed phases in order even when a single shot crosses two thresholds.
@@ -243,7 +270,8 @@ function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: Battl
   }
 }
 
-function attack(battle: Battle, student: Student, events: BattleEvent[]) {
+function attack(battle: Battle, student: Student, empowered: boolean, events: BattleEvent[]) {
+  const kind = studentKind(student);
   const stats = studentStats(student);
   const from = mapOfStage(battle.stage).positions[student.slot];
   let target: Enemy | undefined;
@@ -258,23 +286,84 @@ function attack(battle: Battle, student: Student, events: BattleEvent[]) {
   }
   if (!target || !to) return;
   student.cooldown = stats.interval;
-  events.push({ type: 'shot', slot: student.slot, kind: student.kind, from, to });
+  let damage = Math.round(stats.damage * (empowered ? 1.2 : 1));
+  if (kind === 'snack') {
+    if (summonSnack(battle, student, from, damage)) {
+      events.push({ type: 'shot', slot: student.slot, kind, from, to: from });
+    }
+    return;
+  }
 
-  let damage = stats.damage;
-  if (student.kind === 'honor' && (target.kind === 'book' || target.kind === 'exam')) damage = Math.round(damage * 1.34);
-  if (student.kind === 'athletics' && target.kind === 'exam') damage = Math.round(damage * 1.26);
+  events.push({ type: 'shot', slot: student.slot, kind, from, to });
+  const boss = isExam(target.kind);
+  if (kind === 'honor' && (target.kind === 'book' || boss)) damage = Math.round(damage * 1.34);
+  if (kind === 'athletics' && boss) damage = Math.round(damage * 1.26);
+  if (kind === 'ace' && boss) damage = Math.round(damage * 1.45);
   damageEnemy(battle, target, damage, events);
 
-  if (student.kind === 'art') {
+  if (kind === 'art' || kind === 'music') {
+    const radius = kind === 'art' ? 63 : 53;
+    const splash = Math.round(damage * (kind === 'art' ? 0.76 : 0.54));
     for (const other of battle.enemies) {
-      if (other !== target && other.hp > 0 && within(to, pointOnPath(battle.stage, other.distance), 63)) {
-        damageEnemy(battle, other, Math.round(damage * 0.76), events);
+      if (other !== target && other.hp > 0 && within(to, pointOnPath(battle.stage, other.distance), radius)) {
+        damageEnemy(battle, other, splash, events);
       }
     }
-  } else if (target.hp > 0 && target.kind !== 'exam') {
-    if (student.kind === 'athletics') target.distance = Math.max(22, target.distance - 26);
-    if (student.kind === 'sleeper') target.slow = 1.35;
+  } else if (target.hp > 0 && !boss) {
+    if (kind === 'athletics') target.distance = Math.max(22, target.distance - 26);
+    if (kind === 'sleeper') target.slow = 1.35;
   }
+}
+
+export const SNACK_LIFETIME = 8;
+
+function summonSnack(battle: Battle, student: Student, from: Point, damage: number): boolean {
+  if (battle.soldiers.filter((soldier) => soldier.slot === student.slot).length >= 3) return false;
+  const cursor = student.snackCursor ?? 0;
+  const kind = SNACK_IDS[cursor];
+  student.snackCursor = (cursor + 1) % SNACK_IDS.length;
+  battle.soldiers.push({
+    ...from, id: battle.nextSoldier++, kind, slot: student.slot,
+    damage: Math.round(damage * SNACKS[kind].damage), lifetime: SNACK_LIFETIME, cooldown: 0,
+  });
+  return true;
+}
+
+function moveSnacks(battle: Battle, seconds: number, events: BattleEvent[]) {
+  const targets = battle.enemies.filter((enemy) => enemy.hp > 0 && enemy.distance >= 23)
+    .map((enemy) => ({ enemy, point: pointOnPath(battle.stage, enemy.distance) }));
+  for (const soldier of battle.soldiers) {
+    soldier.lifetime -= seconds;
+    if (soldier.lifetime <= 0) continue;
+    soldier.cooldown = Math.max(0, soldier.cooldown - seconds);
+    let nearest: (typeof targets)[number] | undefined;
+    let shortest = Infinity;
+    for (const target of targets) {
+      if (target.enemy.hp <= 0) continue;
+      const distance = (target.point.x - soldier.x) ** 2 + (target.point.y - soldier.y) ** 2;
+      if (distance < shortest) {
+        shortest = distance;
+        nearest = target;
+      }
+    }
+    if (!nearest) continue;
+    const distance = Math.sqrt(shortest);
+    const snack = SNACKS[soldier.kind];
+    if (distance > 25) {
+      const advance = Math.min(distance - 24, snack.speed * seconds) / distance;
+      soldier.x += (nearest.point.x - soldier.x) * advance;
+      soldier.y += (nearest.point.y - soldier.y) * advance;
+    } else if (soldier.cooldown === 0) {
+      events.push({
+        type: 'snack-strike', id: soldier.id, kind: soldier.kind,
+        from: { x: soldier.x, y: soldier.y }, to: nearest.point,
+      });
+      damageEnemy(battle, nearest.enemy, soldier.damage, events);
+      soldier.cooldown = snack.interval;
+      if (soldier.kind === 'milk' && !isExam(nearest.enemy.kind)) nearest.enemy.slow = Math.max(nearest.enemy.slow, 0.65);
+    }
+  }
+  battle.soldiers = battle.soldiers.filter((soldier) => soldier.lifetime > 0);
 }
 
 export function startWave(battle: Battle): BattleEvent[] {
@@ -316,13 +405,13 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       battle.hp = Math.max(0, battle.hp - ENEMIES[enemy.kind].damage);
       battle.leaks++;
       events.push({ type: 'leak', kind: enemy.kind });
-      if (battle.hp === 0 || enemy.kind === 'exam') {
-        battle.loss = enemy.kind === 'exam' ? 'boss' : 'morale';
+      if (battle.hp === 0 || isExam(enemy.kind)) {
+        battle.loss = isExam(enemy.kind) ? 'boss' : 'morale';
         battle.mode = 'defeat';
         events.push({ type: 'finish', victory: false });
         return events;
       }
-    } else if (enemy.kind === 'exam' || enemy.kind === 'teacher' || enemy.kind === 'scold') {
+    } else if (isExam(enemy.kind) || enemy.kind === 'teacher' || enemy.kind === 'scold') {
       enemy.ability -= seconds;
       enemyAbility(battle, enemy, events);
       if (enemy.kind === 'scold') suppression.push(pointOnPath(battle.stage, enemy.distance));
@@ -330,17 +419,31 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   }
 
   battle.enemies = battle.enemies.filter((enemy) => enemy.distance < length);
-  battle.students = battle.students.filter((student) => student.hp > 0);
   const { positions } = mapOfStage(battle.stage);
+  const music: Point[] = [];
+  const leaders: Point[] = [];
   for (const student of battle.students) {
     student.stunned = Math.max(0, student.stunned - seconds);
-    const suppressed = suppression.some((at) => within(at, positions[student.slot], ENEMIES.scold.radius));
-    student.cooldown = Math.max(0, student.cooldown - seconds * (suppressed ? ENEMIES.scold.attackRate : 1));
-    if (student.stunned === 0 && student.cooldown === 0) attack(battle, student, events);
+    if (student.stunned > 0) continue;
+    const kind = studentKind(student);
+    if (kind === 'music') music.push(positions[student.slot]);
+    if (kind === 'leader') leaders.push(positions[student.slot]);
   }
+  for (const student of battle.students) {
+    const point = positions[student.slot];
+    const suppressed = suppression.some((at) => within(at, point, ENEMIES.scold.radius));
+    const encouraged = music.some((at) => at !== point && within(at, point, 145));
+    const rate = (suppressed ? ENEMIES.scold.attackRate : 1) * (encouraged ? 1.2 : 1);
+    student.cooldown = Math.max(0, student.cooldown - seconds * rate);
+    if (student.stunned === 0 && student.cooldown === 0) {
+      attack(battle, student, leaders.some((at) => at !== point && within(at, point, 155)), events);
+    }
+  }
+  if (battle.soldiers.length) moveSnacks(battle, seconds, events);
   battle.enemies = battle.enemies.filter((enemy) => enemy.hp > 0);
 
   if (battle.spawnIndex === plan.length && battle.enemies.length === 0) {
+    battle.soldiers = [];
     const stage = STAGES[battle.stage];
     if (battle.wave === stage.waves.length - 1) {
       battle.mode = 'victory';
@@ -349,10 +452,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       const bonus = stage.waves[battle.wave].bonus;
       battle.coins += bonus;
       battle.hp = Math.min(MAX_MORALE, battle.hp + 5);
-      for (const student of battle.students) {
-        student.hp = Math.min(studentStats(student).hp, student.hp + 20);
-        student.stunned = 0;
-      }
+      for (const student of battle.students) student.stunned = 0;
       battle.wave += 1;
       battle.spawnIndex = 0;
       battle.spawnTime = 0;
