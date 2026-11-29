@@ -55,6 +55,7 @@ export interface Battle {
   spawnIndex: number;
   spawnTime: number;
   preparation: number;
+  lunch?: { menu?: LunchMenuId };
   nextEnemy: number;
   students: Student[];
   enemies: Enemy[];
@@ -96,6 +97,17 @@ export const FINAL_EXAM_PHASES = [
 export const FINAL_EXAM_SHIELD = 325;
 export const FINAL_EXAM_WARNING = 1.25;
 export const FINAL_EXAM_TRANSITION = 1.4;
+export const LUNCH_WAVE = 4;
+export const LUNCH_BONUS = { coins: 35, morale: 8, supplierMorale: 4, seconds: 16 } as const;
+export const LUNCH_MENUS = {
+  chicken: { name: '치킨', effect: '공격력 +12%', attack: 1.12 },
+  porkCutlet: { name: '돈가스', effect: '코인 +55', coins: 55 },
+  curry: { name: '카레', effect: '공격속도 +12%', rate: 1.12 },
+  iceCream: { name: '아이스크림', effect: '정신력 +14', morale: 14 },
+  milk: { name: '우유', effect: '공격 봉인 시간 −35%', stun: 0.65 },
+} as const;
+export type LunchMenuId = keyof typeof LUNCH_MENUS;
+export const LUNCH_MENU_IDS = Object.keys(LUNCH_MENUS) as LunchMenuId[];
 export const ASSIGNMENT_URGENT_AGE = 10;
 const SCHEDULE_PATTERN = { first: 3.4, interval: 6.2, warning: 1.2, nextDelay: 0.15 } as const;
 export const PROMOTION_EFFECTS = {
@@ -156,8 +168,22 @@ function within(from: Point, to: Point, range: number): boolean {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2 <= range ** 2;
 }
 
-export function preparationSeconds(wave: number): number {
-  return wave === 0 ? 18 : 8;
+export function preparationSeconds(wave: number, lunch = false): number {
+  return wave === 0 ? 18 : lunch ? LUNCH_BONUS.seconds : 8;
+}
+
+export function chooseLunch(battle: Battle, menu: LunchMenuId): boolean {
+  if (battle.mode !== 'ready' || battle.wave !== LUNCH_WAVE || !battle.lunch || battle.lunch.menu
+    || !LUNCH_MENU_IDS.includes(menu)) return false;
+  battle.lunch.menu = menu;
+  if (menu === 'porkCutlet') battle.coins += LUNCH_MENUS.porkCutlet.coins;
+  if (menu === 'iceCream') battle.hp = Math.min(MAX_MORALE, battle.hp + LUNCH_MENUS.iceCream.morale);
+  return true;
+}
+
+function applyStun(battle: Battle, student: Student, duration: number) {
+  const factor = battle.lunch?.menu === 'milk' ? LUNCH_MENUS.milk.stun : 1;
+  student.stunned = Math.max(student.stunned, duration * factor);
 }
 
 export function newBattle(stage = 0): Battle {
@@ -357,7 +383,7 @@ function finaleAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
       return { student, point, distance: (point.x - at.x) ** 2 + (point.y - at.y) ** 2 };
     }).filter((target) => target.distance <= 174 ** 2).sort((a, b) => a.distance - b.distance);
     for (const { student, point } of nearby.slice(0, 2)) {
-      student.stunned = Math.max(student.stunned, 2.1);
+      applyStun(battle, student, 2.1);
       events.push({ type: 'ink', at: point, color: ENEMIES.finalExam.color });
     }
   }
@@ -443,7 +469,7 @@ function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
     return;
   }
   const stun = midterm?.stun ?? (boss ? (enemy.phase === 2 ? 1.25 : 1.75) : 0.42);
-  target.stunned = Math.max(target.stunned, stun);
+  applyStun(battle, target, stun);
   const to = positions[target.slot];
   events.push({ ...action, to }, { type: 'ink', at: to, color: 0xb34335 });
 }
@@ -501,7 +527,8 @@ function attack(battle: Battle, student: Student, power: number, sugar: boolean,
   }
   if (!target || !to) return;
   student.cooldown = stats.interval;
-  let damage = Math.round(stats.damage * power);
+  const lunchPower = battle.lunch?.menu === 'chicken' ? LUNCH_MENUS.chicken.attack : 1;
+  let damage = Math.round(stats.damage * power * lunchPower);
   const profile = snackProfile(kind);
   if (profile) {
     if (summonSnack(battle, student, from, damage, profile)) {
@@ -709,6 +736,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   if (battle.traps.length) triggerTraps(battle, seconds, events);
   const { positions } = mapOfStage(battle.stage);
   const links = synergyLinks(battle);
+  const lunchRate = battle.lunch?.menu === 'curry' ? LUNCH_MENUS.curry.rate : 1;
   const music: Point[] = [];
   const leaders: Point[] = [];
   for (const student of battle.students) {
@@ -723,7 +751,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
     const suppressed = suppression.some((at) => within(at, point, ENEMIES.scold.radius));
     const encouraged = music.some((at) => at !== point && within(at, point, BROADCAST_RADIUS));
     const cheering = links.some((link) => link.id === 'cheer' && synergyApplies(link, student.slot, positions));
-    const rate = (suppressed ? ENEMIES.scold.attackRate : 1) * (encouraged ? 1.2 : 1) * (cheering ? SYNERGIES.cheer.multiplier : 1);
+    const rate = (suppressed ? ENEMIES.scold.attackRate : 1) * (encouraged ? 1.2 : 1) * (cheering ? SYNERGIES.cheer.multiplier : 1) * lunchRate;
     student.cooldown = Math.max(0, student.cooldown - seconds * rate);
     if (student.stunned === 0 && student.cooldown === 0) {
       const led = leaders.some((at) => at !== point && within(at, point, 155));
@@ -750,10 +778,18 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       battle.hp = Math.min(MAX_MORALE, battle.hp + 5);
       for (const student of battle.students) student.stunned = 0;
       battle.wave += 1;
+      if (battle.wave === LUNCH_WAVE) {
+        battle.lunch = {};
+        battle.coins += LUNCH_BONUS.coins;
+        const supplier = battle.students.some((unit) => studentKind(unit) === 'snackSupplier');
+        battle.hp = Math.min(MAX_MORALE, battle.hp + LUNCH_BONUS.morale + (supplier ? LUNCH_BONUS.supplierMorale : 0));
+      } else {
+        delete battle.lunch;
+      }
       battle.spawnIndex = 0;
       battle.spawnTime = 0;
       battle.mode = 'ready';
-      battle.preparation = preparationSeconds(battle.wave);
+      battle.preparation = preparationSeconds(battle.wave, Boolean(battle.lunch));
       events.push({ type: 'clear' });
     }
   }

@@ -2,7 +2,7 @@ import {
   BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, isFinaleBoss, MAP_HEIGHT, MAP_WIDTH, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
   SNACK_IDS, STAGES, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
 } from './data';
-import { currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
+import { currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, LUNCH_MENU_IDS, LUNCH_WAVE, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
 
 const KEY = 'jongrye.save.v1';
 const STARTING_COINS = 145;
@@ -135,7 +135,9 @@ function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Batt
     || battle.enemies.some((enemy) => enemy.id >= (battle.nextEnemy as number))
     || (battle.mode === 'ready' && (battle.spawnIndex !== 0 || battle.enemies.length !== 0))) return null;
 
-  const limit = preparationSeconds(battle.wave);
+  const savedLunch = battle.wave === LUNCH_WAVE ? object(battle.lunch) : undefined;
+  const lunch = savedLunch && (validId(savedLunch.menu, LUNCH_MENU_IDS) ? { menu: savedLunch.menu } : {});
+  const limit = preparationSeconds(battle.wave, Boolean(lunch));
   const preparation = battle.mode === 'ready' ? (number(battle.preparation, 0, limit) ? battle.preparation : limit) : 0;
   const students = battle.students.map(({ slot, kind, level, cooldown, stunned, specialization, snackCursor }) => ({
     slot, kind, level, cooldown, stunned, ...(specialization ? { specialization } : {}),
@@ -165,7 +167,7 @@ function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Batt
     const phase = finalExamPhase(enemy.hp, enemy.maxHp);
     return phase === enemy.phase ? enemy : { ...enemy, phase, ability: FINAL_EXAM_TRANSITION };
   });
-  const restored = { ...battle, preparation, students, soldiers, traps, nextSoldier, enemies } as unknown as Battle;
+  const restored = { ...battle, preparation, lunch, students, soldiers, traps, nextSoldier, enemies } as unknown as Battle;
   return restored.spawnIndex <= currentPlan(restored).length ? restored : null;
 }
 

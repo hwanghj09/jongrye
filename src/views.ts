@@ -2,7 +2,7 @@ import {
   art, BASE_STUDENT_IDS, ENEMIES, ENEMY_IDS, enemyDefense, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, STAGES,
   STUDENTS, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
-import { studentStats, type Battle } from './game/battle';
+import { LUNCH_MENU_IDS, LUNCH_MENUS, studentStats, type Battle } from './game/battle';
 import { CHAPTERS } from './game/campaign';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
 
@@ -205,6 +205,12 @@ export function battlePage(battle: Battle, options: Options) {
           <button type="button" class="icon-button pause-button" data-action="pause" aria-label="일시정지" title="일시정지 · Esc">${icon('pause')}<kbd>${keyLabel(options.keys.pause)}</kbd></button>
         </div>
         <div class="wave-preview" id="wave-preview"><span id="wave-types"></span><strong id="wave-notice" role="status"></strong></div>
+        <section class="lunch-box" id="lunch-box" aria-labelledby="lunch-title" hidden>
+          <div class="lunch-heading"><strong id="lunch-title">점심시간</strong><span id="lunch-status" role="status"></span></div>
+          <div class="lunch-choices" id="lunch-choices">
+            ${LUNCH_MENU_IDS.map((id) => `<button type="button" class="button lunch-option" data-action="choose-lunch" data-menu="${id}"><strong>${LUNCH_MENUS[id].name}</strong><small>${LUNCH_MENUS[id].effect}</small></button>`).join('')}
+          </div>
+        </section>
       </header>
       <div class="board-slots">${map.positions.map((_, index) => `<button type="button" data-action="slot" data-slot="${index}" class="board-slot" disabled aria-label="배치 지점 ${index + 1}">${icon('plus')}</button>`).join('')}</div>
       <div class="tower-menu" id="tower-menu" role="group" aria-labelledby="tower-name" hidden></div>

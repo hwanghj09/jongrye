@@ -1,5 +1,5 @@
 import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
-import { currentPlan, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, SYNERGIES, synergyApplies, synergyLinks, upgradeCost, type Battle, type PromotionProgress, type Student } from './battle';
+import { currentPlan, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, SYNERGIES, synergyApplies, synergyLinks, upgradeCost, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
@@ -49,6 +49,10 @@ export class BattleHud {
   private readonly preview: HTMLElement;
   private readonly waveTypes: HTMLElement;
   private readonly waveNotice: HTMLElement;
+  private readonly lunchBox: HTMLElement;
+  private readonly lunchTitle: HTMLElement;
+  private readonly lunchStatus: HTMLElement;
+  private readonly lunchChoices: HTMLElement;
   private readonly speed: HTMLButtonElement;
   private readonly pauseKey: HTMLElement;
   private readonly slots: HTMLButtonElement[];
@@ -76,6 +80,10 @@ export class BattleHud {
     this.preview = find('#wave-preview');
     this.waveTypes = find('#wave-types');
     this.waveNotice = find('#wave-notice');
+    this.lunchBox = find('#lunch-box');
+    this.lunchTitle = find('#lunch-title');
+    this.lunchStatus = find('#lunch-status');
+    this.lunchChoices = find('#lunch-choices');
     this.speed = find('#speed-button');
     this.pauseKey = find('.pause-button kbd');
     this.slots = [...root.querySelectorAll<HTMLButtonElement>('.board-slot')];
@@ -149,6 +157,18 @@ export class BattleHud {
     this.countdown.hidden = battle.mode !== 'ready';
     this.countdown.disabled = !controls.ready || this.countdown.hidden;
     if (!this.countdown.hidden) this.seconds.textContent = `${Math.ceil(battle.preparation)}초`;
+    const lunch = battle.mode === 'ready' && Boolean(battle.lunch);
+    const menu = battle.lunch?.menu;
+    const lunchEffect = battle.mode === 'wave' && (menu === 'chicken' || menu === 'curry' || menu === 'milk');
+    this.lunchBox.hidden = !lunch && !lunchEffect;
+    this.lunchChoices.hidden = !lunch || Boolean(menu);
+    if (!this.lunchBox.hidden) {
+      const title = lunch ? '점심시간' : '급식 효과';
+      const status = menu ? `${LUNCH_MENUS[menu].name} · ${LUNCH_MENUS[menu].effect}`
+        : `정신력 +${LUNCH_BONUS.morale} · 코인 +${LUNCH_BONUS.coins} · 메뉴 선택`;
+      if (this.lunchTitle.textContent !== title) this.lunchTitle.textContent = title;
+      if (this.lunchStatus.textContent !== status) this.lunchStatus.textContent = status;
+    }
     const pauseCode = keyLabel(controls.options.keys.pause);
     this.pauseKey.textContent = pauseCode;
     this.speed.querySelector('span')!.textContent = `${controls.speed}×`;
@@ -284,7 +304,8 @@ export class BattleHud {
     const leftLimit = Math.max(8, Number.parseFloat(boardStyle.paddingLeft));
     const rightLimit = layout.width - Math.max(8, Number.parseFloat(boardStyle.paddingRight));
     this.placement.style.left = `${Math.max(leftLimit, Math.min(point.x - width / 2, rightLimit - width))}px`;
-    this.placement.style.top = `${Math.max(topLimit, Math.min(point.y - height / 2, bottomLimit - height))}px`;
+    const highestTop = Math.min(topLimit, Math.max(6, bottomLimit - height));
+    this.placement.style.top = `${Math.max(highestTop, Math.min(point.y - height / 2, bottomLimit - height))}px`;
   }
 
   private positionTowerMenu() {
@@ -302,7 +323,8 @@ export class BattleHud {
     const above = point.y - radius - 6 * layout.scaleY - 8;
     const below = point.y + radius + 8;
     const placeBelow = above - height < topLimit && bottomLimit - below > above - topLimit;
-    const top = Math.max(topLimit, Math.min(placeBelow ? below : above - height, bottomLimit - height));
+    const highestTop = Math.min(topLimit, Math.max(6, bottomLimit - height));
+    const top = Math.max(highestTop, Math.min(placeBelow ? below : above - height, bottomLimit - height));
     this.detail.classList.toggle('below', placeBelow);
     this.detail.style.left = `${left}px`;
     this.detail.style.top = `${top}px`;

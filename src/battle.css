@@ -40,6 +40,17 @@
 #wave-notice:empty { display: none; }
 .wave-preview.is-warning, .period-track i.is-warning { color: #8a2939; background: #ffe2e4; border-color: #a44a55; }
 .wave-preview.is-warning { animation: schedule-warning 850ms ease-in-out infinite alternate; }
+.lunch-box {
+  grid-column: 1 / -1; justify-self: start; width: min(100%, 540px);
+  padding: 5px 7px; border: 1px solid #9cabc9; border-radius: 5px 4px 6px 4px;
+  background: var(--sheet); color: var(--deep-blue); pointer-events: auto;
+}
+.lunch-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 0.76rem; }
+.lunch-heading > span { color: var(--muted); font-size: 0.72rem; }
+.lunch-choices { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 5px; }
+.lunch-choices > .lunch-option { display: grid; gap: 1px; align-content: center; min-height: 44px; min-width: 0; padding: 3px 2px; line-height: 1.2; }
+.lunch-option strong { font-size: 0.74rem; word-break: keep-all; }
+.lunch-option small { color: var(--muted); font-size: 0.64rem; }
 @keyframes schedule-warning { to { background-color: #efb8bd; } }
 @media (prefers-reduced-motion: reduce) {
   .wave-preview.is-warning { animation: none; }

@@ -235,8 +235,11 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       this.effects = this.add.graphics().setDepth(5);
       this.resizeBoard();
       this.scale.on(Phaser.Scale.Events.RESIZE, this.resizeBoard, this);
+      const headerResize = new ResizeObserver(() => this.resizeBoard());
+      headerResize.observe(topBar);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
         this.scale.off(Phaser.Scale.Events.RESIZE, this.resizeBoard, this);
+        headerResize.disconnect();
       });
       view.ready();
     }

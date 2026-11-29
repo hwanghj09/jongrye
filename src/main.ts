@@ -1,7 +1,7 @@
 import './styles.css';
 import { GameAudio } from './audio';
 import { BASE_STUDENT_IDS, ENEMIES, enemyDefense, isExam, mapOfStage, MAX_MORALE, promotionFor, SHOP_STUDENT_IDS, STAGES, STUDENTS, studentUnlocked, type StudentId } from './data';
-import { deploy, newBattle, promote, sell, snackProfile, startWave, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
+import { chooseLunch, deploy, newBattle, promote, sell, snackProfile, startWave, studentStats, upgrade, type Battle, type BattleEvent, type LunchMenuId } from './game/battle';
 import { BattleHud } from './game/hud';
 import { CHAPTERS } from './game/campaign';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
@@ -640,6 +640,14 @@ class GameApp {
           if (wasFocused) {
             this.screenRoot.querySelector<HTMLElement>('[data-screen-title]')?.focus({ preventScroll: true });
           }
+        }
+        break;
+      case 'choose-lunch':
+        if (this.battle && !this.panel && chooseLunch(this.battle, button.dataset.menu as LunchMenuId)) {
+          this.audio.play('click');
+          this.persist();
+          this.updateHud();
+          this.screenRoot.querySelector<HTMLButtonElement>('#prep-countdown')?.focus({ preventScroll: true });
         }
         break;
       case 'speed': this.toggleSpeed(); break;
