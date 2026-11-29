@@ -102,7 +102,7 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
       </button>
       ${shop ? `<div class="card-footer">
         <span class="owned-label">${base ? `${STUDENTS[base].name} ${MAX_UNIT_LEVEL}단계 전직` : '배치 가능'}</span>
-        ${unlocked ? '' : `<span class="card-purchase"><span class="cost">${coin()} ${purchase}</span><button type="button" class="button buy-button" data-action="buy" data-card="${id}" aria-label="${data.name} 전직 해금"${save.coins >= purchase ? '' : ' disabled title="상점 코인 부족"'}>해금</button></span>`}
+        ${base && !unlocked ? `<span class="card-purchase"><span class="cost">${coin()} ${purchase}</span><button type="button" class="button buy-button" data-action="buy" data-card="${id}" aria-label="${data.name} 전직 해금"${save.coins >= purchase ? '' : ' disabled title="상점 코인 부족"'}>해금</button></span>` : ''}
       </div>` : ''}
     </article>`;
   }).join('');

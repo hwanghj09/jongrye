@@ -1,7 +1,7 @@
 import './styles.css';
 import { GameAudio } from './audio';
-import { isExam, mapOfStage, SHOP_STUDENT_IDS, STAGES, STUDENTS, studentUnlocked, type StudentId } from './data';
-import { deploy, newBattle, promote, sell, startWave, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
+import { BASE_STUDENT_IDS, isExam, mapOfStage, promotionFor, SHOP_STUDENT_IDS, STAGES, STUDENTS, studentUnlocked, type StudentId } from './data';
+import { deploy, newBattle, promote, sell, snackProfile, startWave, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
 import { BattleHud } from './game/hud';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
 import { battlePage, catalog, coin, home, icon, settingsFields, settingsPage } from './views';
@@ -325,7 +325,7 @@ class GameApp {
           }
           break;
         case 'shot':
-          if (event.kind === 'snack') this.audio.play('summon');
+          if (snackProfile(event.kind)) this.audio.play('summon');
           break;
         case 'snack-strike':
         case 'ink':
@@ -399,6 +399,7 @@ class GameApp {
   private purchase(kind: StudentId) {
     const item = STUDENTS[kind];
     if (this.screen !== 'shop' || !SHOP_STUDENT_IDS.includes(kind) || studentUnlocked(kind, this.save.unlocked) || this.save.coins < item.unlock) return;
+    if (!BASE_STUDENT_IDS.some((base) => promotionFor(base)?.options.includes(kind))) return;
     this.save.coins -= item.unlock;
     this.save.unlocked.push(kind);
     this.persist();

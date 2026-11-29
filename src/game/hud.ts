@@ -1,4 +1,4 @@
-import { ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentUnlocked, type Point, type StudentId } from '../data';
+import { art, ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentTexture, studentUnlocked, type Point, type StudentId } from '../data';
 import { MIDTERM_PHASES, sellValue, studentKind, studentStats, upgradeCost, type Battle, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
@@ -209,20 +209,29 @@ export class BattleHud {
     if (changed) {
       const name = STUDENTS[studentKind(unit)].name;
       const level = unit.specialization ? '전직 완료' : `${unit.level}단계`;
-      const actions = canUpgrade
-        ? `<button type="button" class="button primary" data-action="upgrade">강화 ${coin()} ${cost}<span class="sr-only"> 전투 코인</span></button>`
-        : promotion?.options.filter((kind) => studentUnlocked(kind, controls.unlocked)).map((kind) => `
-          <button type="button" class="button promotion" data-action="promote" data-student="${kind}" aria-label="${STUDENTS[kind].name} 전직, ${STUDENTS[kind].role}, ${promotion.cost} 전투 코인">
-            <span>${STUDENTS[kind].name}</span><small class="promotion-role">${STUDENTS[kind].role}</small><small>${coin()} ${promotion.cost}</small>
-          </button>`).join('') ?? '';
+      const upgradeAction = canUpgrade
+        ? `<button type="button" class="button primary" data-action="upgrade">강화 ${coin()} ${cost}<span class="sr-only"> 전투 코인</span></button>` : '';
+      const promotionActions = promotion?.options.map((kind, index) => {
+        const option = STUDENTS[kind];
+        const path = ['A', 'B', 'C'][index];
+        return `<button type="button" class="button promotion" data-action="promote" data-student="${kind}" aria-label="${path} 경로, ${option.name} 전직, ${option.role}, ${promotion.cost} 전투 코인">
+          <img src="${art(studentTexture(kind, MAX_UNIT_LEVEL))}" alt="">
+          <span><strong>${path} · ${option.name}</strong><small class="promotion-role">${option.role}</small></span>
+          <small class="promotion-price">${coin()} ${promotion.cost}</small>
+        </button>`;
+      }).join('');
       this.detail.innerHTML = `
         <p class="tower-name" id="tower-name"><strong>${name}</strong> <small>${level}</small></p>
         ${towerStats(unit, canUpgrade)}
-        <div class="tower-actions">${actions}<button type="button" class="text-button" data-action="sell">판매 +${sellValue(unit)}</button></div>`;
+        ${promotionActions ? `<div class="tower-promotions">${promotionActions}</div>` : ''}
+        <div class="tower-actions">${upgradeAction}<button type="button" class="text-button" data-action="sell">판매 +${sellValue(unit)}</button></div>`;
     }
     if (cost !== undefined) {
       for (const button of this.detail.querySelectorAll<HTMLButtonElement>('[data-action="upgrade"], [data-action="promote"]')) {
-        button.disabled = battle.coins < cost;
+        const kind = button.dataset.student as StudentId | undefined;
+        const locked = kind !== undefined && !studentUnlocked(kind, controls.unlocked);
+        button.disabled = locked || battle.coins < cost;
+        button.title = locked ? '전직 해금 필요' : battle.coins < cost ? '전투 코인 부족' : '';
       }
     }
     if (changed) {

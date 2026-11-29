@@ -1,8 +1,8 @@
 import {
-  BASE_STUDENT_IDS, ENEMY_IDS, MAP_HEIGHT, MAP_WIDTH, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS,
+  BASE_STUDENT_IDS, canRestorePromotion, ENEMY_IDS, MAP_HEIGHT, MAP_WIDTH, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
   SNACK_IDS, STAGES, STUDENT_IDS, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
-import { currentPlan, pathLength, preparationSeconds, SNACK_LIFETIME, studentKind, type Battle, type Enemy, type SnackSoldier, type Student } from './game/battle';
+import { currentPlan, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
 
 const KEY = 'jongrye.save.v1';
 const STARTING_COINS = 145;
@@ -75,25 +75,39 @@ function validStudent(value: unknown, slots: number): value is Student {
     || !integer(unit.level, 1, MAX_UNIT_LEVEL) || !number(unit.cooldown, 0, 5) || !number(unit.stunned, 0, 5)) return false;
   const specialization = unit.specialization;
   if (specialization !== undefined && (unit.level !== MAX_UNIT_LEVEL || !validId(specialization, STUDENT_IDS)
-    || !promotionFor(unit.kind)?.options.includes(specialization))) return false;
-  return unit.snackCursor === undefined || ((specialization ?? unit.kind) === 'snack' && integer(unit.snackCursor, 0, SNACK_IDS.length - 1));
+    || !canRestorePromotion(unit.kind, specialization))) return false;
+  return unit.snackCursor === undefined || (snackProfile(specialization ?? unit.kind) !== undefined
+    && integer(unit.snackCursor, 0, SNACK_IDS.length - 1));
 }
 
 function validSoldier(value: unknown, students: Student[]): value is SnackSoldier {
   const troop = object(value);
-  return !!troop && integer(troop.id, 1, 10_000) && validId(troop.kind, SNACK_IDS)
-    && students.some((unit) => studentKind(unit) === 'snack' && unit.slot === troop.slot)
+  if (!troop) return false;
+  const owner = students.find((unit) => unit.slot === troop.slot);
+  const profile = owner && snackProfile(studentKind(owner));
+  return !!profile && integer(troop.id, 1, 10_000) && validId(troop.kind, SNACK_IDS)
     && number(troop.x, -30, MAP_WIDTH + 30) && number(troop.y, 0, MAP_HEIGHT)
-    && integer(troop.damage, 1, 120) && number(troop.lifetime, Number.MIN_VALUE, SNACK_LIFETIME)
+    && integer(troop.damage, 1, 120) && number(troop.lifetime, Number.MIN_VALUE, profile.lifetime)
     && number(troop.cooldown, 0, 1);
 }
 
-function validEnemy(value: unknown, length: number): value is Enemy {
+function validEnemy(value: unknown, length: number, slots: number): value is Enemy {
   const enemy = object(value);
+  const mark = object(enemy?.mark);
   return !!enemy && validId(enemy.kind, ENEMY_IDS) && integer(enemy.id, 1, 10_000)
     && number(enemy.maxHp, 1, 100_000) && number(enemy.hp, 1, enemy.maxHp)
     && number(enemy.distance, 0, length) && number(enemy.age, 0, 1000)
-    && number(enemy.slow, 0, 5) && number(enemy.ability, -1000, 30) && integer(enemy.phase, 1, 3);
+    && number(enemy.slow, 0, 5) && number(enemy.ability, -1000, 30) && integer(enemy.phase, 1, 3)
+    && (enemy.mark === undefined || (!!mark && integer(mark.slot, 0, slots - 1) && number(mark.remaining, Number.MIN_VALUE, PROMOTION_EFFECTS.markTime)))
+    && (enemy.armorDown === undefined || number(enemy.armorDown, 0, PROMOTION_EFFECTS.armorTime))
+    && (enemy.stopped === undefined || number(enemy.stopped, 0, PROMOTION_EFFECTS.sleepStop));
+}
+
+function validTrap(value: unknown, students: Student[], length: number): value is Trap {
+  const trap = object(value);
+  return !!trap && students.some((unit) => unit.slot === trap.slot && studentKind(unit) === 'prankMaster')
+    && number(trap.distance, 0, length) && integer(trap.damage, 1, 200)
+    && number(trap.remaining, Number.MIN_VALUE, PROMOTION_EFFECTS.trapLifetime);
 }
 
 function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Battle | null {
@@ -106,7 +120,7 @@ function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Batt
     || !integer(battle.spawnIndex, 0, 100) || !number(battle.spawnTime, -1000, 4)
     || !integer(battle.nextEnemy, 1, 10_001) || !integer(battle.defeated, 0, 10_000) || !integer(battle.leaks, 0, 10_000)
     || !Array.isArray(battle.students) || battle.students.length > slots || !battle.students.every((unit): unit is Student => validStudent(unit, slots))
-    || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every((enemy): enemy is Enemy => validEnemy(enemy, length))) return null;
+    || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every((enemy): enemy is Enemy => validEnemy(enemy, length, slots))) return null;
 
   if (new Set(battle.students.map((unit) => unit.slot)).size !== battle.students.length
     || battle.students.some((unit) => (!BASE_STUDENT_IDS.includes(unit.kind) && !unlocked.includes(unit.kind))
@@ -134,7 +148,13 @@ function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Batt
   }
   const nextId = Math.max(0, ...seen) + 1;
   const nextSoldier = integer(battle.nextSoldier, nextId, 10_001) ? battle.nextSoldier : nextId;
-  const restored = { ...battle, preparation, students, soldiers, nextSoldier } as unknown as Battle;
+  const traps: Trap[] = [];
+  if (battle.mode === 'wave' && Array.isArray(battle.traps)) {
+    for (const trap of battle.traps) {
+      if (validTrap(trap, students, length) && !traps.some((entry) => entry.slot === trap.slot)) traps.push(trap);
+    }
+  }
+  const restored = { ...battle, preparation, students, soldiers, traps, nextSoldier } as unknown as Battle;
   return restored.spawnIndex <= currentPlan(restored).length ? restored : null;
 }
 

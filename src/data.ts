@@ -7,11 +7,24 @@ export const STUDENTS = {
   athletics: { name: '체육부', price: 200, unlock: 0, damage: 26, range: 128, interval: 1.2, role: '밀어내기', trait: '피구공으로 일반 적을 뒤로 밀어냅니다. 보스에게는 추가 피해를 줍니다.', color: 0x328b91 },
   art: { name: '미술부', price: 225, unlock: 0, damage: 20, range: 155, interval: 1.27, role: '범위 공격', trait: '물감 폭탄으로 가까이 모여 있는 적에게 범위 피해를 줍니다.', color: 0x855da3 },
   sleeper: { name: '잠만보', price: 175, unlock: 95, damage: 10, range: 162, interval: 0.92, role: '이동 방해', trait: '터져 나오는 하품으로 일반 적의 이동 속도를 낮춥니다.', color: 0x4085a3 },
-  music: { name: '음악부', price: 0, unlock: 0, damage: 20, range: 157, interval: 1.09, role: '공격 속도 지원', trait: '음파로 범위 피해를 주고 가까운 학생의 공격 속도를 높입니다.', color: 0x4c69a6 },
+  music: { name: '방송부', price: 0, unlock: 0, damage: 20, range: 157, interval: 1.09, role: '공격 속도 지원', trait: '음파로 범위 피해를 주고 가까운 학생의 공격 속도를 높입니다.', color: 0x4c69a6 },
   leader: { name: '반장', price: 0, unlock: 0, damage: 32, range: 171, interval: 1.05, role: '공격력 지원', trait: '가까운 학생들의 공격 피해를 높입니다.', color: 0x315992 },
   ace: { name: '전교 1등', price: 0, unlock: 0, damage: 47, range: 207, interval: 1.08, role: '보스 대응', trait: '먼 거리에서 한 적을 공격하고 시험 보스에게 추가 피해를 줍니다.', color: 0x445e9d },
   snack: { name: '매점 단골', price: 225, unlock: 205, damage: 22, range: 245, interval: 2.65, role: '병사 소환', trait: '빵, 주스, 우유 병사를 차례로 소환합니다. 간식 병사는 적에게 다가가 일정 시간 싸웁니다.', color: 0x3878a5 },
   troublemaker: { name: '말썽쟁이', price: 175, unlock: 0, damage: 58, range: 101, interval: 1.52, role: '근거리 강타', trait: '가까운 적 하나에게 구겨진 공책을 던져 큰 피해를 줍니다.', color: 0x3f58a5 },
+  archiveExpert: { name: '족보 전문가', price: 0, unlock: 0, damage: 32, range: 178, interval: 1.1, role: '교과서·수행평가 추가 피해', trait: '교과서와 수행평가에 추가 피해를 줍니다.', color: 0x4b659d },
+  artsSpecialist: { name: '예체능특기생', price: 0, unlock: 0, damage: 39, range: 224, interval: 1.32, role: '빠른 적 추가 피해·넉백', trait: '젊은 선생님과 수행평가에 추가 피해를 주고 일반 적을 가끔 밀어냅니다.', color: 0x3b6b9b },
+  infoSpecialist: { name: '정보특기생', price: 0, unlock: 0, damage: 36, range: 227, interval: 1.38, role: '분석 표식으로 팀 피해 증가', trait: '공격한 적에 분석 표식을 남겨 다른 타워의 피해를 높입니다.', color: 0x4b63ab },
+  scienceSpecialist: { name: '과학특기생', price: 0, unlock: 0, damage: 42, range: 220, interval: 1.42, role: '중장갑 방어력 일부 무시', trait: '중장갑 적의 방어력을 일부 무시합니다.', color: 0x4d73a2 },
+  sleepKing: { name: '꿀잠왕', price: 0, unlock: 0, damage: 13, range: 166, interval: 1, role: '단일 감속 연장', trait: '한 번 공격한 일반 적을 오래 감속합니다.', color: 0x417fa7 },
+  yawnSpreader: { name: '하품 전염자', price: 0, unlock: 0, damage: 11, range: 162, interval: 1.05, role: '여러 적 감속', trait: '대상 주변의 일반 적을 함께 감속합니다.', color: 0x4c73b1 },
+  sleepwalker: { name: '몽유병 학생', price: 0, unlock: 0, damage: 20, range: 174, interval: 2.75, role: '선두 일반 적 정지', trait: '일정 간격으로 사거리 안의 선두 일반 적을 잠시 멈춥니다.', color: 0x43689b },
+  snackSpender: { name: '매점 큰손', price: 0, unlock: 0, damage: 22, range: 245, interval: 2.65, role: '빵·주스 피해 강화', trait: '빵과 주스 병사가 더 큰 피해를 줍니다.', color: 0x497eb0 },
+  snackSupplier: { name: '간식 보급왕', price: 0, unlock: 0, damage: 22, range: 245, interval: 2.65, role: '병사 수명·우유 감속 강화', trait: '간식 병사가 오래 활동하고 우유 병사의 감속이 더 오래 지속됩니다.', color: 0x426ba2 },
+  snackCourier: { name: '매점 배달원', price: 0, unlock: 0, damage: 22, range: 245, interval: 2.65, role: '병사 이동·추격 거리 강화', trait: '간식 병사가 빠르게 움직이고 배치 지점에서 더 멀리 있는 적을 추격합니다.', color: 0x387faf },
+  delinquent: { name: '불량학생', price: 0, unlock: 0, damage: 59, range: 104, interval: 1.52, role: '공격 대상 방어력 감소', trait: '공격한 적의 방어력을 잠시 낮춥니다.', color: 0x4859a3 },
+  alleyCaptain: { name: '골목대장', price: 0, unlock: 0, damage: 58, range: 108, interval: 1.58, role: '가까운 적 다중 넉백', trait: '사거리 안의 일반 적을 한꺼번에 밀어냅니다.', color: 0x3e5d9f },
+  prankMaster: { name: '장난의 달인', price: 0, unlock: 0, damage: 65, range: 118, interval: 2.2, role: '범위 피해 함정', trait: '앞길에 공책 함정을 두어 적이 밟으면 범위 피해를 줍니다.', color: 0x505bb1 },
 } as const;
 
 export const ENEMIES = {
@@ -38,12 +51,22 @@ interface Promotion {
 }
 
 const PROMOTIONS: Partial<Record<StudentId, Promotion>> = {
-  standard: { cost: 155, options: ['athletics', 'art', 'music', 'sleeper'] },
-  honor: { cost: 205, options: ['leader', 'ace', 'snack'] },
+  standard: { cost: 155, options: ['athletics', 'art', 'music'] },
+  honor: { cost: 205, options: ['ace', 'leader', 'archiveExpert'] },
+  specialist: { cost: 225, options: ['artsSpecialist', 'infoSpecialist', 'scienceSpecialist'] },
+  sleeper: { cost: 190, options: ['sleepKing', 'yawnSpreader', 'sleepwalker'] },
+  snack: { cost: 235, options: ['snackSpender', 'snackSupplier', 'snackCourier'] },
+  troublemaker: { cost: 205, options: ['delinquent', 'alleyCaptain', 'prankMaster'] },
 };
 
 export function promotionFor(kind: StudentId): Promotion | undefined {
   return PROMOTIONS[kind];
+}
+
+export function canRestorePromotion(base: StudentId, kind: StudentId): boolean {
+  return (base === 'standard' && kind === 'sleeper')
+    || (base === 'honor' && kind === 'snack')
+    || Boolean(promotionFor(base)?.options.includes(kind));
 }
 
 export function studentUnlocked(kind: StudentId, unlocked: readonly StudentId[]): boolean {

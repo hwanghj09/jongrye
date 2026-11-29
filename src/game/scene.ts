@@ -3,7 +3,7 @@ import {
   art, ENEMIES, ENEMY_IDS, isExam, mapOfStage, MAP_HEIGHT, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS, SNACK_IDS, STAGES,
   STUDENT_IDS, STUDENTS, studentTexture, type Point,
 } from '../data';
-import { MIDTERM_AURA, pathLength, pointOnPath, stepBattle, studentKind, type Battle, type BattleEvent } from './battle';
+import { MIDTERM_AURA, pathLength, pointOnPath, snackProfile, stepBattle, studentKind, type Battle, type BattleEvent } from './battle';
 import { boardLayout, orientPoint, type BoardLayout } from './layout';
 
 type ViewEvent = Extract<BattleEvent, { type: 'ink' | 'shot' }>;
@@ -325,6 +325,12 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       }
 
       this.drawSoldiers(rings);
+      for (const trap of battle.traps) {
+        const { x, y } = orientPoint(pointOnPath(battle.stage, trap.distance), this.layout);
+        rings.fillStyle(0xf4edd8, 0.94).fillCircle(x, y, 10);
+        rings.lineStyle(1.6, STUDENTS.prankMaster.color, 0.86).strokeCircle(x, y, 10);
+        rings.lineBetween(x - 4, y - 4, x + 4, y + 4).lineBetween(x + 4, y - 4, x - 4, y + 4);
+      }
       const activeEnemies = new Set<number>();
       for (const enemy of battle.enemies) {
         const { x, y } = orientPoint(pointOnPath(battle.stage, enemy.distance), this.layout);
@@ -355,7 +361,11 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         this.sizeToken(token, size);
         const bob = reducedMotion ? 0 : Math.sin(this.motionTime * (boss ? 7 : 12) + enemy.id) * (boss ? 2 : 1.7);
         token.setPosition(x, y - 6 + bob);
-        if (enemy.slow > 0) rings.lineStyle(1.65, blue, 0.44).strokeEllipse(x, y + 12, 35, 13);
+        if (enemy.slow > 0 || enemy.stopped) rings.lineStyle(1.65, blue, 0.44).strokeEllipse(x, y + 12, 35, 13);
+        if (enemy.mark) {
+          rings.lineStyle(1.55, STUDENTS.infoSpecialist.color, 0.9).strokeCircle(x + size * 0.29, y - size * 0.35, 5);
+        }
+        if (enemy.armorDown) rings.lineStyle(1.55, STUDENTS.delinquent.color, 0.75).lineBetween(x - 6, y + 14, x + 6, y + 14);
         if (enemy.hp < enemy.maxHp && !boss) {
           const width = 23;
           const barY = y - size / 2 - 4;
@@ -378,7 +388,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         const { event, time } = particle;
         const t = Math.min(1, time / 0.25);
         if (event.type === 'shot') {
-          if (event.kind === 'snack') continue;
+          if (snackProfile(event.kind)) continue;
           const color = STUDENTS[event.kind].color;
           const from = orientPoint(event.from, this.layout);
           const to = orientPoint(event.to, this.layout);
