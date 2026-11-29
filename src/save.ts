@@ -1,0 +1,149 @@
+import { ENEMY_IDS, MAX_MORALE, MAX_UNIT_LEVEL, POSITIONS, STAGES, STARTING_STUDENTS, STUDENT_IDS, type EnemyId, type StudentId } from './data';
+import { PATH_LENGTH, currentPlan, type Battle, type Enemy, type Student } from './game/battle';
+
+const KEY = 'jongrye.save.v1';
+const STARTING_COINS = 145;
+
+export const SHORTCUTS = {
+  pause: { name: '일시정지', code: 'Escape' },
+  start: { name: '수업 시작', code: 'Enter' },
+  speed: { name: '배속 변경', code: 'Space' },
+} as const;
+
+export type Shortcut = keyof typeof SHORTCUTS;
+export type Volume = 'master' | 'music' | 'effects';
+export type Options = Record<Volume, number> & { muted: boolean; keys: Record<Shortcut, string> };
+
+export interface Save {
+  version: 1;
+  coins: number;
+  unlocked: StudentId[];
+  seen: EnemyId[];
+  cleared: number;
+  resume: { stage: number; battle: Battle | null } | null;
+  options: Options;
+}
+
+export const shortcutIds = Object.keys(SHORTCUTS) as Shortcut[];
+
+export function defaultKeys(): Options['keys'] {
+  return { pause: SHORTCUTS.pause.code, start: SHORTCUTS.start.code, speed: SHORTCUTS.speed.code };
+}
+
+export function keyLabel(code: string): string {
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  return ({
+    Escape: 'Esc', Space: 'Space', Enter: 'Enter',
+    ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓',
+  } as Record<string, string>)[code] ?? code;
+}
+
+export function canBind(code: string): boolean {
+  return /^(Key[A-Z]|Digit[0-9]|Space|Enter|Arrow(Left|Right|Up|Down))$/.test(code);
+}
+
+function blank(): Save {
+  return {
+    version: 1, coins: STARTING_COINS, unlocked: [...STARTING_STUDENTS], seen: [], cleared: 0, resume: null,
+    options: { master: 85, music: 62, effects: 78, muted: false, keys: defaultKeys() },
+  };
+}
+
+function object(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown> : undefined;
+}
+
+function number(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function integer(value: unknown, min: number, max: number): value is number {
+  return number(value, min, max) && Number.isInteger(value);
+}
+
+function validId<T extends string>(value: unknown, list: readonly T[]): value is T {
+  return typeof value === 'string' && list.includes(value as T);
+}
+
+function validStudent(value: unknown): value is Student {
+  const unit = object(value);
+  return !!unit && validId(unit.kind, STUDENT_IDS) && integer(unit.slot, 0, POSITIONS.length - 1)
+    && integer(unit.level, 1, MAX_UNIT_LEVEL) && number(unit.hp, 1, 200)
+    && number(unit.cooldown, 0, 5) && number(unit.stunned, 0, 5);
+}
+
+function validEnemy(value: unknown): value is Enemy {
+  const enemy = object(value);
+  return !!enemy && validId(enemy.kind, ENEMY_IDS) && integer(enemy.id, 1, 10_000)
+    && number(enemy.maxHp, 1, 100_000) && number(enemy.hp, 1, enemy.maxHp)
+    && number(enemy.distance, 0, PATH_LENGTH) && number(enemy.age, 0, 1000)
+    && number(enemy.slow, 0, 5) && number(enemy.ability, -1000, 30) && integer(enemy.phase, 1, 3);
+}
+
+function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Battle | null {
+  const battle = object(value);
+  if (!battle || battle.stage !== stage || !integer(battle.wave, 0, STAGES[stage].waves.length - 1)
+    || (battle.mode !== 'ready' && battle.mode !== 'wave') || battle.loss !== null
+    || !integer(battle.hp, 1, MAX_MORALE) || !integer(battle.coins, 0, 100_000)
+    || !integer(battle.spawnIndex, 0, 100) || !number(battle.spawnTime, -1000, 4)
+    || !integer(battle.nextEnemy, 1, 10_001) || !integer(battle.defeated, 0, 10_000) || !integer(battle.leaks, 0, 10_000)
+    || !Array.isArray(battle.students) || battle.students.length > POSITIONS.length || !battle.students.every(validStudent)
+    || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every(validEnemy)) return null;
+
+  if (new Set(battle.students.map((unit) => unit.slot)).size !== battle.students.length
+    || battle.students.some((unit) => !unlocked.includes(unit.kind))
+    || new Set(battle.enemies.map((enemy) => enemy.id)).size !== battle.enemies.length
+    || battle.enemies.some((enemy) => enemy.id >= (battle.nextEnemy as number))
+    || (battle.mode === 'ready' && (battle.spawnIndex !== 0 || battle.enemies.length !== 0))) return null;
+
+  const restored = battle as unknown as Battle;
+  return restored.spawnIndex <= currentPlan(restored).length ? restored : null;
+}
+
+export function loadSave(): Save {
+  const result = blank();
+  try {
+    const source = object(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
+    if (!source || source.version !== 1) return result;
+    if (integer(source.coins, 0, 100_000)) result.coins = source.coins;
+    if (integer(source.cleared, 0, STAGES.length)) result.cleared = source.cleared;
+    if (Array.isArray(source.unlocked)) {
+      result.unlocked = [...new Set([...result.unlocked, ...source.unlocked.filter((id) => validId(id, STUDENT_IDS))])];
+    }
+    if (Array.isArray(source.seen)) result.seen = [...new Set(source.seen.filter((id) => validId(id, ENEMY_IDS)))];
+    const resume = object(source.resume);
+    if (resume && integer(resume.stage, 0, STAGES.length - 1)) {
+      result.resume = { stage: resume.stage, battle: parseBattle(resume.battle, resume.stage, result.unlocked) };
+    }
+
+    const options = object(source.options);
+    if (!options) return result;
+    for (const kind of ['master', 'music', 'effects'] as const) {
+      if (integer(options[kind], 0, 100)) result.options[kind] = options[kind];
+    }
+    if (typeof options.muted === 'boolean') result.options.muted = options.muted;
+    const keys = object(options.keys);
+    if (keys) {
+      const candidate = defaultKeys();
+      for (const id of shortcutIds) {
+        const code = keys[id];
+        if (typeof code === 'string' && (canBind(code) || (id === 'pause' && code === 'Escape'))) candidate[id] = code;
+      }
+      if (new Set(Object.values(candidate)).size === shortcutIds.length) result.options.keys = candidate;
+    }
+  } catch {
+    // A missing or corrupt save leaves the menu accessible.
+  }
+  return result;
+}
+
+export function writeSave(save: Save): boolean {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(save));
+    return true;
+  } catch {
+    return false;
+  }
+}

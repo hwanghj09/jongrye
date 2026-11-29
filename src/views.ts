@@ -1,0 +1,177 @@
+import { art, ENEMIES, ENEMY_IDS, MAP_HEIGHT, MAP_WIDTH, MAX_MORALE, POSITIONS, STAGES, STUDENTS, STUDENT_IDS, type StudentId } from './data';
+import type { Battle } from './game/battle';
+import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
+
+const paths = {
+  bell: '<path d="M5 16h14l-2-3V9a5 5 0 0 0-10 0v4zM10 20h4M12 2v2"/>',
+  play: '<path d="m9 5 11 7-11 7z"/>',
+  resume: '<path d="M4 8h8a6 6 0 1 1-5 9M4 8l4-4M4 8l4 4"/>',
+  cards: '<rect x="5" y="6" width="13" height="15" rx="2"/><path d="m8 5 9-3 3 14M8 12h7M8 15h5"/>',
+  book: '<path d="M12 5v15M3 4h5a4 4 0 0 1 4 3 4 4 0 0 1 4-3h5v14h-5a5 5 0 0 0-4 2 5 5 0 0 0-4-2H3z"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="m10 3-1 3-2 1-3-.5L3 9l2 2v2l-2 2 1 2.5 3-.5 2 1 1 3h4l1-3 2-1 3 .5 1-2.5-2-2v-2l2-2-1-2.5-3 .5-2-1-1-3z"/>',
+  sound: '<path d="M3 9h4l5-4v14l-5-4H3zM16 8a5 5 0 0 1 0 8m3-11a9 9 0 0 1 0 14"/>',
+  mute: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9l5 6m0-6-5 6"/>',
+  next: '<path d="m9 5 7 7-7 7"/>',
+  back: '<path d="M19 12H5m7-7-7 7 7 7"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
+  check: '<path d="m5 12 4 4 10-10"/>',
+  heart: '<path d="M12 20 4.8 13A4.5 4.5 0 0 1 12 7.6 4.5 4.5 0 0 1 19.2 13z"/>',
+  pause: '<path d="M8 5v14m8-14v14"/>',
+  flip: '<path d="M20 10a8 8 0 0 0-14-3L4 9m0-5v5h5m-5 5a8 8 0 0 0 14 3l2-2m0 5v-5h-5"/>',
+  plus: '<path d="M5 12h14m-7-7v14"/>',
+  exit: '<path d="M11 4H4v16h7m3-13 5 5-5 5m5-5H9"/>',
+  speed: '<path d="m4 6 7 6-7 6zm9 0 7 6-7 6z"/>',
+  pencil: '<path d="m5 16-1 4 4-1 12-12-3-3zM15 6l3 3"/>',
+} as const;
+
+export type Icon = keyof typeof paths;
+
+export function icon(name: Icon, className = '') {
+  return `<svg class="icon ${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
+}
+
+export const coin = () => `<img class="coin-icon" src="${art('coin')}" alt="" aria-hidden="true">`;
+const brand = () => `<span class="brand"><span class="brand-sign">${icon('bell')}</span><span>학교 전선</span></span>`;
+const back = () => `<button type="button" class="back-button" data-action="home">${icon('back')} 메인 메뉴</button>`;
+const muteButton = (options: Options) => `<button type="button" class="icon-button sound-toggle" data-action="mute" aria-pressed="${options.muted}" aria-label="${options.muted ? '음소거 해제' : '음소거'}" title="${options.muted ? '음소거 해제' : '음소거'}">${icon(options.muted ? 'mute' : 'sound')}</button>`;
+
+export function home(save: Save) {
+  const resume = save.resume;
+  const details = resume ? `<span class="resume-detail">${STAGES[resume.stage].title} · ${(resume.battle?.wave ?? 0) + 1}교시</span>` : '';
+  return `<div class="home">
+    <header class="masthead">
+      ${brand()}${muteButton(save.options)}
+    </header>
+    <main class="cover">
+      <div class="cover-copy">
+        <p class="title-english">School Front / The Last Bell</p>
+        <h1 data-screen-title tabindex="-1">학교 전선<span>최후의 종례</span></h1>
+        <p class="cover-objective">마지막 종이 울릴 때까지 방어선을 지켜라.</p>
+        <nav class="main-menu" aria-label="메인 메뉴">
+          <button type="button" class="menu-button primary" data-action="new">${icon('play')} <span>새로 시작</span>${icon('next', 'menu-end')}</button>
+          <button type="button" class="menu-button" data-action="continue"${resume ? '' : ' disabled'}>${icon('resume')} <span>이어서 하기${details}</span>${icon('next', 'menu-end')}</button>
+          <div class="menu-tabs">
+            <button type="button" data-action="shop">${icon('cards')}<span>캐릭터 상점</span></button>
+            <button type="button" data-action="codex">${icon('book')}<span>도감</span></button>
+            <button type="button" data-action="settings">${icon('settings')}<span>설정</span></button>
+          </div>
+        </nav>
+      </div>
+    </main>
+  </div>`;
+}
+
+type Catalog = 'shop' | 'codex';
+
+export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
+  const shop = kind === 'shop';
+  const ids = shop ? STUDENT_IDS : ENEMY_IDS;
+  const entries = ids.map((id) => {
+    const data = shop ? STUDENTS[id as StudentId] : ENEMIES[id as keyof typeof ENEMIES];
+    const unlocked = (shop ? save.unlocked : save.seen).some((entry) => entry === id);
+    const visible = flipped.has(id);
+    const status = unlocked ? (shop ? '보유' : '발견') : '잠김';
+    const purchase = shop ? STUDENTS[id as StudentId].unlock : 0;
+    return `<article class="catalog-item ${unlocked ? '' : 'is-locked'}">
+      <span class="sr-only" id="status-${id}">${status}</span>
+      <button type="button" class="flip-card" data-action="flip" data-card="${id}" aria-label="${data.name} ${visible ? '앞면 보기' : '상세 보기'}" aria-pressed="${visible}" aria-describedby="status-${id}${visible ? ` stats-${id}` : ''}">
+        <span class="card-turn">
+          <span class="card-face card-front" aria-hidden="${visible}">
+            <span class="card-top"><span>${icon(unlocked ? 'check' : 'lock')}${status}</span>${icon('flip')}</span>
+            <img class="catalog-art" src="${art(id)}" alt="">
+            <span class="card-name">${data.name}</span><span class="card-role">${data.role}</span>
+          </span>
+          <span class="card-face card-back" aria-hidden="${!visible}">
+            <span class="card-top"><span>${icon(unlocked ? 'check' : 'lock')}${status}</span>${icon('flip')}</span>
+            <span class="card-name">${data.name}</span>
+            <span class="card-stats" id="stats-${id}">
+              <span><small>데미지</small><strong>${data.damage.toLocaleString('ko-KR')}</strong></span>
+              <span><small>HP</small><strong>${data.hp.toLocaleString('ko-KR')}</strong></span>
+              <span class="card-trait"><small>특징</small>${data.trait}</span>
+            </span>
+          </span>
+        </span>
+      </button>
+      ${shop ? `<div class="card-footer">${unlocked
+        ? '<span class="owned-label">배치 가능</span>'
+        : `<span class="cost">${coin()} ${purchase}</span><button type="button" class="button buy-button" data-action="buy" data-card="${id}" aria-label="${data.name} 구매"${save.coins >= purchase ? '' : ' disabled title="상점 코인 부족"'}>구매</button>`}</div>` : ''}
+    </article>`;
+  }).join('');
+  const summary = shop
+    ? `<span class="wallet">${coin()} <span>상점 코인</span> <strong>${save.coins.toLocaleString('ko-KR')}</strong></span>`
+    : `<span class="wallet">발견 <strong>${save.seen.length} / ${ENEMY_IDS.length}</strong></span>`;
+  return `<main class="page ${shop ? 'shop-page' : 'codex-page'}">
+    <div class="page-top">${back()}${summary}</div>
+    <h1 class="page-title" data-screen-title tabindex="-1">${shop ? '캐릭터 상점' : '도감'}</h1>
+    <div class="catalog-grid">${entries}</div>
+  </main>`;
+}
+
+const VOLUME_LABELS: Record<Volume, string> = { master: '전체 음량', music: '배경음악', effects: '효과음' };
+
+export function settingsFields(options: Options, scope: 'page' | 'drawer', capture: Shortcut | null) {
+  return `<div class="settings-layout">
+    <section class="settings-section" aria-label="사운드">
+      <div class="section-title"><h2>사운드</h2><button type="button" class="button mute-option" data-action="mute" aria-pressed="${options.muted}">${icon(options.muted ? 'mute' : 'sound')} <span>${options.muted ? '음소거 해제' : '음소거'}</span></button></div>
+      ${(Object.keys(VOLUME_LABELS) as Volume[]).map((id) => `<div class="volume-row">
+        <label for="${scope}-${id}">${VOLUME_LABELS[id]}</label>
+        <input id="${scope}-${id}" data-volume="${id}" type="range" min="0" max="100" value="${options[id]}">
+        <output for="${scope}-${id}">${options[id]}%</output>
+      </div>`).join('')}
+    </section>
+    <section class="settings-section" aria-label="단축키">
+      <div class="section-title"><h2>단축키</h2><button type="button" class="text-button" data-action="reset-keys">기본값</button></div>
+      ${shortcutIds.map((id) => `<div class="key-row">
+        <span>${SHORTCUTS[id].name}</span><button type="button" class="key-button" data-action="bind" data-key="${id}" aria-label="${SHORTCUTS[id].name} 단축키 변경" aria-pressed="${capture === id}">${capture === id ? '키 입력…' : keyLabel(options.keys[id])}</button>
+      </div>`).join('')}
+    </section>
+  </div>`;
+}
+
+export function settingsPage(options: Options, capture: Shortcut | null) {
+  return `<main class="page settings-page">
+    <div class="page-top">${back()}</div>
+    <h1 class="page-title" data-screen-title tabindex="-1">설정</h1>
+    ${settingsFields(options, 'page', capture)}
+  </main>`;
+}
+
+export function battlePage(battle: Battle, unlocked: StudentId[], options: Options) {
+  return `<main class="battle">
+    <header class="battle-top">
+      ${brand()}
+      <div class="battle-hud" aria-label="전투 자원">
+        <span class="hud-value" title="남은 체력">${icon('heart', 'morale-icon')}<span class="sr-only">남은 체력 </span><strong id="morale">${battle.hp}</strong><small>/ ${MAX_MORALE}</small></span>
+        <span class="hud-value" title="전투 코인">${coin()}<span class="sr-only">코인 </span><strong id="field-coins">${battle.coins}</strong></span>
+        <button type="button" class="icon-button pause-button" data-action="pause" aria-label="일시정지" title="일시정지 · Esc">${icon('pause')}<kbd>${keyLabel(options.keys.pause)}</kbd></button>
+      </div>
+    </header>
+    <div class="battle-wrap">
+      <section class="battle-heading" aria-label="교시 정보">
+        <div class="stage-name"><span>스테이지 ${battle.stage + 1} / ${STAGES.length}</span><h1 data-screen-title tabindex="-1">${STAGES[battle.stage].title}</h1></div>
+        <div class="period">
+          <strong id="period-number"></strong>
+          <div class="period-track" id="period-track" aria-hidden="true">${STAGES[battle.stage].waves.map(() => '<i></i>').join('')}</div>
+          <span id="period-preview"></span>
+        </div>
+        <div class="battle-actions">
+          <button type="button" class="button speed-button" data-action="speed" id="speed-button" aria-label="배속 변경">${icon('speed')}<span>1×</span></button>
+          <button type="button" class="button primary wave-button" data-action="wave" id="wave-button" disabled>${icon('bell')}<span>수업 시작</span></button>
+        </div>
+      </section>
+      <section class="board" aria-label="교실 배치 지도">
+        <div id="game-canvas" aria-hidden="true"></div>
+        <div class="board-slots">${POSITIONS.map(({ x, y }, index) => `<button type="button" data-action="slot" data-slot="${index}" class="board-slot" style="--x:${x / MAP_WIDTH * 100}%; --y:${y / MAP_HEIGHT * 100}%" aria-label="배치 지점 ${index + 1}">${icon('plus')}</button>`).join('')}</div>
+        <div class="board-loading" id="board-loading" role="status">교실을 펼치는 중…</div>
+        <div class="boss-meter" id="boss-meter" hidden><span>중간고사</span><progress max="1" value="1" aria-label="중간고사 체력"></progress></div>
+      </section>
+      <section class="battle-deck" aria-label="학생 배치">
+        <div class="deck-units">${unlocked.map((id) => `<button type="button" class="unit-button" data-action="pick" data-student="${id}" aria-pressed="false">
+          <img src="${art(id)}" alt=""><span>${STUDENTS[id].name}<small>${coin()} ${STUDENTS[id].price}</small></span>
+        </button>`).join('')}</div>
+        <div class="deck-detail" id="deck-detail"></div>
+      </section>
+    </div>
+  </main>`;
+}
