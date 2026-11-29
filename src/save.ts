@@ -1,5 +1,5 @@
 import {
-  BASE_STUDENT_IDS, canRestorePromotion, ENEMY_IDS, MAP_HEIGHT, MAP_WIDTH, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
+  BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, MAP_HEIGHT, MAP_WIDTH, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
   SNACK_IDS, STAGES, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
 } from './data';
 import { currentPlan, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
@@ -103,7 +103,9 @@ function validEnemy(value: unknown, length: number, slots: number): value is Ene
     && number(enemy.slow, 0, 5) && number(enemy.ability, -1000, 30) && integer(enemy.phase, 1, 3)
     && (enemy.mark === undefined || (!!mark && integer(mark.slot, 0, slots - 1) && number(mark.remaining, Number.MIN_VALUE, PROMOTION_EFFECTS.markTime)))
     && (enemy.armorDown === undefined || number(enemy.armorDown, 0, PROMOTION_EFFECTS.armorTime))
-    && (enemy.stopped === undefined || number(enemy.stopped, 0, PROMOTION_EFFECTS.sleepStop));
+    && (enemy.stopped === undefined || number(enemy.stopped, 0, PROMOTION_EFFECTS.sleepStop))
+    && (enemy.shield === undefined || integer(enemy.shield, 0, ENEMIES.record.shield))
+    && (enemy.supportTarget === undefined || (enemy.kind === 'record' && integer(enemy.supportTarget, 1, 10_000)));
 }
 
 function validTrap(value: unknown, students: Student[], length: number): value is Trap {

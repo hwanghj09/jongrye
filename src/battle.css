@@ -4,7 +4,7 @@
 .battle-top {
   position: absolute; z-index: 2;
   top: max(9px, env(safe-area-inset-top)); left: max(13px, env(safe-area-inset-left)); right: max(13px, env(safe-area-inset-right));
-  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 8px;
   pointer-events: none;
 }
 .battle-top button { pointer-events: auto; }
@@ -31,6 +31,19 @@
 }
 .period-track i.done { background: #7388b9; }
 .period-track i.current { background: var(--deep-blue); border-color: var(--deep-blue); opacity: 1; }
+.wave-preview {
+  grid-column: 1 / -1; justify-self: start; max-width: 100%; min-height: 23px; display: flex; align-items: center; gap: 9px;
+  padding: 2px 7px; border: 1px solid #aeb9cc; border-radius: 4px 3px; background: var(--sheet);
+  color: var(--deep-blue); font-size: 0.73rem; white-space: nowrap; pointer-events: auto;
+}
+#wave-types { overflow: hidden; text-overflow: ellipsis; }
+#wave-notice:empty { display: none; }
+.wave-preview.is-warning, .period-track i.is-warning { color: #8a2939; background: #ffe2e4; border-color: #a44a55; }
+.wave-preview.is-warning { animation: schedule-warning 850ms ease-in-out infinite alternate; }
+@keyframes schedule-warning { to { background-color: #efb8bd; } }
+@media (prefers-reduced-motion: reduce) {
+  .wave-preview.is-warning { animation: none; }
+}
 .battle-clock .prep-countdown {
   min-height: 34px; padding: 4px 7px; gap: 4px;
   color: var(--deep-blue); font-size: 0.81rem; font-variant-numeric: tabular-nums; white-space: nowrap;
@@ -75,7 +88,7 @@
 .boss-meter {
   pointer-events: none; position: absolute; display: grid; grid-template-columns: max-content minmax(60px, 1fr);
   z-index: 2; align-items: center; gap: 8px; width: min(310px, 69%);
-  top: calc(max(9px, env(safe-area-inset-top)) + 49px); left: 50%; transform: translateX(-50%); padding: 6px 9px;
+  top: var(--battle-top-end, 78px); left: 50%; transform: translateX(-50%); padding: 6px 9px;
   border: 1px solid #a65c65; border-radius: 4px 2px 4px 2px; background: #faf0e9eb; color: #82343b;
   font-size: 0.73rem; font-weight: 800;
 }

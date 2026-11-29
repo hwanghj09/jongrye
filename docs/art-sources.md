@@ -5,6 +5,7 @@
 - 표지 파일은 [title.webp](../public/art/title.webp)다.
 - 카드와 전투 토큰은 [public/art](../public/art)에 있다. 특기생과 말썽쟁이의 1·2·3레벨, 신규 전직 13종은 ImageGen으로 생성하고 투명 여백과 발 위치를 정리해 개별 WebP로 내보냈다. 방송부는 기존 음악부 토큰을 사용한다. [특기생](../public/art/specialist.webp) · [말썽쟁이](../public/art/troublemaker.webp) · [정보특기생](../public/art/infoSpecialist.webp) · [장난의 달인](../public/art/prankMaster.webp)
 - 제목 글꼴은 Noto Serif KR에서 사용하는 글자만 추출했다. [SIL Open Font License](../public/art/title-serif-OFL.txt)
+- 교과서 변종 4종과 젊꼰 선생님·생기부·시간표는 ImageGen으로 만든 원본을 개별 WebP로 잘라 발 위치를 맞췄다. 마감 임박 수행평가는 원본 수행평가의 붉은 잉크를 강화했다. [과학 교과서](../public/art/bookScience.webp) · [시간표](../public/art/schedule.webp) · [마감 임박 수행평가](../public/art/assignment-urgent.webp)
 
 ## ImageGen 프롬프트
 

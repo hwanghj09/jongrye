@@ -1,5 +1,5 @@
-import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentTexture, type Point, type StudentId } from '../data';
-import { MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, SYNERGIES, synergyApplies, synergyLinks, upgradeCost, type Battle, type PromotionProgress, type Student } from './battle';
+import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
+import { currentPlan, hasScheduleWarning, MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, SYNERGIES, synergyApplies, synergyLinks, upgradeCost, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
@@ -11,6 +11,7 @@ interface Controls {
   speed: number;
   options: Options;
   progress: PromotionProgress;
+  seen: readonly EnemyId[];
 }
 
 const placementDirections: Readonly<Record<string, readonly number[]>> = {
@@ -45,6 +46,9 @@ export class BattleHud {
   private readonly countdown: HTMLButtonElement;
   private readonly seconds: HTMLElement;
   private readonly dots: HTMLElement[];
+  private readonly preview: HTMLElement;
+  private readonly waveTypes: HTMLElement;
+  private readonly waveNotice: HTMLElement;
   private readonly speed: HTMLButtonElement;
   private readonly pauseKey: HTMLElement;
   private readonly slots: HTMLButtonElement[];
@@ -69,6 +73,9 @@ export class BattleHud {
     this.countdown = find('#prep-countdown');
     this.seconds = find('#prep-countdown strong');
     this.dots = [...root.querySelectorAll<HTMLElement>('#period-track i')];
+    this.preview = find('#wave-preview');
+    this.waveTypes = find('#wave-types');
+    this.waveNotice = find('#wave-notice');
     this.speed = find('#speed-button');
     this.pauseKey = find('.pause-button kbd');
     this.slots = [...root.querySelectorAll<HTMLButtonElement>('.board-slot')];
@@ -123,10 +130,21 @@ export class BattleHud {
     this.morale.textContent = String(battle.hp);
     this.coins.textContent = battle.coins.toLocaleString('ko-KR');
     this.period.textContent = `${battle.wave + 1}교시 / ${total}`;
+    const disrupted = hasScheduleWarning(battle);
     this.dots.forEach((dot, index) => {
       dot.classList.toggle('done', index < battle.wave || battle.mode === 'victory');
       dot.classList.toggle('current', index === battle.wave && battle.mode !== 'victory');
+      dot.classList.toggle('is-warning', disrupted && index === battle.wave);
     });
+    const planned = [...new Set(currentPlan(battle).map((entry) => entry.kind))];
+    const types = [...new Set(planned.map((kind) => ENEMIES[kind].role))].join(' · ');
+    const first = planned.filter((kind) => !controls.seen.includes(kind));
+    const notice = disrupted ? '시간표 교란 예고' : first.length ? `첫 등장 ${first.length}종` : '';
+    if (this.waveTypes.textContent !== types) this.waveTypes.textContent = types;
+    if (this.waveNotice.textContent !== notice) this.waveNotice.textContent = notice;
+    const details = planned.map((kind) => `${ENEMIES[kind].name} (${ENEMIES[kind].role})${first.includes(kind) ? ' · 첫 등장' : ''}`).join('\n');
+    if (this.preview.title !== details) this.preview.title = details;
+    this.preview.classList.toggle('is-warning', disrupted);
     this.countdown.hidden = battle.mode !== 'ready';
     this.countdown.disabled = !controls.ready || this.countdown.hidden;
     if (!this.countdown.hidden) this.seconds.textContent = `${Math.ceil(battle.preparation)}초`;

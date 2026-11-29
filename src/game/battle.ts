@@ -1,5 +1,5 @@
 import {
-  BASE_STUDENT_IDS, damageTypeOf, ENEMIES, enemyDefense, isExam, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SNACK_IDS, SNACKS, STAGES, STUDENTS, studentUnlocked,
+  BASE_STUDENT_IDS, damageTypeOf, ENEMIES, enemyDefense, isExam, isTextbook, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SNACK_IDS, SNACKS, STAGES, STUDENTS, studentUnlocked,
   type DamageType, type EnemyId, type Point, type SnackId, type StudentId,
 } from '../data';
 
@@ -35,6 +35,8 @@ export interface Enemy {
   mark?: { slot: number; remaining: number };
   armorDown?: number;
   stopped?: number;
+  shield?: number;
+  supportTarget?: number;
 }
 
 export interface Trap {
@@ -72,6 +74,7 @@ export type BattleEvent =
   | { type: 'ink'; at: Point; color: number }
   | { type: 'leak'; kind: EnemyId }
   | { type: 'boss'; phase: Enemy['phase'] }
+  | { type: 'schedule-warning' }
   | { type: 'countdown' }
   | { type: 'class-start' }
   | { type: 'clear' }
@@ -83,6 +86,8 @@ export const MIDTERM_PHASES = [
   { name: '종료 5분 전', summons: ['assignment', 'book', 'book'], interval: 5.1, stun: 2.15 },
 ] as const;
 export const MIDTERM_AURA = { radius: 140, speedMultiplier: 1.15 } as const;
+export const ASSIGNMENT_URGENT_AGE = 10;
+const SCHEDULE_PATTERN = { first: 3.4, interval: 6.2, warning: 1.2, nextDelay: 0.15 } as const;
 export const PROMOTION_EFFECTS = {
   markTime: 3, markMultiplier: 1.2, armorTime: 3.5, armorReduction: 6, armorPierce: 0.6,
   sleepStop: 0.95, trapLifetime: 8, trapTrigger: 14, trapRadius: 62,
@@ -155,6 +160,12 @@ export function newBattle(stage = 0): Battle {
 
 export function currentPlan(battle: Battle) {
   return spawnPlans[battle.stage][battle.wave];
+}
+
+export function hasScheduleWarning(battle: Battle): boolean {
+  return battle.mode === 'wave' && battle.spawnIndex < currentPlan(battle).length
+    && battle.enemies.some((enemy) => enemy.kind === 'schedule' && enemy.hp > 0 && enemy.distance >= 75
+      && enemy.ability <= SCHEDULE_PATTERN.warning);
 }
 
 export function studentKind(student: Pick<Student, 'kind' | 'specialization'>): StudentId {
@@ -287,9 +298,10 @@ export function sell(battle: Battle, slot: number): boolean {
 
 function spawn(battle: Battle, kind: EnemyId, events: BattleEvent[], distance = 0) {
   const hp = isExam(kind) ? ENEMIES[kind].hp : Math.round(ENEMIES[kind].hp * STAGES[battle.stage].enemyHealth);
+  const ability = isExam(kind) ? 6.5 : kind === 'scold' ? 7.2 : kind === 'schedule' ? SCHEDULE_PATTERN.first : 1.9;
   battle.enemies.push({
     id: battle.nextEnemy++, kind, hp, maxHp: hp, distance, age: 0,
-    slow: 0, ability: isExam(kind) ? 6.5 : kind === 'scold' ? 7.2 : 1.9, phase: 1,
+    slow: 0, ability, phase: 1,
   });
   events.push({ type: 'spawn', kind });
 }
@@ -306,6 +318,27 @@ function speed(enemy: Enemy): number {
 function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
   if (enemy.ability > 0 || enemy.distance < 75) return;
   const { kind, id } = enemy;
+  if (kind === 'schedule') {
+    enemy.ability = SCHEDULE_PATTERN.interval;
+    if (battle.spawnIndex < currentPlan(battle).length) battle.spawnTime = Math.min(battle.spawnTime, SCHEDULE_PATTERN.nextDelay);
+    return;
+  }
+  if (kind === 'record') {
+    const { radius, shield, healing } = ENEMIES.record;
+    const at = pointOnPath(battle.stage, enemy.distance);
+    const length = pathLength(battle.stage);
+    const nearby = battle.enemies.filter((ally) => ally !== enemy && ally.hp > 0 && ally.distance < length && !isExam(ally.kind)
+      && within(at, pointOnPath(battle.stage, ally.distance), radius));
+    const target = nearby.find((ally) => ally.id > (enemy.supportTarget ?? 0)) ?? nearby[0];
+    enemy.ability = target ? 4.6 : 0.8;
+    if (target) {
+      enemy.supportTarget = target.id;
+      target.hp = Math.min(target.maxHp, target.hp + Math.round(target.maxHp * healing));
+      target.shield = Math.max(target.shield ?? 0, shield);
+      events.push({ type: 'ink', at: pointOnPath(battle.stage, target.distance), color: ENEMIES.record.color });
+    }
+    return;
+  }
   const boss = isExam(kind);
   const midterm = kind === 'exam' ? MIDTERM_PHASES[enemy.phase - 1] : undefined;
   if (!boss && kind !== 'teacher' && kind !== 'scold') return;
@@ -369,10 +402,18 @@ export function damageAfterDefense(damage: number, type: DamageType, armor: numb
 
 function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: BattleEvent[], slot: number, attacker: StudentId) {
   const defense = enemyDefense(enemy.kind);
+  const type = damageTypeOf(attacker);
+  const reinforced = type === 'physical' && !isExam(enemy.kind) && battle.enemies.some((ally) =>
+    ally !== enemy && ally.kind === 'brash' && ally.hp > 0 && within(pointOnPath(battle.stage, ally.distance),
+      pointOnPath(battle.stage, enemy.distance), ENEMIES.brash.radius));
   const armorPierce = attacker === 'scienceSpecialist' ? PROMOTION_EFFECTS.armorPierce : 0;
-  const armor = Math.round(Math.max(0, defense.armor - (enemy.armorDown ? PROMOTION_EFFECTS.armorReduction : 0)) * (1 - armorPierce));
+  const baseArmor = defense.armor + (reinforced ? ENEMIES.brash.armorBonus : 0);
+  const armor = Math.round(Math.max(0, baseArmor - (enemy.armorDown ? PROMOTION_EFFECTS.armorReduction : 0)) * (1 - armorPierce));
   const multiplier = enemy.mark && enemy.mark.slot !== slot ? PROMOTION_EFFECTS.markMultiplier : 1;
-  enemy.hp = Math.max(0, enemy.hp - damageAfterDefense(damage, damageTypeOf(attacker), armor, defense.magicResistance, multiplier));
+  const received = damageAfterDefense(damage, type, armor, defense.magicResistance, multiplier);
+  const absorbed = Math.min(received, enemy.shield ?? 0);
+  if (enemy.shield) enemy.shield -= absorbed;
+  enemy.hp = Math.max(0, enemy.hp - (received - absorbed));
   if (enemy.hp === 0) {
     battle.defeated++;
     battle.coins += ENEMIES[enemy.kind].reward;
@@ -425,11 +466,11 @@ function attack(battle: Battle, student: Student, power: number, sugar: boolean,
 
   events.push({ type: 'shot', slot: student.slot, kind, from, to });
   const boss = isExam(target.kind);
-  if (kind === 'honor' && (target.kind === 'book' || boss)) damage = Math.round(damage * 1.34);
+  if (kind === 'honor' && (isTextbook(target.kind) || boss)) damage = Math.round(damage * 1.34);
   if (kind === 'athletics' && boss) damage = Math.round(damage * 1.26);
   if (kind === 'ace' && boss) damage = Math.round(damage * 1.45);
-  if (kind === 'archiveExpert' && (target.kind === 'book' || target.kind === 'assignment')) damage = Math.round(damage * 1.4);
-  if (kind === 'artsSpecialist' && (target.kind === 'teacher' || target.kind === 'assignment')) damage = Math.round(damage * 1.35);
+  if (kind === 'archiveExpert' && (isTextbook(target.kind) || target.kind === 'assignment')) damage = Math.round(damage * 1.4);
+  if (kind === 'artsSpecialist' && (target.kind === 'teacher' || target.kind === 'assignment' || target.kind === 'bookEnglish')) damage = Math.round(damage * 1.35);
   damageEnemy(battle, target, damage, events, student.slot, kind);
 
   if (kind === 'art' || kind === 'music') {
@@ -559,6 +600,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   }
   if (battle.mode !== 'wave') return [];
   const events: BattleEvent[] = [];
+  const warned = hasScheduleWarning(battle);
   const plan = currentPlan(battle);
   if (battle.spawnIndex < plan.length) battle.spawnTime -= seconds;
   while (battle.spawnTime <= 0 && battle.spawnIndex < plan.length) {
@@ -570,6 +612,8 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   const length = pathLength(battle.stage);
   const midterm = battle.enemies.find((enemy) => enemy.kind === 'exam' && enemy.phase === 2 && enemy.hp > 0);
   const auraCenter = midterm && pointOnPath(battle.stage, midterm.distance);
+  const escorts = battle.enemies.filter((enemy) => enemy.kind === 'brash' && enemy.hp > 0)
+    .map((enemy) => ({ enemy, at: pointOnPath(battle.stage, enemy.distance) }));
   const suppression: Point[] = [];
   const moving = battle.enemies.length;
   for (let index = 0; index < moving; index++) {
@@ -577,8 +621,11 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
     enemy.age += seconds;
     const boosted = auraCenter && !isExam(enemy.kind)
       && within(auraCenter, pointOnPath(battle.stage, enemy.distance), MIDTERM_AURA.radius);
+    const urged = !isExam(enemy.kind) && escorts.some(({ enemy: escort, at }) => escort !== enemy
+      && within(at, pointOnPath(battle.stage, enemy.distance), ENEMIES.brash.radius));
+    const speedBoost = Math.max(boosted ? MIDTERM_AURA.speedMultiplier : 1, urged ? ENEMIES.brash.speedMultiplier : 1);
     const movingTime = Math.max(0, seconds - (enemy.stopped ?? 0));
-    enemy.distance += speed(enemy) * movingTime * (boosted ? MIDTERM_AURA.speedMultiplier : 1);
+    enemy.distance += speed(enemy) * movingTime * speedBoost;
     enemy.slow = Math.max(0, enemy.slow - seconds);
     if (enemy.stopped) enemy.stopped = Math.max(0, enemy.stopped - seconds);
     if (enemy.armorDown) enemy.armorDown = Math.max(0, enemy.armorDown - seconds);
@@ -596,7 +643,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
         events.push({ type: 'finish', victory: false });
         return events;
       }
-    } else if (isExam(enemy.kind) || enemy.kind === 'teacher' || enemy.kind === 'scold') {
+    } else if (isExam(enemy.kind) || enemy.kind === 'teacher' || enemy.kind === 'scold' || enemy.kind === 'record' || enemy.kind === 'schedule') {
       enemy.ability -= seconds;
       enemyAbility(battle, enemy, events);
       if (enemy.kind === 'scold') suppression.push(pointOnPath(battle.stage, enemy.distance));
@@ -632,6 +679,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   }
   if (battle.soldiers.length) moveSnacks(battle, seconds, links, events);
   battle.enemies = battle.enemies.filter((enemy) => enemy.hp > 0);
+  if (warned !== hasScheduleWarning(battle)) events.push({ type: 'schedule-warning' });
 
   if (battle.spawnIndex === plan.length && battle.enemies.length === 0) {
     battle.soldiers = [];

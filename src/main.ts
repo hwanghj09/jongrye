@@ -210,7 +210,7 @@ class GameApp {
     if (this.inspected !== null && !this.battle.students.some((unit) => unit.slot === this.inspected)) this.inspected = null;
     this.hud.update(this.battle, {
       ready: this.boardReady, placementSlot: this.placementSlot, inspected: this.inspected,
-      speed: this.speed, options: this.save.options, progress: this.save,
+      speed: this.speed, options: this.save.options, progress: this.save, seen: this.save.seen,
     });
   }
 
@@ -353,6 +353,8 @@ class GameApp {
             const { armor, magicResistance } = enemyDefense(event.kind);
             if (armor || magicResistance) {
               this.notify(`${ENEMIES[event.kind].name} 등장 · 방어력 ${armor} · 마법 저항 ${Math.round(magicResistance * 100)}%`);
+            } else if (event.kind === 'brash' || event.kind === 'record' || event.kind === 'schedule') {
+              this.notify(`${ENEMIES[event.kind].name} 등장 · ${ENEMIES[event.kind].trait}`);
             }
           }
           if (isExam(event.kind)) {

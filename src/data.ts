@@ -28,13 +28,20 @@ export const STUDENTS = {
 } as const;
 
 export const ENEMIES = {
-  book: { name: '교과서', damage: 6, hp: 72, speed: 53, reward: 11, role: '일반', trait: '가벼운 책장을 퍼덕이며 여럿이 몰려옵니다.', color: 0xa35b47 },
-  intern: { name: '교생', damage: 8, hp: 102, speed: 65, reward: 15, role: '일반', trait: '교과서 틈에서 따라오는 교생 낙서입니다.', color: 0x74534e },
-  teacher: { name: '젊은 선생님', damage: 12, hp: 158, speed: 86, reward: 20, role: '돌격', trait: '체력이 낮아지면 가속하고, 가까운 학생의 공격을 잠깐 막습니다.', color: 0xb34843 },
-  assignment: { name: '수행평가', damage: 16, hp: 276, speed: 53, reward: 30, role: '가속', trait: '마감이 다가올수록 빨라집니다. 놓치면 정신력 피해가 큽니다.', color: 0xa44739 },
+  book: { name: '교과서', damage: 6, hp: 72, speed: 53, reward: 11, role: '무리형', trait: '국어 교과서에 해당하는 기본형입니다. 책장을 퍼덕이며 여럿이 몰려옵니다.', color: 0xa35b47 },
+  bookMath: { name: '수학 교과서', damage: 7, hp: 115, speed: 46, reward: 15, armor: 7, role: '중장갑', trait: '딱딱한 표지로 일반 피해를 타격마다 최대 7 줄입니다.', color: 0x9b4039 },
+  bookEnglish: { name: '영어 교과서', damage: 7, hp: 75, speed: 92, reward: 15, role: '돌격형', trait: '책장을 크게 펴고 일반 교과서보다 빠르게 달립니다.', color: 0xaa433c },
+  bookScience: { name: '과학 교과서', damage: 8, hp: 115, speed: 53, reward: 17, magicResistance: 0.4, role: '마법 저항', trait: '표지의 과학 낙서가 마법 피해를 40% 줄입니다.', color: 0x8f4151 },
+  bookSocial: { name: '사회 교과서', damage: 9, hp: 234, speed: 48, reward: 20, role: '체력형', trait: '두꺼운 책을 겹친 몸이라 다른 교과서보다 체력이 높습니다.', color: 0x894942 },
+  intern: { name: '교생', damage: 8, hp: 102, speed: 65, reward: 15, role: '무리형', trait: '교과서 틈에서 따라오는 교생 낙서입니다.', color: 0x74534e },
+  teacher: { name: '젊은 선생님', damage: 12, hp: 158, speed: 86, reward: 20, role: '돌격형', trait: '체력이 낮아지면 가속하고, 가까운 학생의 공격을 잠깐 막습니다.', color: 0xb34843 },
+  assignment: { name: '수행평가', damage: 16, hp: 276, speed: 53, reward: 30, role: '돌격형', trait: '마감이 다가올수록 빨라집니다. 등장 10초 후 붉게 변합니다.', color: 0xa44739 },
   exam: { name: '중간고사', damage: 38, hp: 2700, speed: 26, reward: 100, role: '보스', trait: '교과서와 수행평가를 소환합니다. 2페이즈는 주변 적을 가속하고 범위 안의 무작위 학생을 봉인합니다. 3페이즈는 소환과 봉인이 강화됩니다.', color: 0x8e2e2f },
   armored: { name: '중장갑 선생님', damage: 16, hp: 427, speed: 44, reward: 32, armor: 11, role: '중장갑', trait: '두꺼운 교과서로 공격을 막아 매 타격의 피해를 최대 11 줄입니다.', color: 0x9d4341 },
-  scold: { name: '잔소리 선생님', damage: 22, hp: 730, speed: 41, reward: 52, radius: 136, attackRate: 0.68, magicResistance: 0.2, role: '엘리트', trait: '붉은 원 안에서 학생의 공격이 느려집니다. 전진하면서 교과서를 소환합니다.', color: 0x923239 },
+  scold: { name: '잔소리 선생님', damage: 22, hp: 730, speed: 41, reward: 52, radius: 136, attackRate: 0.68, magicResistance: 0.2, role: '지원형', trait: '붉은 원 안에서 학생의 공격이 느려집니다. 전진하면서 교과서를 소환합니다.', color: 0x923239 },
+  brash: { name: '젊꼰 선생님', damage: 14, hp: 248, speed: 59, reward: 35, radius: 126, speedMultiplier: 1.2, armorBonus: 4, role: '지원형', trait: '주변 일반 적의 이동 속도를 20%, 방어력을 4 높입니다. 효과는 한 번 적용됩니다.', color: 0xa2483d },
+  record: { name: '생기부', damage: 18, hp: 363, speed: 47, reward: 46, radius: 145, shield: 52, healing: 0.08, role: '지원형', trait: '주변 일반 적의 체력을 회복시키고 보호막을 씌웁니다. 주기적으로 대상을 바꿉니다.', color: 0x994052 },
+  schedule: { name: '시간표', damage: 18, hp: 371, speed: 54, reward: 44, role: '교란형', trait: '다음 적의 출현을 앞당깁니다. 교란 직전에는 교시 표시가 붉게 점멸합니다.', color: 0xa5353f },
   finalExam: { name: '기말고사', damage: 48, hp: 4300, speed: 29, reward: 160, role: '최종 보스', trait: '체력에 따라 가속하며 수행평가와 교과서를 소환하고 주변 학생의 공격을 막습니다.', color: 0x7c272e },
 } as const;
 
@@ -101,6 +108,10 @@ export const SNACK_IDS = Object.keys(SNACKS) as SnackId[];
 
 export function isExam(kind: EnemyId): kind is 'exam' | 'finalExam' {
   return kind === 'exam' || kind === 'finalExam';
+}
+
+export function isTextbook(kind: EnemyId): boolean {
+  return kind === 'book' || kind === 'bookMath' || kind === 'bookEnglish' || kind === 'bookScience' || kind === 'bookSocial';
 }
 
 export function studentTexture(kind: StudentId, level: number): string {

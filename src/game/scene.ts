@@ -3,7 +3,7 @@ import {
   art, ENEMIES, ENEMY_IDS, isExam, mapOfStage, MAP_HEIGHT, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, SNACK_IDS, STAGES,
   STUDENT_IDS, STUDENTS, studentTexture, type Point,
 } from '../data';
-import { MIDTERM_AURA, pathLength, pointOnPath, snackProfile, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent } from './battle';
+import { ASSIGNMENT_URGENT_AGE, MIDTERM_AURA, pathLength, pointOnPath, snackProfile, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent } from './battle';
 import { boardLayout, orientPoint, type BoardLayout } from './layout';
 
 type ViewEvent = Extract<BattleEvent, { type: 'ink' | 'shot' }>;
@@ -221,7 +221,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
     private motionTime = 0;
 
     preload() {
-      const textures = [...STUDENT_IDS, ...ENEMY_IDS, 'exam-rage', ...SNACK_IDS.map((kind) => `snack-${kind}`)];
+      const textures = [...STUDENT_IDS, ...ENEMY_IDS, 'exam-rage', 'assignment-urgent', ...SNACK_IDS.map((kind) => `snack-${kind}`)];
       for (const kind of UPGRADEABLE_STUDENT_IDS) {
         for (let level = 2; level <= MAX_UNIT_LEVEL; level++) textures.push(studentTexture(kind, level));
       }
@@ -244,6 +244,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
     private resizeBoard() {
       const bounds = element.getBoundingClientRect();
       const top = topBar.getBoundingClientRect().bottom - bounds.top + 7;
+      board.style.setProperty('--battle-top-end', `${top}px`);
       const bottom = Number.parseFloat(getComputedStyle(board).paddingBottom);
       this.layout = boardLayout(bounds.width, bounds.height, top, bottom);
       const { scaleX, scaleY, portrait } = this.layout;
@@ -382,8 +383,9 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       for (const enemy of battle.enemies) {
         const { x, y } = orientPoint(pointOnPath(battle.stage, enemy.distance), this.layout);
         const boss = isExam(enemy.kind);
-        const skin = enemy.kind === 'exam' && enemy.phase > 1 ? 'exam-rage' : enemy.kind;
-        const elite = enemy.kind === 'armored' || enemy.kind === 'scold';
+        const urgent = enemy.kind === 'assignment' && enemy.age >= ASSIGNMENT_URGENT_AGE;
+        const skin = urgent ? 'assignment-urgent' : enemy.kind === 'exam' && enemy.phase > 1 ? 'exam-rage' : enemy.kind;
+        const elite = enemy.kind === 'armored' || enemy.kind === 'scold' || enemy.kind === 'brash' || enemy.kind === 'record' || enemy.kind === 'schedule';
         const size = boss ? 100 : elite ? 65 : 51;
         if (enemy.kind === 'exam' && enemy.phase === 2) {
           rings.fillStyle(ENEMIES.exam.color, 0.045).fillCircle(x, y, MIDTERM_AURA.radius);
@@ -393,8 +395,8 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
           rings.lineStyle(1.4, ENEMIES.finalExam.color, 0.41).strokeEllipse(x, y + 18, 73, 28);
           if (enemy.phase === 3) rings.strokeEllipse(x, y + 18, 84, 34);
         }
-        if (enemy.kind === 'scold' && enemy.hp > 0) {
-          const { color, radius } = ENEMIES.scold;
+        if ((enemy.kind === 'scold' || enemy.kind === 'brash') && enemy.hp > 0) {
+          const { color, radius } = ENEMIES[enemy.kind];
           rings.fillStyle(color, 0.045).fillCircle(x, y, radius);
           rings.lineStyle(1.4, color, 0.37).strokeCircle(x, y, radius);
         }
@@ -408,6 +410,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         this.sizeToken(token, size);
         const bob = reducedMotion ? 0 : Math.sin(this.motionTime * (boss ? 7 : 12) + enemy.id) * (boss ? 2 : 1.7);
         token.setPosition(x, y - 6 + bob);
+        if (enemy.shield) rings.lineStyle(1.8, 0xa64d61, 0.78).strokeEllipse(x, y - 3, size * 0.74, size * 0.88);
         if (enemy.slow > 0 || enemy.stopped) rings.lineStyle(1.65, blue, 0.44).strokeEllipse(x, y + 12, 35, 13);
         if (enemy.mark) {
           rings.lineStyle(1.55, STUDENTS.infoSpecialist.color, 0.9).strokeCircle(x + size * 0.29, y - size * 0.35, 5);

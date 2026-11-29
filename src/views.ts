@@ -204,6 +204,7 @@ export function battlePage(battle: Battle, options: Options) {
           <span class="hud-value" title="전투 코인">${coin()}<span class="sr-only">코인 </span><strong id="field-coins">${battle.coins}</strong></span>
           <button type="button" class="icon-button pause-button" data-action="pause" aria-label="일시정지" title="일시정지 · Esc">${icon('pause')}<kbd>${keyLabel(options.keys.pause)}</kbd></button>
         </div>
+        <div class="wave-preview" id="wave-preview"><span id="wave-types"></span><strong id="wave-notice" role="status"></strong></div>
       </header>
       <div class="board-slots">${map.positions.map((_, index) => `<button type="button" data-action="slot" data-slot="${index}" class="board-slot" disabled aria-label="배치 지점 ${index + 1}">${icon('plus')}</button>`).join('')}</div>
       <div class="tower-menu" id="tower-menu" role="group" aria-labelledby="tower-name" hidden></div>
