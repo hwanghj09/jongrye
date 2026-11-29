@@ -1,5 +1,5 @@
-import { art, ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentTexture, studentUnlocked, type Point, type StudentId } from '../data';
-import { MIDTERM_PHASES, sellValue, studentKind, studentStats, upgradeCost, type Battle, type Student } from './battle';
+import { art, ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentTexture, type Point, type StudentId } from '../data';
+import { MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, upgradeCost, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
@@ -10,7 +10,7 @@ interface Controls {
   inspected: number | null;
   speed: number;
   options: Options;
-  unlocked: readonly StudentId[];
+  progress: PromotionProgress;
 }
 
 const placementDirections: Readonly<Record<string, readonly number[]>> = {
@@ -214,9 +214,9 @@ export class BattleHud {
       const promotionActions = promotion?.options.map((kind, index) => {
         const option = STUDENTS[kind];
         const path = ['A', 'B', 'C'][index];
-        return `<button type="button" class="button promotion" data-action="promote" data-student="${kind}" aria-label="${path} 경로, ${option.name} 전직, ${option.role}, ${promotion.cost} 전투 코인">
+        return `<button type="button" class="button promotion" data-action="promote" data-student="${kind}" aria-label="${path} 경로, ${option.name} 전직, ${option.role}, ${promotion.cost} 전투 코인" aria-describedby="promotion-${kind}-requirement">
           <img src="${art(studentTexture(kind, MAX_UNIT_LEVEL))}" alt="">
-          <span><strong>${path} · ${option.name}</strong><small class="promotion-role">${option.role}</small></span>
+          <span><strong>${path} · ${option.name}</strong><small class="promotion-role">${option.role}</small><small id="promotion-${kind}-requirement" class="promotion-requirement" hidden></small></span>
           <small class="promotion-price">${coin()} ${promotion.cost}</small>
         </button>`;
       }).join('');
@@ -226,18 +226,24 @@ export class BattleHud {
         ${promotionActions ? `<div class="tower-promotions">${promotionActions}</div>` : ''}
         <div class="tower-actions">${upgradeAction}<button type="button" class="text-button" data-action="sell">판매 +${sellValue(unit)}</button></div>`;
     }
+    let requirementsChanged = false;
     if (cost !== undefined) {
       for (const button of this.detail.querySelectorAll<HTMLButtonElement>('[data-action="upgrade"], [data-action="promote"]')) {
         const kind = button.dataset.student as StudentId | undefined;
-        const locked = kind !== undefined && !studentUnlocked(kind, controls.unlocked);
-        button.disabled = locked || battle.coins < cost;
-        button.title = locked ? '전직 해금 필요' : battle.coins < cost ? '전투 코인 부족' : '';
+        const requirement = kind && promotionRequirement(battle, unit.slot, kind, controls.progress);
+        const reason = requirement ?? (battle.coins < cost ? '전투 코인 부족' : '');
+        button.disabled = Boolean(reason);
+        button.title = reason;
+        const hint = button.querySelector<HTMLElement>('.promotion-requirement');
+        if (hint && hint.textContent !== reason) {
+          hint.textContent = reason;
+          hint.hidden = !reason;
+          requirementsChanged = true;
+        }
       }
     }
-    if (changed) {
-      this.positionTowerMenu();
-      if (wasFocused) this.focusTowerMenu();
-    }
+    if (changed || requirementsChanged) this.positionTowerMenu();
+    if (changed && wasFocused) this.focusTowerMenu();
   }
 
   private positionPlacement() {

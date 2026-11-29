@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import {
-  art, ENEMIES, ENEMY_IDS, isExam, mapOfStage, MAP_HEIGHT, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS, SNACK_IDS, STAGES,
+  art, ENEMIES, ENEMY_IDS, isExam, mapOfStage, MAP_HEIGHT, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, SNACK_IDS, STAGES,
   STUDENT_IDS, STUDENTS, studentTexture, type Point,
 } from '../data';
 import { MIDTERM_AURA, pathLength, pointOnPath, snackProfile, stepBattle, studentKind, type Battle, type BattleEvent } from './battle';
@@ -189,7 +189,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
 
     preload() {
       const textures = [...STUDENT_IDS, ...ENEMY_IDS, 'exam-rage', ...SNACK_IDS.map((kind) => `snack-${kind}`)];
-      for (const kind of SHOP_STUDENT_IDS) {
+      for (const kind of UPGRADEABLE_STUDENT_IDS) {
         for (let level = 2; level <= MAX_UNIT_LEVEL; level++) textures.push(studentTexture(kind, level));
       }
       for (const id of textures) this.load.image(id, art(id));

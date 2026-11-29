@@ -17,10 +17,10 @@ export const STUDENTS = {
   infoSpecialist: { name: '정보특기생', price: 0, unlock: 0, damage: 36, range: 227, interval: 1.38, role: '분석 표식으로 팀 피해 증가', trait: '공격한 적에 분석 표식을 남겨 다른 타워의 피해를 높입니다.', color: 0x4b63ab },
   scienceSpecialist: { name: '과학특기생', price: 0, unlock: 0, damage: 42, range: 220, interval: 1.42, role: '중장갑 방어력 일부 무시', trait: '중장갑 적의 방어력을 일부 무시합니다.', color: 0x4d73a2 },
   sleepKing: { name: '꿀잠왕', price: 0, unlock: 0, damage: 13, range: 166, interval: 1, role: '단일 감속 연장', trait: '한 번 공격한 일반 적을 오래 감속합니다.', color: 0x417fa7 },
-  yawnSpreader: { name: '하품 전염자', price: 0, unlock: 0, damage: 11, range: 162, interval: 1.05, role: '여러 적 감속', trait: '대상 주변의 일반 적을 함께 감속합니다.', color: 0x4c73b1 },
+  yawnSpreader: { name: '하품 전염자', price: 0, unlock: 95, damage: 11, range: 162, interval: 1.05, role: '여러 적 감속', trait: '대상 주변의 일반 적을 함께 감속합니다.', color: 0x4c73b1 },
   sleepwalker: { name: '몽유병 학생', price: 0, unlock: 0, damage: 20, range: 174, interval: 2.75, role: '선두 일반 적 정지', trait: '일정 간격으로 사거리 안의 선두 일반 적을 잠시 멈춥니다.', color: 0x43689b },
   snackSpender: { name: '매점 큰손', price: 0, unlock: 0, damage: 22, range: 245, interval: 2.65, role: '빵·주스 피해 강화', trait: '빵과 주스 병사가 더 큰 피해를 줍니다.', color: 0x497eb0 },
-  snackSupplier: { name: '간식 보급왕', price: 0, unlock: 0, damage: 22, range: 245, interval: 2.65, role: '병사 수명·우유 감속 강화', trait: '간식 병사가 오래 활동하고 우유 병사의 감속이 더 오래 지속됩니다.', color: 0x426ba2 },
+  snackSupplier: { name: '간식 보급왕', price: 0, unlock: 205, damage: 22, range: 245, interval: 2.65, role: '병사 수명·우유 감속 강화', trait: '간식 병사가 오래 활동하고 우유 병사의 감속이 더 오래 지속됩니다.', color: 0x426ba2 },
   snackCourier: { name: '매점 배달원', price: 0, unlock: 0, damage: 22, range: 245, interval: 2.65, role: '병사 이동·추격 거리 강화', trait: '간식 병사가 빠르게 움직이고 배치 지점에서 더 멀리 있는 적을 추격합니다.', color: 0x387faf },
   delinquent: { name: '불량학생', price: 0, unlock: 0, damage: 59, range: 104, interval: 1.52, role: '공격 대상 방어력 감소', trait: '공격한 적의 방어력을 잠시 낮춥니다.', color: 0x4859a3 },
   alleyCaptain: { name: '골목대장', price: 0, unlock: 0, damage: 58, range: 108, interval: 1.58, role: '가까운 적 다중 넉백', trait: '사거리 안의 일반 적을 한꺼번에 밀어냅니다.', color: 0x3e5d9f },
@@ -43,7 +43,8 @@ export type EnemyId = keyof typeof ENEMIES;
 export const STUDENT_IDS = Object.keys(STUDENTS) as StudentId[];
 export const ENEMY_IDS = Object.keys(ENEMIES) as EnemyId[];
 export const BASE_STUDENT_IDS: readonly StudentId[] = ['standard', 'honor', 'specialist', 'sleeper', 'snack', 'troublemaker'];
-export const SHOP_STUDENT_IDS: readonly StudentId[] = [...BASE_STUDENT_IDS, 'athletics', 'art'];
+export const UPGRADEABLE_STUDENT_IDS: readonly StudentId[] = [...BASE_STUDENT_IDS, 'athletics', 'art'];
+export const SHOP_STUDENT_IDS: readonly StudentId[] = [...UPGRADEABLE_STUDENT_IDS, 'yawnSpreader', 'snackSupplier'];
 
 interface Promotion {
   cost: number;
@@ -86,7 +87,7 @@ export function isExam(kind: EnemyId): kind is 'exam' | 'finalExam' {
 }
 
 export function studentTexture(kind: StudentId, level: number): string {
-  return level > 1 && SHOP_STUDENT_IDS.includes(kind) ? `${kind}-${level}` : kind;
+  return level > 1 && UPGRADEABLE_STUDENT_IDS.includes(kind) ? `${kind}-${level}` : kind;
 }
 
 export const MAP_WIDTH = 1000;

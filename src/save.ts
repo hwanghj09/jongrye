@@ -1,6 +1,6 @@
 import {
   BASE_STUDENT_IDS, canRestorePromotion, ENEMY_IDS, MAP_HEIGHT, MAP_WIDTH, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
-  SNACK_IDS, STAGES, STUDENT_IDS, studentUnlocked, type EnemyId, type StudentId,
+  SNACK_IDS, STAGES, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
 } from './data';
 import { currentPlan, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
 
@@ -71,9 +71,10 @@ function validId<T extends string>(value: unknown, list: readonly T[]): value is
 
 function validStudent(value: unknown, slots: number): value is Student {
   const unit = object(value);
-  if (!unit || !validId(unit.kind, SHOP_STUDENT_IDS) || !integer(unit.slot, 0, slots - 1)
+  if (!unit || !validId(unit.kind, UPGRADEABLE_STUDENT_IDS) || !integer(unit.slot, 0, slots - 1)
     || !integer(unit.level, 1, MAX_UNIT_LEVEL) || !number(unit.cooldown, 0, 5) || !number(unit.stunned, 0, 5)) return false;
   const specialization = unit.specialization;
+  // Current unlock requirements govern new selections, so previously promoted towers remain valid.
   if (specialization !== undefined && (unit.level !== MAX_UNIT_LEVEL || !validId(specialization, STUDENT_IDS)
     || !canRestorePromotion(unit.kind, specialization))) return false;
   return unit.snackCursor === undefined || (snackProfile(specialization ?? unit.kind) !== undefined
@@ -123,8 +124,7 @@ function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Batt
     || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every((enemy): enemy is Enemy => validEnemy(enemy, length, slots))) return null;
 
   if (new Set(battle.students.map((unit) => unit.slot)).size !== battle.students.length
-    || battle.students.some((unit) => (!BASE_STUDENT_IDS.includes(unit.kind) && !unlocked.includes(unit.kind))
-      || (unit.specialization !== undefined && !studentUnlocked(unit.specialization, unlocked)))
+    || battle.students.some((unit) => !BASE_STUDENT_IDS.includes(unit.kind) && !unlocked.includes(unit.kind))
     || new Set(battle.enemies.map((enemy) => enemy.id)).size !== battle.enemies.length
     || battle.enemies.some((enemy) => enemy.id >= (battle.nextEnemy as number))
     || (battle.mode === 'ready' && (battle.spawnIndex !== 0 || battle.enemies.length !== 0))) return null;
@@ -166,7 +166,10 @@ export function loadSave(): Save {
     if (integer(source.coins, 0, 100_000)) result.coins = source.coins;
     if (integer(source.cleared, 0, STAGES.length)) result.cleared = source.cleared;
     if (Array.isArray(source.unlocked)) {
-      result.unlocked = [...new Set([...result.unlocked, ...source.unlocked.filter((id) => validId(id, SHOP_STUDENT_IDS))])];
+      const unlocked = new Set([...result.unlocked, ...source.unlocked.filter((id) => validId(id, SHOP_STUDENT_IDS))]);
+      if (unlocked.has('sleeper')) unlocked.add('yawnSpreader');
+      if (unlocked.has('snack')) unlocked.add('snackSupplier');
+      result.unlocked = [...unlocked];
     }
     if (Array.isArray(source.seen)) result.seen = [...new Set(source.seen.filter((id) => validId(id, ENEMY_IDS)))];
     const resume = object(source.resume);

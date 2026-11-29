@@ -179,7 +179,7 @@ class GameApp {
     if (this.inspected !== null && !this.battle.students.some((unit) => unit.slot === this.inspected)) this.inspected = null;
     this.hud.update(this.battle, {
       ready: this.boardReady, placementSlot: this.placementSlot, inspected: this.inspected,
-      speed: this.speed, options: this.save.options, unlocked: this.save.unlocked,
+      speed: this.speed, options: this.save.options, progress: this.save,
     });
   }
 
@@ -302,7 +302,7 @@ class GameApp {
   private modifyUnit(action: 'upgrade' | 'sell' | 'promote', kind?: StudentId) {
     const battle = this.battle;
     if (!battle || this.inspected === null || this.panel || !this.isBattleActive()) return;
-    const change = action === 'promote' ? kind && promote(battle, this.inspected, kind, this.save.unlocked)
+    const change = action === 'promote' ? kind && promote(battle, this.inspected, kind, this.save)
       : (action === 'upgrade' ? upgrade : sell)(battle, this.inspected);
     if (!change) return;
     if (action === 'sell') this.inspected = null;

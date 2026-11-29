@@ -203,11 +203,31 @@ export function upgrade(battle: Battle, slot: number): boolean {
   return true;
 }
 
-export function promote(battle: Battle, slot: number, kind: StudentId, unlocked: readonly StudentId[] = []): boolean {
+export interface PromotionProgress {
+  cleared: number;
+  unlocked: readonly StudentId[];
+}
+
+const BROADCAST_RADIUS = 145;
+
+export function promotionRequirement(battle: Battle, slot: number, kind: StudentId, progress: PromotionProgress): string | undefined {
+  if (!studentUnlocked(kind, progress.unlocked)) return '캐릭터 상점에서 해금';
+  if (kind === 'leader' && progress.cleared < 3) return '중간고사 스테이지 클리어';
+  if (kind === 'music') {
+    const { positions } = mapOfStage(battle.stage);
+    if (!battle.students.some((unit) => unit.slot !== slot && within(positions[slot], positions[unit.slot], BROADCAST_RADIUS))) {
+      return '지원 범위 안에 다른 타워 배치';
+    }
+  }
+  return undefined;
+}
+
+export function promote(battle: Battle, slot: number, kind: StudentId, progress: PromotionProgress): boolean {
   const student = battle.students.find((unit) => unit.slot === slot);
   if (!isActive(battle) || !student || student.level !== MAX_UNIT_LEVEL || student.specialization) return false;
   const promotion = promotionFor(student.kind);
-  if (!promotion || !promotion.options.includes(kind) || !studentUnlocked(kind, unlocked) || battle.coins < promotion.cost) return false;
+  if (!promotion || !promotion.options.includes(kind) || battle.coins < promotion.cost
+    || promotionRequirement(battle, slot, kind, progress)) return false;
   battle.coins -= promotion.cost;
   student.specialization = kind;
   return true;
@@ -544,7 +564,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   for (const student of battle.students) {
     const point = positions[student.slot];
     const suppressed = suppression.some((at) => within(at, point, ENEMIES.scold.radius));
-    const encouraged = music.some((at) => at !== point && within(at, point, 145));
+    const encouraged = music.some((at) => at !== point && within(at, point, BROADCAST_RADIUS));
     const rate = (suppressed ? ENEMIES.scold.attackRate : 1) * (encouraged ? 1.2 : 1);
     student.cooldown = Math.max(0, student.cooldown - seconds * rate);
     if (student.stunned === 0 && student.cooldown === 0) {
