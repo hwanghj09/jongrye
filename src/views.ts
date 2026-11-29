@@ -170,11 +170,12 @@ export function battlePage(battle: Battle, options: Options) {
       <div class="tower-menu" id="tower-menu" role="group" aria-labelledby="tower-name" hidden></div>
       <div class="board-loading" id="board-loading" role="status">공책을 펼치는 중…</div>
       <div class="boss-meter" id="boss-meter" hidden><span role="status"></span><progress max="1" value="1" aria-label="보스 체력"></progress></div>
-      <section class="battle-deck" aria-label="학생 배치">
-        <div class="deck-units">${BASE_STUDENT_IDS.map((id) => `<button type="button" class="unit-button" data-action="pick" data-student="${id}" aria-pressed="false">
-          <img src="${art(id)}" alt=""><span>${STUDENTS[id].name}<small>${coin()} ${STUDENTS[id].price}</small></span>
-        </button>`).join('')}</div>
-      </section>
+      <div class="placement-menu" id="placement-menu" role="group" aria-label="배치할 타워 선택" hidden>
+        ${BASE_STUDENT_IDS.map((id, index) => `<button type="button" class="placement-option" tabindex="-1" data-action="place" data-student="${id}" style="--angle: ${index * 60 - 90}deg" aria-label="${STUDENTS[id].name}, 전투 코인 ${STUDENTS[id].price}">
+          <img src="${art(id)}" alt=""><span>${STUDENTS[id].name}</span><small>${coin()} ${STUDENTS[id].price}</small>
+        </button>`).join('')}
+        <button type="button" class="icon-button placement-cancel" data-action="cancel-placement" tabindex="-1" aria-label="배치 취소">${icon('close')}</button>
+      </div>
     </section>
   </main>`;
 }

@@ -4,6 +4,7 @@ export interface BoardLayout {
   width: number;
   height: number;
   top: number;
+  bottom: number;
   scaleX: number;
   scaleY: number;
   portrait: boolean;
@@ -14,7 +15,7 @@ export function boardLayout(width: number, height: number, top: number, bottom: 
   const worldWidth = portrait ? MAP_HEIGHT : MAP_WIDTH;
   const worldHeight = portrait ? MAP_WIDTH : MAP_HEIGHT;
   return {
-    width, height, top, portrait,
+    width, height, top, bottom, portrait,
     scaleX: Math.max(1, width) / worldWidth,
     scaleY: Math.max(1, height - top - bottom) / worldHeight,
   };

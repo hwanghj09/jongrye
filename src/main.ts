@@ -1,6 +1,6 @@
 import './styles.css';
 import { GameAudio } from './audio';
-import { BASE_STUDENT_IDS, isExam, mapOfStage, SHOP_STUDENT_IDS, STAGES, STUDENTS, studentUnlocked, type StudentId } from './data';
+import { isExam, mapOfStage, SHOP_STUDENT_IDS, STAGES, STUDENTS, studentUnlocked, type StudentId } from './data';
 import { deploy, newBattle, promote, sell, startWave, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
 import { BattleHud } from './game/hud';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
@@ -25,7 +25,8 @@ class GameApp {
   private boardReady = false;
   private replaying = false;
   private speed = 1;
-  private selection: StudentId = 'standard';
+  private placementSlot: number | null = null;
+  private hoveredChoice: StudentId | null = null;
   private inspected: number | null = null;
   private hovered: number | null = null;
   private toastTimer = 0;
@@ -129,7 +130,8 @@ class GameApp {
     this.replaying = replaying;
     if (!replaying) this.save.resume = { stage, battle };
     this.speed = 1;
-    this.selection = 'standard';
+    this.placementSlot = null;
+    this.hoveredChoice = null;
     this.inspected = null;
     this.hovered = null;
     this.screen = 'battle';
@@ -176,19 +178,23 @@ class GameApp {
     if (!this.battle || !this.hud) return;
     if (this.inspected !== null && !this.battle.students.some((unit) => unit.slot === this.inspected)) this.inspected = null;
     this.hud.update(this.battle, {
-      ready: this.boardReady, selection: this.selection, inspected: this.inspected,
+      ready: this.boardReady, placementSlot: this.placementSlot, inspected: this.inspected,
       speed: this.speed, options: this.save.options, unlocked: this.save.unlocked,
     });
   }
 
   private highlight() {
-    const slot = this.hovered ?? this.inspected;
-    if (!this.battle || this.panel || slot === null) return null;
+    if (!this.battle || this.panel) return null;
+    const slot = this.placementSlot ?? this.hovered ?? this.inspected;
+    if (slot === null) return null;
     const point = mapOfStage(this.battle.stage).positions[slot];
     if (!point) return null;
+    if (this.placementSlot !== null) {
+      const kind = this.hoveredChoice ?? this.hud?.focusedPlacement();
+      return kind ? { point, range: STUDENTS[kind].range } : null;
+    }
     const unit = this.battle.students.find((entry) => entry.slot === slot);
-    const range = unit ? studentStats(unit).range : STUDENTS[this.selection].range;
-    return range ? { point, range } : null;
+    return unit ? { point, range: studentStats(unit).range } : null;
   }
 
   private updateMusic() {
@@ -201,6 +207,7 @@ class GameApp {
   }
 
   private showPanel(kind: Panel, title: string, content: string, drawer = false) {
+    this.closePlacement();
     this.capture = null;
     this.panel = kind;
     this.dialog.className = drawer ? 'panel drawer' : 'panel sheet';
@@ -257,19 +264,39 @@ class GameApp {
   private chooseSlot(slot: number, keyboard: boolean) {
     if (!this.battle || !this.boardReady || !this.isBattleActive() || this.panel || !mapOfStage(this.battle.stage).positions[slot]) return;
     const used = this.battle.students.find((unit) => unit.slot === slot);
+    this.audio.play('click');
     if (used) {
+      this.closePlacement();
       this.inspected = this.inspected === slot ? null : slot;
-      this.audio.play('click');
-    } else if (deploy(this.battle, this.selection, slot)) {
-      this.inspected = null;
-      this.audio.play('place');
-      this.clearToast();
-      this.persist();
+      this.updateHud();
+      if (keyboard && this.inspected !== null) this.hud?.focusTowerMenu();
+    } else if (this.placementSlot === slot) {
+      this.closePlacement(true);
     } else {
-      this.notify('전투 코인이 부족합니다.');
+      this.inspected = null;
+      this.placementSlot = slot;
+      this.hoveredChoice = null;
+      this.updateHud();
+      this.hud?.focusPlacement();
     }
+  }
+
+  private closePlacement(restoreFocus = false) {
+    const slot = this.placementSlot;
+    if (slot === null) return;
+    this.placementSlot = null;
+    this.hoveredChoice = null;
     this.updateHud();
-    if (used && keyboard && this.inspected !== null) this.hud?.focusTowerMenu();
+    if (restoreFocus) this.hud?.focusSlot(slot);
+  }
+
+  private placeTower(kind: StudentId) {
+    if (!this.battle || this.placementSlot === null || this.panel) return;
+    if (!deploy(this.battle, kind, this.placementSlot)) return;
+    this.audio.play('place');
+    this.clearToast();
+    this.persist();
+    this.closePlacement(true);
   }
 
   private modifyUnit(action: 'upgrade' | 'sell' | 'promote', kind?: StudentId) {
@@ -425,6 +452,11 @@ class GameApp {
     const target = event.target;
     const related = (event as PointerEvent | FocusEvent).relatedTarget;
     if (!(target instanceof Element)) return;
+    const option = target.closest<HTMLButtonElement>('.placement-option');
+    if (option && !(related instanceof Node && option.contains(related))) {
+      if (event.type === 'pointerover') this.hoveredChoice = option.dataset.student as StudentId;
+      if (event.type === 'pointerout') this.hoveredChoice = null;
+    }
     const slot = target.closest<HTMLElement>('.board-slot');
     if (!slot || (related instanceof Node && slot.contains(related))) return;
     this.hovered = event.type === 'pointerover' || event.type === 'focusin' ? Number(slot.dataset.slot) : null;
@@ -433,6 +465,18 @@ class GameApp {
   private onKey(event: KeyboardEvent) {
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     const code = event.code || event.key;
+    if (this.placementSlot !== null && !this.panel) {
+      if (code === 'Escape' || code === 'Tab') {
+        if (code === 'Escape') event.preventDefault();
+        this.closePlacement(true);
+        return;
+      }
+      if (this.hud?.movePlacementFocus(code)) {
+        event.preventDefault();
+        this.hoveredChoice = null;
+        return;
+      }
+    }
     if (this.capture) {
       if (code === 'Tab') {
         this.capture = null;
@@ -484,6 +528,7 @@ class GameApp {
   private onClick(event: MouseEvent) {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>('button[data-action]');
+    if (button?.dataset.action !== 'slot' && !event.target.closest('#placement-menu')) this.closePlacement();
     if (!button) {
       if (this.inspected !== null && event.target.closest('#game-canvas')) {
         this.inspected = null;
@@ -491,7 +536,7 @@ class GameApp {
       }
       return;
     }
-    if (button.disabled) return;
+    if (button.disabled || button.getAttribute('aria-disabled') === 'true') return;
     this.audio.unlock();
     const action = button.dataset.action;
     const card = button.dataset.card!;
@@ -523,15 +568,8 @@ class GameApp {
         this.persist();
         this.audio.play('click');
         break;
-      case 'pick': {
-        const kind = button.dataset.student as StudentId;
-        if (!BASE_STUDENT_IDS.includes(kind)) break;
-        this.selection = kind;
-        this.inspected = null;
-        this.audio.play('click');
-        this.updateHud();
-        break;
-      }
+      case 'place': this.placeTower(button.dataset.student as StudentId); break;
+      case 'cancel-placement': this.audio.play('click'); this.closePlacement(true); break;
       case 'slot': this.chooseSlot(Number(button.dataset.slot), event.detail === 0); break;
       case 'upgrade': case 'sell': this.modifyUnit(action); break;
       case 'promote': this.modifyUnit(action, button.dataset.student as StudentId); break;

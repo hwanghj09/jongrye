@@ -173,7 +173,6 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
   const { positions } = mapOfStage(battle.stage);
   const board = element.parentElement!;
   const topBar = board.querySelector<HTMLElement>('.battle-top')!;
-  const deck = board.querySelector<HTMLElement>('.battle-deck')!;
 
   class Classroom extends Phaser.Scene {
     private map!: Phaser.GameObjects.Graphics;
@@ -212,7 +211,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
     private resizeBoard() {
       const bounds = element.getBoundingClientRect();
       const top = topBar.getBoundingClientRect().bottom - bounds.top + 7;
-      const bottom = bounds.bottom - deck.getBoundingClientRect().top + 7;
+      const bottom = Number.parseFloat(getComputedStyle(board).paddingBottom);
       this.layout = boardLayout(bounds.width, bounds.height, top, bottom);
       const { scaleX, scaleY, portrait } = this.layout;
       this.cameras.main.setOrigin(0, 0).setZoom(scaleX, scaleY).setScroll(0, -top / scaleY);

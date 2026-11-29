@@ -6,12 +6,19 @@ import { screenPoint, type BoardLayout } from './layout';
 
 interface Controls {
   ready: boolean;
-  selection: StudentId;
+  placementSlot: number | null;
   inspected: number | null;
   speed: number;
   options: Options;
   unlocked: readonly StudentId[];
 }
+
+const placementDirections: Readonly<Record<string, readonly number[]>> = {
+  ArrowUp: [0, 0, 1, 0, 5, 0],
+  ArrowRight: [1, 1, 2, 2, 3, 0],
+  ArrowDown: [3, 2, 3, 3, 3, 4],
+  ArrowLeft: [5, 0, 3, 4, 4, 5],
+};
 
 function towerStats(unit: Student, canUpgrade: boolean) {
   const current = studentStats(unit);
@@ -41,13 +48,14 @@ export class BattleHud {
   private readonly speed: HTMLButtonElement;
   private readonly pauseKey: HTMLElement;
   private readonly slots: HTMLButtonElement[];
-  private readonly units: HTMLButtonElement[];
-  private readonly deck: HTMLElement;
+  private readonly placement: HTMLElement;
+  private readonly options: HTMLButtonElement[];
   private readonly detail: HTMLElement;
   private readonly boss: HTMLElement;
   private readonly bossHealth: HTMLProgressElement;
   private readonly bossName: HTMLElement;
   private readonly positions: readonly Point[];
+  private placementSlot: number | null = null;
   private detailSlot: number | null = null;
   private detailKey = '';
   private layout?: BoardLayout;
@@ -64,8 +72,8 @@ export class BattleHud {
     this.speed = find('#speed-button');
     this.pauseKey = find('.pause-button kbd');
     this.slots = [...root.querySelectorAll<HTMLButtonElement>('.board-slot')];
-    this.units = [...root.querySelectorAll<HTMLButtonElement>('.unit-button')];
-    this.deck = find('.battle-deck');
+    this.placement = find('#placement-menu');
+    this.options = [...this.placement.querySelectorAll<HTMLButtonElement>('.placement-option')];
     this.detail = find('#tower-menu');
     this.boss = find('#boss-meter');
     this.bossHealth = find('#boss-meter progress');
@@ -82,7 +90,28 @@ export class BattleHud {
       slot.style.setProperty('--tower-hit', `${Math.max(30, diameter)}px`);
       slot.style.setProperty('--sprite-rise', `${6 * layout.scaleY}px`);
     });
+    this.positionPlacement();
     this.positionTowerMenu();
+  }
+
+  focusSlot(slot: number) {
+    this.slots[slot].focus({ preventScroll: true });
+  }
+
+  focusPlacement() {
+    this.options[0].focus({ preventScroll: true });
+  }
+
+  focusedPlacement(): StudentId | undefined {
+    return this.options.find((button) => button === document.activeElement)?.dataset.student as StudentId | undefined;
+  }
+
+  movePlacementFocus(code: string): boolean {
+    const direction = placementDirections[code];
+    if (!direction) return false;
+    const focused = this.options.findIndex((button) => button === document.activeElement);
+    this.options[direction[focused] ?? 0].focus({ preventScroll: true });
+    return true;
   }
 
   focusTowerMenu() {
@@ -110,25 +139,33 @@ export class BattleHud {
     const bySlot = new Map(battle.students.map((unit) => [unit.slot, unit]));
     this.slots.forEach((slot, index) => {
       const unit = bySlot.get(index);
+      const placing = controls.placementSlot === index;
       slot.disabled = !controls.ready;
       slot.classList.toggle('occupied', Boolean(unit));
+      slot.classList.toggle('placing', placing);
       const inspected = controls.inspected === index;
       slot.classList.toggle('inspected', inspected);
       if (unit) {
         slot.setAttribute('aria-expanded', String(inspected));
         slot.setAttribute('aria-controls', 'tower-menu');
       } else {
-        slot.removeAttribute('aria-expanded');
-        slot.removeAttribute('aria-controls');
+        slot.setAttribute('aria-expanded', String(placing));
+        slot.setAttribute('aria-controls', 'placement-menu');
       }
       slot.setAttribute('aria-label', unit
         ? `${STUDENTS[studentKind(unit)].name} ${unit.level}단계, ${index + 1}번 지점`
         : `배치 지점 ${index + 1}`);
     });
-    for (const element of this.units) {
-      const kind = element.dataset.student as StudentId;
-      element.setAttribute('aria-pressed', String(kind === controls.selection && controls.inspected === null));
-      element.classList.toggle('unaffordable', battle.coins < STUDENTS[kind].price);
+    const placementChanged = this.placementSlot !== controls.placementSlot;
+    this.placementSlot = controls.placementSlot;
+    this.placement.hidden = this.placementSlot === null;
+    if (this.placementSlot !== null) {
+      for (const button of this.options) {
+        const kind = button.dataset.student as StudentId;
+        const unaffordable = battle.coins < STUDENTS[kind].price;
+        button.setAttribute('aria-disabled', String(unaffordable));
+        button.title = unaffordable ? '전투 코인 부족' : '';
+      }
     }
 
     const exam = battle.enemies.find((entry) => isExam(entry.kind) && entry.hp > 0);
@@ -146,6 +183,7 @@ export class BattleHud {
       }
     }
     this.updateDetail(battle, controls);
+    if (placementChanged || bossVisibilityChanged) this.positionPlacement();
     if (bossVisibilityChanged) this.positionTowerMenu();
   }
 
@@ -193,6 +231,22 @@ export class BattleHud {
     }
   }
 
+  private positionPlacement() {
+    const layout = this.layout;
+    if (!layout || this.placementSlot === null) return;
+    const point = screenPoint(this.positions[this.placementSlot], layout);
+    const topLimit = this.boss.hidden ? layout.top : Math.max(layout.top, this.boss.offsetTop + this.boss.offsetHeight + 6);
+    const bottomLimit = layout.height - layout.bottom;
+    this.placement.style.setProperty('--wheel-room', `${bottomLimit - topLimit}px`);
+    const width = this.placement.offsetWidth;
+    const height = this.placement.offsetHeight;
+    const boardStyle = getComputedStyle(this.placement.parentElement!);
+    const leftLimit = Math.max(8, Number.parseFloat(boardStyle.paddingLeft));
+    const rightLimit = layout.width - Math.max(8, Number.parseFloat(boardStyle.paddingRight));
+    this.placement.style.left = `${Math.max(leftLimit, Math.min(point.x - width / 2, rightLimit - width))}px`;
+    this.placement.style.top = `${Math.max(topLimit, Math.min(point.y - height / 2, bottomLimit - height))}px`;
+  }
+
   private positionTowerMenu() {
     const layout = this.layout;
     if (!layout || this.detailSlot === null) return;
@@ -203,7 +257,7 @@ export class BattleHud {
     const bossLeft = (layout.width - this.boss.offsetWidth) / 2;
     const sharesBossColumn = !this.boss.hidden && left < layout.width - bossLeft && left + width > bossLeft;
     const topLimit = sharesBossColumn ? Math.max(layout.top, this.boss.offsetTop + this.boss.offsetHeight + 6) : layout.top;
-    const bottomLimit = this.deck.offsetTop - 6;
+    const bottomLimit = layout.height - layout.bottom - 6;
     const height = this.detail.offsetHeight;
     const above = point.y - radius - 6 * layout.scaleY - 8;
     const below = point.y + radius + 8;
