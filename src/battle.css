@@ -146,6 +146,7 @@
 .tower-stats tbody th { text-align: left; font-weight: 550; }
 .tower-stats tbody tr { border-top: 1px solid #dadde4; }
 .tower-stat-next { color: var(--deep-blue); font-weight: 750; }
+.tower-synergy { padding-top: 4px; border-top: 1px dashed #91a0bf; color: var(--deep-blue); font-size: 0.73rem; }
 .tower-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .tower-actions > .button, .tower-actions > .text-button {
   position: relative; z-index: 1; font-size: 0.8rem; min-height: 34px; white-space: nowrap;

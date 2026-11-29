@@ -161,6 +161,48 @@ export function studentKind(student: Pick<Student, 'kind' | 'specialization'>): 
   return student.specialization ?? student.kind;
 }
 
+export const SYNERGY_LINK_RANGE = 120;
+export const SYNERGIES = {
+  cheer: { name: '응원단', members: ['athletics', 'music'], color: 0x335bb0, multiplier: 1.15, effect: '공격속도 +15%' },
+  sugar: { name: '당 충전', members: ['sleeper', 'snack'], color: 0x337d83, multiplier: 1.4, effect: '하품·우유 감속 지속시간 +40%' },
+  alliance: { name: '학생 연합', members: ['leader', 'ace'], color: 0x6453a3, multiplier: 1.12, range: 145, effect: '공격력 +12%' },
+} as const;
+
+type SynergyId = keyof typeof SYNERGIES;
+const synergyIds = Object.keys(SYNERGIES) as SynergyId[];
+
+interface SynergyLink {
+  id: SynergyId;
+  from: number;
+  to: number;
+}
+
+export function synergyLinks(battle: Pick<Battle, 'stage' | 'students'>): SynergyLink[] {
+  const { positions } = mapOfStage(battle.stage);
+  const units = battle.students.map((student) => ({ slot: student.slot, kind: studentKind(student) }));
+  const links: SynergyLink[] = [];
+  for (const id of synergyIds) {
+    const [first, second] = SYNERGIES[id].members;
+    const partners = units.filter((unit) => unit.kind === second);
+    for (const unit of units) {
+      if (unit.kind !== first) continue;
+      for (const partner of partners) {
+        if (within(positions[unit.slot], positions[partner.slot], SYNERGY_LINK_RANGE)) {
+          links.push({ id, from: unit.slot, to: partner.slot });
+        }
+      }
+    }
+  }
+  return links;
+}
+
+export function synergyApplies(link: SynergyLink, slot: number, positions: readonly Point[]): boolean {
+  if (link.from === slot || link.to === slot) return true;
+  const range = SYNERGIES.alliance.range;
+  return link.id === 'alliance' && (within(positions[link.from], positions[slot], range)
+    || within(positions[link.to], positions[slot], range));
+}
+
 export function studentStats(student: Pick<Student, 'kind' | 'specialization' | 'level'>) {
   const { damage, range, interval } = STUDENTS[studentKind(student)];
   const upgrades = student.level - 1;
@@ -347,7 +389,7 @@ function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: Battl
   }
 }
 
-function attack(battle: Battle, student: Student, empowered: boolean, events: BattleEvent[]) {
+function attack(battle: Battle, student: Student, power: number, sugar: boolean, events: BattleEvent[]) {
   const kind = studentKind(student);
   const stats = studentStats(student);
   const from = mapOfStage(battle.stage).positions[student.slot];
@@ -364,7 +406,7 @@ function attack(battle: Battle, student: Student, empowered: boolean, events: Ba
   }
   if (!target || !to) return;
   student.cooldown = stats.interval;
-  let damage = Math.round(stats.damage * (empowered ? 1.2 : 1));
+  let damage = Math.round(stats.damage * power);
   const profile = snackProfile(kind);
   if (profile) {
     if (summonSnack(battle, student, from, damage, profile)) {
@@ -399,10 +441,10 @@ function attack(battle: Battle, student: Student, empowered: boolean, events: Ba
       }
     }
   }
-  applyPromotionEffects(battle, student.slot, kind, target, from, to, stats.range);
+  applyPromotionEffects(battle, student.slot, kind, target, from, to, stats.range, sugar);
 }
 
-function applyPromotionEffects(battle: Battle, slot: number, kind: StudentId, target: Enemy, from: Point, to: Point, range: number) {
+function applyPromotionEffects(battle: Battle, slot: number, kind: StudentId, target: Enemy, from: Point, to: Point, range: number, sugar: boolean) {
   if (target.hp > 0) {
     if (kind === 'infoSpecialist') target.mark = { slot, remaining: PROMOTION_EFFECTS.markTime };
     if (kind === 'delinquent') target.armorDown = PROMOTION_EFFECTS.armorTime;
@@ -410,7 +452,10 @@ function applyPromotionEffects(battle: Battle, slot: number, kind: StudentId, ta
       if (kind === 'athletics' || (kind === 'artsSpecialist' && Math.random() < 0.25)) {
         target.distance = Math.max(22, target.distance - 26);
       }
-      if (kind === 'sleeper' || kind === 'sleepKing') target.slow = Math.max(target.slow, kind === 'sleepKing' ? 2.8 : 1.35);
+      if (kind === 'sleeper' || kind === 'sleepKing') {
+        const duration = kind === 'sleepKing' ? 2.8 : 1.35;
+        target.slow = Math.max(target.slow, duration * (sugar ? SYNERGIES.sugar.multiplier : 1));
+      }
       if (kind === 'sleepwalker') target.stopped = PROMOTION_EFFECTS.sleepStop;
     }
   }
@@ -436,7 +481,7 @@ function summonSnack(battle: Battle, student: Student, from: Point, damage: numb
   return true;
 }
 
-function moveSnacks(battle: Battle, seconds: number, events: BattleEvent[]) {
+function moveSnacks(battle: Battle, seconds: number, links: readonly SynergyLink[], events: BattleEvent[]) {
   const { positions } = mapOfStage(battle.stage);
   const profiles = new Map(battle.students.map((unit) => [unit.slot, snackProfile(studentKind(unit))]));
   const targets = battle.enemies.filter((enemy) => enemy.hp > 0 && enemy.distance >= 23)
@@ -470,7 +515,10 @@ function moveSnacks(battle: Battle, seconds: number, events: BattleEvent[]) {
       });
       damageEnemy(battle, nearest.enemy, soldier.damage, events, soldier.slot, 'snack');
       soldier.cooldown = snack.interval;
-      if (soldier.kind === 'milk' && !isExam(nearest.enemy.kind)) nearest.enemy.slow = Math.max(nearest.enemy.slow, profile.milkSlow);
+      if (soldier.kind === 'milk' && !isExam(nearest.enemy.kind)) {
+        const charged = links.some((link) => link.id === 'sugar' && link.to === soldier.slot);
+        nearest.enemy.slow = Math.max(nearest.enemy.slow, profile.milkSlow * (charged ? SYNERGIES.sugar.multiplier : 1));
+      }
     }
   }
   battle.soldiers = battle.soldiers.filter((soldier) => soldier.lifetime > 0);
@@ -558,6 +606,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   battle.enemies = battle.enemies.filter((enemy) => enemy.distance < length);
   if (battle.traps.length) triggerTraps(battle, seconds, events);
   const { positions } = mapOfStage(battle.stage);
+  const links = synergyLinks(battle);
   const music: Point[] = [];
   const leaders: Point[] = [];
   for (const student of battle.students) {
@@ -571,13 +620,17 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
     const point = positions[student.slot];
     const suppressed = suppression.some((at) => within(at, point, ENEMIES.scold.radius));
     const encouraged = music.some((at) => at !== point && within(at, point, BROADCAST_RADIUS));
-    const rate = (suppressed ? ENEMIES.scold.attackRate : 1) * (encouraged ? 1.2 : 1);
+    const cheering = links.some((link) => link.id === 'cheer' && synergyApplies(link, student.slot, positions));
+    const rate = (suppressed ? ENEMIES.scold.attackRate : 1) * (encouraged ? 1.2 : 1) * (cheering ? SYNERGIES.cheer.multiplier : 1);
     student.cooldown = Math.max(0, student.cooldown - seconds * rate);
     if (student.stunned === 0 && student.cooldown === 0) {
-      attack(battle, student, leaders.some((at) => at !== point && within(at, point, 155)), events);
+      const led = leaders.some((at) => at !== point && within(at, point, 155));
+      const allied = links.some((link) => link.id === 'alliance' && synergyApplies(link, student.slot, positions));
+      const sugar = links.some((link) => link.id === 'sugar' && link.from === student.slot);
+      attack(battle, student, (led ? 1.2 : 1) * (allied ? SYNERGIES.alliance.multiplier : 1), sugar, events);
     }
   }
-  if (battle.soldiers.length) moveSnacks(battle, seconds, events);
+  if (battle.soldiers.length) moveSnacks(battle, seconds, links, events);
   battle.enemies = battle.enemies.filter((enemy) => enemy.hp > 0);
 
   if (battle.spawnIndex === plan.length && battle.enemies.length === 0) {

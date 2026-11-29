@@ -1,5 +1,5 @@
 import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentTexture, type Point, type StudentId } from '../data';
-import { MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, upgradeCost, type Battle, type PromotionProgress, type Student } from './battle';
+import { MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, SYNERGIES, synergyApplies, synergyLinks, upgradeCost, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
@@ -189,9 +189,10 @@ export class BattleHud {
 
   private updateDetail(battle: Battle, controls: Controls) {
     const unit = battle.students.find((entry) => entry.slot === controls.inspected);
+    const effects = unit ? [...new Set(synergyLinks(battle).filter((link) => synergyApplies(link, unit.slot, this.positions)).map((link) => link.id))] : [];
     const previous = this.detailSlot;
     this.detailSlot = unit?.slot ?? null;
-    const key = unit ? `${unit.slot}:${unit.kind}:${unit.level}:${unit.specialization ?? ''}` : '';
+    const key = unit ? `${unit.slot}:${unit.kind}:${unit.level}:${unit.specialization ?? ''}:${effects.join(',')}` : '';
     const changed = key !== this.detailKey;
     const wasFocused = changed && this.detail.contains(document.activeElement);
     if (changed) {
@@ -224,6 +225,7 @@ export class BattleHud {
       this.detail.innerHTML = `
         <p class="tower-name" id="tower-name"><strong>${name}</strong> <small>${level}</small></p>
         ${towerStats(unit, canUpgrade)}
+        ${effects.map((id) => `<p class="tower-synergy"><strong>${SYNERGIES[id].name}</strong> · ${SYNERGIES[id].effect}</p>`).join('')}
         ${promotionActions ? `<div class="tower-promotions">${promotionActions}</div>` : ''}
         <div class="tower-actions">${upgradeAction}<button type="button" class="text-button" data-action="sell">판매 +${sellValue(unit)}</button></div>`;
     }

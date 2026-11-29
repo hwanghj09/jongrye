@@ -3,7 +3,7 @@ import {
   art, ENEMIES, ENEMY_IDS, isExam, mapOfStage, MAP_HEIGHT, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, SNACK_IDS, STAGES,
   STUDENT_IDS, STUDENTS, studentTexture, type Point,
 } from '../data';
-import { MIDTERM_AURA, pathLength, pointOnPath, snackProfile, stepBattle, studentKind, type Battle, type BattleEvent } from './battle';
+import { MIDTERM_AURA, pathLength, pointOnPath, snackProfile, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent } from './battle';
 import { boardLayout, orientPoint, type BoardLayout } from './layout';
 
 type ViewEvent = Extract<BattleEvent, { type: 'ink' | 'shot' }>;
@@ -327,6 +327,20 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         const { x, y } = orientPoint(mark.point, this.layout);
         rings.fillStyle(blue, 0.055).fillCircle(x, y, mark.range);
         rings.lineStyle(1.4, blue, 0.31).strokeCircle(x, y, mark.range);
+      }
+      for (const link of synergyLinks(battle)) {
+        const from = orientPoint(positions[link.from], this.layout);
+        const to = orientPoint(positions[link.to], this.layout);
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        const dx = (to.x - from.x) / length;
+        const dy = (to.y - from.y) / length;
+        rings.lineStyle(2, SYNERGIES[link.id].color, 0.77);
+        for (let distance = 15; distance < length - 15; distance += 10) {
+          const end = Math.min(distance + 5, length - 15);
+          const nudge = Math.sin(distance * 0.57) * 1.4;
+          rings.lineBetween(from.x + dx * distance - dy * nudge, from.y + dy * distance + dx * nudge,
+            from.x + dx * end, from.y + dy * end);
+        }
       }
       const activeStudents = new Set<number>();
       for (const unit of battle.students) {
