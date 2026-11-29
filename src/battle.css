@@ -102,9 +102,9 @@
 .unit-button[aria-pressed='true'] { border-color: var(--blue); background: #e7edf8; box-shadow: 2px 2px 0 #3d56954c; }
 .unit-button.unaffordable:not([aria-pressed='true']) { background: #efede4; color: #596176; }
 .tower-menu {
-  position: absolute; z-index: 3; transform: translateY(-100%); display: flex; align-items: center; gap: 5px;
-  flex-wrap: wrap; max-width: calc(100% - 12px); width: max-content;
-  padding: 3px 5px; background: var(--sheet); border: 1px solid #7389b7; border-radius: 5px;
+  position: absolute; z-index: 3; display: grid; gap: 5px;
+  width: max-content; min-width: 196px; max-width: calc(100% - 12px);
+  padding: 7px 8px; background: var(--sheet); border: 1px solid #7389b7; border-radius: 5px;
   box-shadow: 0 3px 9px #26395625;
 }
 .tower-menu::after {
@@ -112,14 +112,24 @@
   transform: translateX(-50%) rotate(45deg); background: var(--sheet);
   border: solid #7389b7; border-width: 0 1px 1px 0; pointer-events: none;
 }
-.tower-menu.below { transform: none; }
 .tower-menu.below::after { top: -5px; bottom: auto; border-width: 1px 0 0 1px; }
-.tower-menu > .button, .tower-menu > .text-button {
+.tower-name { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 0.84rem; }
+.tower-name small { color: var(--muted); font-size: 0.72rem; font-weight: 650; }
+.tower-stats { border-collapse: collapse; font-size: 0.75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tower-stats th, .tower-stats td { padding: 2px 4px; text-align: right; }
+.tower-stats thead th { color: var(--muted); font-size: 0.7rem; }
+.tower-stats tbody th { text-align: left; font-weight: 550; }
+.tower-stats tbody tr { border-top: 1px solid #dadde4; }
+.tower-stat-next { color: var(--deep-blue); font-weight: 750; }
+.tower-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.tower-actions > .button, .tower-actions > .text-button {
   position: relative; z-index: 1; font-size: 0.8rem; min-height: 34px; white-space: nowrap;
 }
-.tower-menu > .button { padding: 5px 7px; }
-.tower-menu > .promotion { display: grid; justify-items: center; gap: 1px; min-height: 42px; }
+.tower-actions > .button { padding: 5px 7px; }
+.tower-actions > .text-button { margin-left: auto; }
+.tower-actions > .promotion { display: grid; justify-items: center; gap: 2px; }
 .promotion small { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+.promotion-role { color: var(--muted); }
 .promotion small .coin-icon { width: 12px; height: 12px; }
 @media (max-width: 715px) {
   .battle-clock { gap: 5px; }

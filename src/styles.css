@@ -176,7 +176,8 @@ img { display: block; max-width: 100%; }
 .card-stats strong { font-size: 1.15rem; color: var(--ink); font-variant-numeric: tabular-nums; }
 .card-trait { grid-column: 1 / -1; font-size: 0.79rem; line-height: 1.47; color: var(--ink); }
 .card-trait small { margin-bottom: 3px; }
-.card-footer { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-height: 47px; margin-top: 8px; border-bottom: 1px solid #7787a159; }
+.card-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 47px; margin-top: 8px; padding-bottom: 4px; border-bottom: 1px solid #7787a159; }
+.card-purchase { display: flex; align-items: center; gap: 7px; margin-left: auto; }
 .cost { display: flex; align-items: center; gap: 4px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
 .buy-button { min-height: 34px; padding: 7px 11px; font-size: 0.84rem; }
 .owned-label { color: var(--muted); font-size: 0.8rem; }

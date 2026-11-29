@@ -1,5 +1,8 @@
-import { art, ENEMIES, ENEMY_IDS, mapOfStage, MAX_MORALE, SHOP_STUDENT_IDS, STAGES, STUDENTS, type EnemyId, type StudentId } from './data';
-import type { Battle } from './game/battle';
+import {
+  art, BASE_STUDENT_IDS, ENEMIES, ENEMY_IDS, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, STAGES,
+  STUDENTS, studentUnlocked, type EnemyId, type StudentId,
+} from './data';
+import { studentStats, type Battle } from './game/battle';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
 
 const paths = {
@@ -68,8 +71,10 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
   const ids = shop ? SHOP_STUDENT_IDS : ENEMY_IDS;
   const entries = ids.map((id) => {
     const data = shop ? STUDENTS[id as StudentId] : ENEMIES[id as keyof typeof ENEMIES];
-    const secondary = shop ? STUDENTS[id as StudentId].range : ENEMIES[id as EnemyId].hp;
-    const unlocked = (shop ? save.unlocked : save.seen).some((entry) => entry === id);
+    const base = shop ? BASE_STUDENT_IDS.find((kind) => promotionFor(kind)?.options.includes(id as StudentId)) : undefined;
+    const stats = shop ? studentStats({ kind: id as StudentId, level: base ? MAX_UNIT_LEVEL : 1 }) : undefined;
+    const secondary = stats?.range ?? ENEMIES[id as EnemyId].hp;
+    const unlocked = shop ? studentUnlocked(id as StudentId, save.unlocked) : save.seen.includes(id as EnemyId);
     const visible = flipped.has(id);
     const status = unlocked ? (shop ? '보유' : '발견') : '잠김';
     const purchase = shop ? STUDENTS[id as StudentId].unlock : 0;
@@ -86,16 +91,17 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
             <span class="card-top"><span>${icon(unlocked ? 'check' : 'lock')}${status}</span>${icon('flip')}</span>
             <span class="card-name">${data.name}</span>
             <span class="card-stats" id="stats-${id}">
-              <span><small>데미지</small><strong>${data.damage.toLocaleString('ko-KR')}</strong></span>
+              <span><small>데미지</small><strong>${(stats?.damage ?? data.damage).toLocaleString('ko-KR')}</strong></span>
               <span><small>${shop ? '사거리' : 'HP'}</small><strong>${secondary.toLocaleString('ko-KR')}</strong></span>
               <span class="card-trait"><small>특징</small>${data.trait}</span>
             </span>
           </span>
         </span>
       </button>
-      ${shop ? `<div class="card-footer">${unlocked
-        ? '<span class="owned-label">배치 가능</span>'
-        : `<span class="cost">${coin()} ${purchase}</span><button type="button" class="button buy-button" data-action="buy" data-card="${id}" aria-label="${data.name} 구매"${save.coins >= purchase ? '' : ' disabled title="상점 코인 부족"'}>구매</button>`}</div>` : ''}
+      ${shop ? `<div class="card-footer">
+        <span class="owned-label">${base ? `${STUDENTS[base].name} ${MAX_UNIT_LEVEL}단계 전직` : '배치 가능'}</span>
+        ${unlocked ? '' : `<span class="card-purchase"><span class="cost">${coin()} ${purchase}</span><button type="button" class="button buy-button" data-action="buy" data-card="${id}" aria-label="${data.name} 전직 해금"${save.coins >= purchase ? '' : ' disabled title="상점 코인 부족"'}>해금</button></span>`}
+      </div>` : ''}
     </article>`;
   }).join('');
   const summary = shop
@@ -137,7 +143,7 @@ export function settingsPage(options: Options, capture: Shortcut | null) {
   </main>`;
 }
 
-export function battlePage(battle: Battle, unlocked: StudentId[], options: Options) {
+export function battlePage(battle: Battle, options: Options) {
   const map = mapOfStage(battle.stage);
   return `<main class="battle">
     <h1 class="sr-only" data-screen-title tabindex="-1">전투</h1>
@@ -159,11 +165,11 @@ export function battlePage(battle: Battle, unlocked: StudentId[], options: Optio
         </div>
       </header>
       <div class="board-slots">${map.positions.map((_, index) => `<button type="button" data-action="slot" data-slot="${index}" class="board-slot" disabled aria-label="배치 지점 ${index + 1}">${icon('plus')}</button>`).join('')}</div>
-      <div class="tower-menu" id="tower-menu" role="group" hidden></div>
+      <div class="tower-menu" id="tower-menu" role="group" aria-labelledby="tower-name" hidden></div>
       <div class="board-loading" id="board-loading" role="status">공책을 펼치는 중…</div>
       <div class="boss-meter" id="boss-meter" hidden><span></span><progress max="1" value="1" aria-label="보스 체력"></progress></div>
       <section class="battle-deck" aria-label="학생 배치">
-        <div class="deck-units">${unlocked.map((id) => `<button type="button" class="unit-button" data-action="pick" data-student="${id}" aria-pressed="false">
+        <div class="deck-units">${BASE_STUDENT_IDS.map((id) => `<button type="button" class="unit-button" data-action="pick" data-student="${id}" aria-pressed="false">
           <img src="${art(id)}" alt=""><span>${STUDENTS[id].name}<small>${coin()} ${STUDENTS[id].price}</small></span>
         </button>`).join('')}</div>
       </section>

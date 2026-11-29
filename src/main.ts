@@ -1,6 +1,6 @@
 import './styles.css';
 import { GameAudio } from './audio';
-import { isExam, mapOfStage, SHOP_STUDENT_IDS, STAGES, STUDENTS, type StudentId } from './data';
+import { BASE_STUDENT_IDS, isExam, mapOfStage, SHOP_STUDENT_IDS, STAGES, STUDENTS, studentUnlocked, type StudentId } from './data';
 import { deploy, newBattle, promote, sell, startWave, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
 import { BattleHud } from './game/hud';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
@@ -65,8 +65,7 @@ class GameApp {
     if (this.screen === 'shop' || this.screen === 'codex') this.screenRoot.innerHTML = catalog(this.screen, this.save, this.flipped);
     if (this.screen === 'settings') this.screenRoot.innerHTML = settingsPage(this.save.options, this.capture);
     if (this.screen === 'battle' && this.battle) {
-      const available = SHOP_STUDENT_IDS.filter((id) => this.save.unlocked.includes(id));
-      this.screenRoot.innerHTML = battlePage(this.battle, available, this.save.options);
+      this.screenRoot.innerHTML = battlePage(this.battle, this.save.options);
       this.hud = new BattleHud(this.screenRoot, this.battle.stage);
       this.updateHud();
     }
@@ -176,7 +175,7 @@ class GameApp {
     if (this.inspected !== null && !this.battle.students.some((unit) => unit.slot === this.inspected)) this.inspected = null;
     this.hud.update(this.battle, {
       ready: this.boardReady, selection: this.selection, inspected: this.inspected,
-      speed: this.speed, options: this.save.options,
+      speed: this.speed, options: this.save.options, unlocked: this.save.unlocked,
     });
   }
 
@@ -273,7 +272,7 @@ class GameApp {
   private modifyUnit(action: 'upgrade' | 'sell' | 'promote', kind?: StudentId) {
     const battle = this.battle;
     if (!battle || this.inspected === null || this.panel || !this.isBattleActive()) return;
-    const change = action === 'promote' ? kind && promote(battle, this.inspected, kind)
+    const change = action === 'promote' ? kind && promote(battle, this.inspected, kind, this.save.unlocked)
       : (action === 'upgrade' ? upgrade : sell)(battle, this.inspected);
     if (!change) return;
     if (action === 'sell') this.inspected = null;
@@ -367,14 +366,14 @@ class GameApp {
 
   private purchase(kind: StudentId) {
     const item = STUDENTS[kind];
-    if (this.screen !== 'shop' || !SHOP_STUDENT_IDS.includes(kind) || this.save.unlocked.includes(kind) || this.save.coins < item.unlock) return;
+    if (this.screen !== 'shop' || !SHOP_STUDENT_IDS.includes(kind) || studentUnlocked(kind, this.save.unlocked) || this.save.coins < item.unlock) return;
     this.save.coins -= item.unlock;
     this.save.unlocked.push(kind);
     this.persist();
     this.audio.play('purchase');
     this.renderScreen(false);
     this.screenRoot.querySelector<HTMLElement>(`[data-action="flip"][data-card="${kind}"]`)?.focus({ preventScroll: true });
-    this.notify(`${item.name} 잠금이 해제됐습니다.`);
+    this.notify(`${item.name} 전직이 해금됐습니다.`);
   }
 
   private toggleMute() {
@@ -521,7 +520,7 @@ class GameApp {
         break;
       case 'pick': {
         const kind = button.dataset.student as StudentId;
-        if (!this.save.unlocked.includes(kind)) break;
+        if (!BASE_STUDENT_IDS.includes(kind)) break;
         this.selection = kind;
         this.inspected = null;
         this.audio.play('click');

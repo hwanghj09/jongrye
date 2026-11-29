@@ -1,5 +1,5 @@
 import {
-  ENEMIES, isExam, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, SNACK_IDS, SNACKS, STAGES, STUDENTS,
+  BASE_STUDENT_IDS, ENEMIES, isExam, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SNACK_IDS, SNACKS, STAGES, STUDENTS, studentUnlocked,
   type EnemyId, type Point, type SnackId, type StudentId,
 } from '../data';
 
@@ -123,11 +123,11 @@ export function currentPlan(battle: Battle) {
   return spawnPlans[battle.stage][battle.wave];
 }
 
-export function studentKind(student: Student): StudentId {
+export function studentKind(student: Pick<Student, 'kind' | 'specialization'>): StudentId {
   return student.specialization ?? student.kind;
 }
 
-export function studentStats(student: Student) {
+export function studentStats(student: Pick<Student, 'kind' | 'specialization' | 'level'>) {
   const { damage, range, interval } = STUDENTS[studentKind(student)];
   const upgrades = student.level - 1;
   return {
@@ -154,7 +154,7 @@ function isActive(battle: Battle): boolean {
 
 export function deploy(battle: Battle, kind: StudentId, slot: number): boolean {
   const data = STUDENTS[kind];
-  if (!isActive(battle) || !SHOP_STUDENT_IDS.includes(kind) || !mapOfStage(battle.stage).positions[slot] || battle.coins < data.price
+  if (!isActive(battle) || !BASE_STUDENT_IDS.includes(kind) || !mapOfStage(battle.stage).positions[slot] || battle.coins < data.price
     || battle.students.some((student) => student.slot === slot)) return false;
   battle.coins -= data.price;
   battle.students.push({ slot, kind, level: 1, cooldown: 0, stunned: 0 });
@@ -169,11 +169,11 @@ export function upgrade(battle: Battle, slot: number): boolean {
   return true;
 }
 
-export function promote(battle: Battle, slot: number, kind: StudentId): boolean {
+export function promote(battle: Battle, slot: number, kind: StudentId, unlocked: readonly StudentId[] = []): boolean {
   const student = battle.students.find((unit) => unit.slot === slot);
   if (!isActive(battle) || !student || student.level !== MAX_UNIT_LEVEL || student.specialization) return false;
   const promotion = promotionFor(student.kind);
-  if (!promotion || !promotion.options.includes(kind) || battle.coins < promotion.cost) return false;
+  if (!promotion || !promotion.options.includes(kind) || !studentUnlocked(kind, unlocked) || battle.coins < promotion.cost) return false;
   battle.coins -= promotion.cost;
   student.specialization = kind;
   return true;

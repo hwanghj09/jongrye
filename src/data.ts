@@ -3,8 +3,8 @@ import { CAMPUS_MAPS, CAMPAIGN_EXPANSION } from './game/campaign';
 export const STUDENTS = {
   standard: { name: '일반 학생', price: 100, unlock: 0, damage: 16, range: 148, interval: 0.74, role: '기본 공격', trait: '종이비행기를 빠르게 날려 선두를 공격합니다.', color: 0x457eae },
   honor: { name: '모범생', price: 150, unlock: 0, damage: 28, range: 176, interval: 1.1, role: '단일 공격', trait: '연필로 정밀하게 공격합니다. 교과서와 시험 보스에게 추가 피해를 줍니다.', color: 0x5a62a1 },
-  athletics: { name: '체육부', price: 200, unlock: 135, damage: 26, range: 128, interval: 1.2, role: '밀어내기', trait: '피구공으로 일반 적을 뒤로 밀어냅니다. 보스에게는 추가 피해를 줍니다.', color: 0x328b91 },
-  art: { name: '미술부', price: 225, unlock: 180, damage: 20, range: 155, interval: 1.27, role: '범위 공격', trait: '물감 폭탄으로 가까이 모여 있는 적에게 범위 피해를 줍니다.', color: 0x855da3 },
+  athletics: { name: '체육부', price: 200, unlock: 0, damage: 26, range: 128, interval: 1.2, role: '밀어내기', trait: '피구공으로 일반 적을 뒤로 밀어냅니다. 보스에게는 추가 피해를 줍니다.', color: 0x328b91 },
+  art: { name: '미술부', price: 225, unlock: 0, damage: 20, range: 155, interval: 1.27, role: '범위 공격', trait: '물감 폭탄으로 가까이 모여 있는 적에게 범위 피해를 줍니다.', color: 0x855da3 },
   sleeper: { name: '잠만보', price: 175, unlock: 95, damage: 10, range: 162, interval: 0.92, role: '이동 방해', trait: '터져 나오는 하품으로 일반 적의 이동 속도를 낮춥니다.', color: 0x4085a3 },
   music: { name: '음악부', price: 0, unlock: 0, damage: 20, range: 157, interval: 1.09, role: '공격 속도 지원', trait: '음파로 범위 피해를 주고 가까운 학생의 공격 속도를 높입니다.', color: 0x4c69a6 },
   leader: { name: '반장', price: 0, unlock: 0, damage: 32, range: 171, interval: 1.05, role: '공격력 지원', trait: '가까운 학생들의 공격 피해를 높입니다.', color: 0x315992 },
@@ -27,7 +27,8 @@ export type StudentId = keyof typeof STUDENTS;
 export type EnemyId = keyof typeof ENEMIES;
 export const STUDENT_IDS = Object.keys(STUDENTS) as StudentId[];
 export const ENEMY_IDS = Object.keys(ENEMIES) as EnemyId[];
-export const SHOP_STUDENT_IDS: readonly StudentId[] = ['standard', 'honor', 'athletics', 'art', 'sleeper', 'snack'];
+export const BASE_STUDENT_IDS: readonly StudentId[] = ['standard', 'honor'];
+export const SHOP_STUDENT_IDS: readonly StudentId[] = [...BASE_STUDENT_IDS, 'athletics', 'art', 'sleeper', 'snack'];
 
 interface Promotion {
   cost: number;
@@ -35,12 +36,16 @@ interface Promotion {
 }
 
 const PROMOTIONS: Partial<Record<StudentId, Promotion>> = {
-  standard: { cost: 155, options: ['athletics', 'art', 'music'] },
-  honor: { cost: 205, options: ['leader', 'ace'] },
+  standard: { cost: 155, options: ['athletics', 'art', 'music', 'sleeper'] },
+  honor: { cost: 205, options: ['leader', 'ace', 'snack'] },
 };
 
 export function promotionFor(kind: StudentId): Promotion | undefined {
   return PROMOTIONS[kind];
+}
+
+export function studentUnlocked(kind: StudentId, unlocked: readonly StudentId[]): boolean {
+  return STUDENTS[kind].unlock === 0 || unlocked.includes(kind);
 }
 
 export const SNACKS = {
@@ -58,7 +63,6 @@ export function isExam(kind: EnemyId): kind is 'exam' | 'finalExam' {
 export function studentTexture(kind: StudentId, level: number): string {
   return level > 1 && SHOP_STUDENT_IDS.includes(kind) ? `${kind}-${level}` : kind;
 }
-export const STARTING_STUDENTS: StudentId[] = ['standard', 'honor'];
 
 export const MAP_WIDTH = 1000;
 export const MAP_HEIGHT = 540;

@@ -1,5 +1,5 @@
-import { ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, type Point, type StudentId } from '../data';
-import { sellValue, studentKind, upgradeCost, type Battle } from './battle';
+import { ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentUnlocked, type Point, type StudentId } from '../data';
+import { sellValue, studentKind, studentStats, upgradeCost, type Battle, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
@@ -10,6 +10,25 @@ interface Controls {
   inspected: number | null;
   speed: number;
   options: Options;
+  unlocked: readonly StudentId[];
+}
+
+function towerStats(unit: Student, canUpgrade: boolean) {
+  const current = studentStats(unit);
+  const next = canUpgrade ? studentStats({ ...unit, level: unit.level + 1 }) : undefined;
+  const attacksPerSecond = (interval: number) => `${(1 / interval).toFixed(2)}회/초`;
+  const rows = [
+    ['공격력', current.damage, next?.damage],
+    ['사거리', current.range, next?.range],
+    ['공격 속도', attacksPerSecond(current.interval), next && attacksPerSecond(next.interval)],
+  ];
+  return `<table class="tower-stats">
+    <caption class="sr-only">공격 능력치</caption>
+    ${next ? '<thead><tr><td></td><th scope="col">현재</th><th scope="col">강화 후</th></tr></thead>' : ''}
+    <tbody>${rows.map(([label, value, improved]) => `
+      <tr><th scope="row">${label}</th><td>${value}</td>${improved === undefined ? '' : `<td class="tower-stat-next">${improved}</td>`}</tr>`).join('')}
+    </tbody>
+  </table>`;
 }
 
 export class BattleHud {
@@ -23,6 +42,7 @@ export class BattleHud {
   private readonly pauseKey: HTMLElement;
   private readonly slots: HTMLButtonElement[];
   private readonly units: HTMLButtonElement[];
+  private readonly deck: HTMLElement;
   private readonly detail: HTMLElement;
   private readonly boss: HTMLElement;
   private readonly bossHealth: HTMLProgressElement;
@@ -45,6 +65,7 @@ export class BattleHud {
     this.pauseKey = find('.pause-button kbd');
     this.slots = [...root.querySelectorAll<HTMLButtonElement>('.board-slot')];
     this.units = [...root.querySelectorAll<HTMLButtonElement>('.unit-button')];
+    this.deck = find('.battle-deck');
     this.detail = find('#tower-menu');
     this.boss = find('#boss-meter');
     this.bossHealth = find('#boss-meter progress');
@@ -130,53 +151,44 @@ export class BattleHud {
     const unit = battle.students.find((entry) => entry.slot === controls.inspected);
     const previous = this.detailSlot;
     this.detailSlot = unit?.slot ?? null;
-    const promotion = unit?.level === MAX_UNIT_LEVEL && !unit.specialization ? promotionFor(unit.kind) : undefined;
     const key = unit ? `${unit.slot}:${unit.kind}:${unit.level}:${unit.specialization ?? ''}` : '';
     const changed = key !== this.detailKey;
     const wasFocused = changed && this.detail.contains(document.activeElement);
-    let positionChanged = changed;
     if (changed) {
       this.detailKey = key;
       this.detail.hidden = !unit;
-      if (unit) {
-        const name = STUDENTS[studentKind(unit)].name;
-        const actions = promotion ? promotion.options.map((kind) => `
-          <button type="button" class="button promotion" data-action="promote" data-student="${kind}">
-            <span>${STUDENTS[kind].name}</span><small>${coin()} ${promotion.cost}</small>
-          </button>`).join('') : '<button type="button" class="button" data-action="upgrade"></button>';
-        this.detail.innerHTML = actions + '<button type="button" class="text-button" data-action="sell"></button>';
-        this.detail.setAttribute('aria-label', `${name} ${promotion ? '전직' : '관리'}`);
-      } else {
-        this.detail.innerHTML = '';
+      if (!unit) {
+        this.detail.replaceChildren();
         if (wasFocused && previous !== null) this.slots[previous].focus({ preventScroll: true });
       }
     }
     if (!unit) return;
-    const improve = this.detail.querySelector<HTMLButtonElement>('[data-action="upgrade"]');
-    const remove = this.detail.querySelector<HTMLButtonElement>('[data-action="sell"]')!;
-    if (improve) {
-      const cost = upgradeCost(unit);
-      improve.disabled = unit.level >= MAX_UNIT_LEVEL || battle.coins < cost;
-      const upgradeLabel = unit.specialization ? STUDENTS[unit.specialization].name
-        : unit.level >= MAX_UNIT_LEVEL ? '최대 강화' : `강화 ${coin()} ${cost}`;
-      if (improve.dataset.label !== upgradeLabel) {
-        improve.innerHTML = upgradeLabel;
-        improve.dataset.label = upgradeLabel;
-        positionChanged = true;
+    const canUpgrade = unit.level < MAX_UNIT_LEVEL;
+    const promotion = canUpgrade || unit.specialization ? undefined : promotionFor(unit.kind);
+    const cost = canUpgrade ? upgradeCost(unit) : promotion?.cost;
+    if (changed) {
+      const name = STUDENTS[studentKind(unit)].name;
+      const level = unit.specialization ? '전직 완료' : `${unit.level}단계`;
+      const actions = canUpgrade
+        ? `<button type="button" class="button primary" data-action="upgrade">강화 ${coin()} ${cost}<span class="sr-only"> 전투 코인</span></button>`
+        : promotion?.options.filter((kind) => studentUnlocked(kind, controls.unlocked)).map((kind) => `
+          <button type="button" class="button promotion" data-action="promote" data-student="${kind}" aria-label="${STUDENTS[kind].name} 전직, ${STUDENTS[kind].role}, ${promotion.cost} 전투 코인">
+            <span>${STUDENTS[kind].name}</span><small class="promotion-role">${STUDENTS[kind].role}</small><small>${coin()} ${promotion.cost}</small>
+          </button>`).join('') ?? '';
+      this.detail.innerHTML = `
+        <p class="tower-name" id="tower-name"><strong>${name}</strong> <small>${level}</small></p>
+        ${towerStats(unit, canUpgrade)}
+        <div class="tower-actions">${actions}<button type="button" class="text-button" data-action="sell">판매 +${sellValue(unit)}</button></div>`;
+    }
+    if (cost !== undefined) {
+      for (const button of this.detail.querySelectorAll<HTMLButtonElement>('[data-action="upgrade"], [data-action="promote"]')) {
+        button.disabled = battle.coins < cost;
       }
     }
-    if (promotion) {
-      for (const button of this.detail.querySelectorAll<HTMLButtonElement>('[data-action="promote"]')) {
-        button.disabled = battle.coins < promotion.cost;
-      }
+    if (changed) {
+      this.positionTowerMenu();
+      if (wasFocused) this.focusTowerMenu();
     }
-    const sellLabel = `판매 +${sellValue(unit)}`;
-    if (remove.textContent !== sellLabel) {
-      remove.textContent = sellLabel;
-      positionChanged = true;
-    }
-    if (positionChanged) this.positionTowerMenu();
-    if (wasFocused) this.focusTowerMenu();
   }
 
   private positionTowerMenu() {
@@ -184,17 +196,20 @@ export class BattleHud {
     if (!layout || this.detailSlot === null) return;
     const point = screenPoint(this.positions[this.detailSlot], layout);
     const width = this.detail.offsetWidth;
-    const height = this.detail.offsetHeight;
     const radius = Math.max(24, 30 * Math.min(layout.scaleX, layout.scaleY));
     const left = Math.max(6, Math.min(point.x - width / 2, layout.width - width - 6));
     const bossLeft = (layout.width - this.boss.offsetWidth) / 2;
     const sharesBossColumn = !this.boss.hidden && left < layout.width - bossLeft && left + width > bossLeft;
     const topLimit = sharesBossColumn ? Math.max(layout.top, this.boss.offsetTop + this.boss.offsetHeight + 6) : layout.top;
+    const bottomLimit = this.deck.offsetTop - 6;
+    const height = this.detail.offsetHeight;
     const above = point.y - radius - 6 * layout.scaleY - 8;
-    const below = above - height < topLimit;
-    this.detail.classList.toggle('below', below);
+    const below = point.y + radius + 8;
+    const placeBelow = above - height < topLimit && bottomLimit - below > above - topLimit;
+    const top = Math.max(topLimit, Math.min(placeBelow ? below : above - height, bottomLimit - height));
+    this.detail.classList.toggle('below', placeBelow);
     this.detail.style.left = `${left}px`;
-    this.detail.style.top = `${below ? Math.max(topLimit, point.y + radius + 8) : above}px`;
+    this.detail.style.top = `${top}px`;
     this.detail.style.setProperty('--tail-x', `${Math.max(9, Math.min(point.x - left, width - 9))}px`);
   }
 }
