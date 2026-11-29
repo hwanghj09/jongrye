@@ -12,6 +12,8 @@ export const ENEMIES = {
   teacher: { name: '젊은 선생님', damage: 12, hp: 158, speed: 86, reward: 20, role: '돌격', trait: '체력이 낮아지면 가속하고, 가까운 학생의 HP를 깎습니다.', color: 0xb34843 },
   assignment: { name: '수행평가', damage: 16, hp: 276, speed: 53, reward: 30, role: '가속', trait: '마감이 다가올수록 빨라집니다. 놓치면 정신력 피해가 큽니다.', color: 0xa44739 },
   exam: { name: '중간고사', damage: 38, hp: 2700, speed: 26, reward: 100, role: '보스', trait: '시험지를 소환합니다. 체력 70%, 30%에서 가속하고 주변 학생을 방해합니다.', color: 0x8e2e2f },
+  armored: { name: '중장갑 선생님', damage: 16, hp: 427, speed: 44, reward: 32, armor: 11, role: '중장갑', trait: '두꺼운 교과서로 공격을 막아 매 타격의 피해를 최대 11 줄입니다.', color: 0x9d4341 },
+  scold: { name: '잔소리 선생님', damage: 22, hp: 730, speed: 41, reward: 52, radius: 136, attackRate: 0.68, role: '엘리트', trait: '붉은 원 안에서 학생의 공격이 느려집니다. 전진하면서 교과서를 소환합니다.', color: 0x923239 },
 } as const;
 
 export type StudentId = keyof typeof STUDENTS;
@@ -24,24 +26,52 @@ export const MAP_WIDTH = 1000;
 export const MAP_HEIGHT = 540;
 export const MAX_MORALE = 100;
 export const MAX_UNIT_LEVEL = 3;
-export const PATH = [
-  { x: -22, y: 129 }, { x: 228, y: 129 }, { x: 228, y: 371 },
-  { x: 506, y: 371 }, { x: 506, y: 147 }, { x: 762, y: 147 },
-  { x: 762, y: 418 }, { x: 1024, y: 418 },
-];
+export interface Point { x: number; y: number }
 
-export const POSITIONS = [
-  { x: 112, y: 204 }, { x: 316, y: 201 }, { x: 149, y: 302 },
-  { x: 315, y: 304 }, { x: 410, y: 442 }, { x: 422, y: 258 },
-  { x: 585, y: 316 }, { x: 585, y: 217 }, { x: 658, y: 73 },
-  { x: 674, y: 235 }, { x: 843, y: 220 }, { x: 844, y: 343 }, { x: 898, y: 477 },
-];
+interface BattleMap {
+  name: string;
+  path: readonly Point[];
+  positions: readonly Point[];
+}
+
+const MAPS = {
+  classroom: {
+    name: '교실',
+    path: [
+      { x: -22, y: 129 }, { x: 228, y: 129 }, { x: 228, y: 371 },
+      { x: 506, y: 371 }, { x: 506, y: 147 }, { x: 762, y: 147 },
+      { x: 762, y: 418 }, { x: 1024, y: 418 },
+    ],
+    positions: [
+      { x: 112, y: 204 }, { x: 316, y: 201 }, { x: 149, y: 302 },
+      { x: 315, y: 304 }, { x: 410, y: 442 }, { x: 422, y: 258 },
+      { x: 585, y: 316 }, { x: 585, y: 217 }, { x: 658, y: 73 },
+      { x: 674, y: 235 }, { x: 843, y: 220 }, { x: 844, y: 343 }, { x: 898, y: 477 },
+    ],
+  },
+  corridor: {
+    name: '학교 복도',
+    path: [
+      { x: -22, y: 262 }, { x: 177, y: 262 }, { x: 177, y: 112 },
+      { x: 394, y: 112 }, { x: 394, y: 374 }, { x: 691, y: 374 },
+      { x: 691, y: 170 }, { x: 1024, y: 170 },
+    ],
+    positions: [
+      { x: 86, y: 188 }, { x: 95, y: 337 }, { x: 255, y: 190 },
+      { x: 296, y: 56 }, { x: 313, y: 289 }, { x: 472, y: 178 },
+      { x: 472, y: 302 }, { x: 503, y: 447 }, { x: 599, y: 295 },
+      { x: 623, y: 450 }, { x: 765, y: 246 }, { x: 773, y: 97 },
+      { x: 898, y: 99 }, { x: 901, y: 244 },
+    ],
+  },
+} satisfies Record<string, BattleMap>;
 
 type SpawnGroup = readonly [enemy: EnemyId, count: number, delay: number];
 type Wave = { groups: readonly SpawnGroup[]; bonus: number };
 
 export interface Stage {
   title: string;
+  map: keyof typeof MAPS;
   startingCoins: number;
   reward: number;
   enemyHealth: number;
@@ -50,7 +80,7 @@ export interface Stage {
 
 export const STAGES: readonly Stage[] = [
   {
-    title: '교실 방어전', startingCoins: 350, reward: 110, enemyHealth: 1,
+    title: '교실 방어전', map: 'classroom', startingCoins: 350, reward: 110, enemyHealth: 1,
     waves: [
       { groups: [['book', 7, 1]], bonus: 55 },
       { groups: [['book', 6, 0.84], ['intern', 4, 1]], bonus: 60 },
@@ -62,7 +92,7 @@ export const STAGES: readonly Stage[] = [
     ],
   },
   {
-    title: '마감 임박', startingCoins: 535, reward: 150, enemyHealth: 1.12,
+    title: '마감 임박', map: 'classroom', startingCoins: 535, reward: 150, enemyHealth: 1.12,
     waves: [
       { groups: [['book', 10, 0.65], ['intern', 4, 0.8]], bonus: 60 },
       { groups: [['intern', 9, 0.65], ['teacher', 4, 0.95]], bonus: 72 },
@@ -74,7 +104,7 @@ export const STAGES: readonly Stage[] = [
     ],
   },
   {
-    title: '중간고사 전쟁', startingCoins: 675, reward: 210, enemyHealth: 1.27,
+    title: '중간고사 전쟁', map: 'classroom', startingCoins: 675, reward: 210, enemyHealth: 1.27,
     waves: [
       { groups: [['intern', 11, 0.66], ['book', 8, 0.58]], bonus: 65 },
       { groups: [['teacher', 8, 0.78], ['book', 12, 0.46]], bonus: 76 },
@@ -85,6 +115,22 @@ export const STAGES: readonly Stage[] = [
       { groups: [['exam', 1, 0], ['assignment', 8, 0.85], ['teacher', 10, 0.56]], bonus: 0 },
     ],
   },
+  {
+    title: '학교의 역습', map: 'corridor', startingCoins: 840, reward: 260, enemyHealth: 1.16,
+    waves: [
+      { groups: [['book', 10, 0.8], ['teacher', 4, 1.18]], bonus: 75 },
+      { groups: [['armored', 2, 2.2], ['intern', 8, 0.85]], bonus: 85 },
+      { groups: [['armored', 3, 2.1], ['teacher', 6, 0.95]], bonus: 95 },
+      { groups: [['scold', 1, 1.65], ['book', 12, 0.63], ['armored', 3, 1.55]], bonus: 105 },
+      { groups: [['armored', 4, 1.55], ['assignment', 6, 0.96], ['scold', 1, 1.2]], bonus: 115 },
+      { groups: [['scold', 2, 3.8], ['teacher', 10, 0.65], ['armored', 5, 1.16]], bonus: 125 },
+      { groups: [['armored', 4, 1.5], ['scold', 2, 3.7], ['assignment', 8, 0.88]], bonus: 0 },
+    ],
+  },
 ];
+
+export function mapOfStage(stage: number): BattleMap {
+  return MAPS[STAGES[stage].map];
+}
 
 export const art = (id: string) => `${import.meta.env.BASE_URL}art/${id}.webp`;

@@ -1,6 +1,6 @@
 import './styles.css';
 import { GameAudio } from './audio';
-import { POSITIONS, STAGES, STUDENTS, STUDENT_IDS, type StudentId } from './data';
+import { mapOfStage, STAGES, STUDENTS, STUDENT_IDS, type StudentId } from './data';
 import { deploy, newBattle, sell, startWave, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
 import { BattleHud } from './game/hud';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
@@ -157,7 +157,7 @@ class GameApp {
     }).catch(() => {
       if (this.battle !== battle) return;
       const loading = this.screenRoot.querySelector('#board-loading');
-      if (loading) loading.textContent = '교실을 불러오지 못했습니다. 메뉴로 나갔다가 다시 열어 주세요.';
+      if (loading) loading.textContent = '지도를 불러오지 못했습니다. 메뉴로 나갔다가 다시 열어 주세요.';
     });
   }
 
@@ -179,10 +179,12 @@ class GameApp {
 
   private highlight() {
     const slot = this.hovered ?? this.inspected;
-    if (!this.battle || this.panel || slot === null || !POSITIONS[slot]) return null;
+    if (!this.battle || this.panel || slot === null) return null;
+    const point = mapOfStage(this.battle.stage).positions[slot];
+    if (!point) return null;
     const unit = this.battle.students.find((entry) => entry.slot === slot);
     const range = unit ? studentStats(unit).range : this.selection ? STUDENTS[this.selection].range : 0;
-    return range ? { point: POSITIONS[slot], range } : null;
+    return range ? { point, range } : null;
   }
 
   private updateMusic() {
@@ -262,7 +264,7 @@ class GameApp {
   }
 
   private chooseSlot(slot: number) {
-    if (!this.battle || !this.boardReady || !this.isBattleActive() || this.panel || !POSITIONS[slot]) return;
+    if (!this.battle || !this.boardReady || !this.isBattleActive() || this.panel || !mapOfStage(this.battle.stage).positions[slot]) return;
     const used = this.battle.students.find((unit) => unit.slot === slot);
     if (used) {
       this.inspected = this.inspected === slot ? null : slot;
@@ -299,6 +301,8 @@ class GameApp {
           if (!this.save.seen.includes(event.kind)) {
             this.save.seen.push(event.kind);
             discovery = true;
+            if (event.kind === 'armored') this.notify('중장갑 선생님은 강한 한 방에 약합니다.');
+            if (event.kind === 'scold') this.notify('붉은 원 안에서는 학생의 공격이 느려집니다.');
           }
           if (event.kind === 'exam') {
             this.audio.play('boss');

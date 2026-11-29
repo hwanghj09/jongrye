@@ -1,4 +1,4 @@
-import { art, ENEMIES, ENEMY_IDS, MAP_HEIGHT, MAP_WIDTH, MAX_MORALE, POSITIONS, STAGES, STUDENTS, STUDENT_IDS, type StudentId } from './data';
+import { art, ENEMIES, ENEMY_IDS, mapOfStage, MAP_HEIGHT, MAP_WIDTH, MAX_MORALE, STAGES, STUDENTS, STUDENT_IDS, type StudentId } from './data';
 import type { Battle } from './game/battle';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
 
@@ -138,6 +138,7 @@ export function settingsPage(options: Options, capture: Shortcut | null) {
 }
 
 export function battlePage(battle: Battle, unlocked: StudentId[], options: Options) {
+  const map = mapOfStage(battle.stage);
   return `<main class="battle">
     <header class="battle-top">
       ${brand()}
@@ -160,10 +161,10 @@ export function battlePage(battle: Battle, unlocked: StudentId[], options: Optio
           <button type="button" class="button primary wave-button" data-action="wave" id="wave-button" disabled>${icon('bell')}<span>수업 시작</span></button>
         </div>
       </section>
-      <section class="board" aria-label="교실 배치 지도">
+      <section class="board" aria-label="${map.name} 배치 지도">
         <div id="game-canvas" aria-hidden="true"></div>
-        <div class="board-slots">${POSITIONS.map(({ x, y }, index) => `<button type="button" data-action="slot" data-slot="${index}" class="board-slot" style="--x:${x / MAP_WIDTH * 100}%; --y:${y / MAP_HEIGHT * 100}%" aria-label="배치 지점 ${index + 1}">${icon('plus')}</button>`).join('')}</div>
-        <div class="board-loading" id="board-loading" role="status">교실을 펼치는 중…</div>
+        <div class="board-slots">${map.positions.map(({ x, y }, index) => `<button type="button" data-action="slot" data-slot="${index}" class="board-slot" style="--x:${x / MAP_WIDTH * 100}%; --y:${y / MAP_HEIGHT * 100}%" aria-label="배치 지점 ${index + 1}">${icon('plus')}</button>`).join('')}</div>
+        <div class="board-loading" id="board-loading" role="status">공책을 펼치는 중…</div>
         <div class="boss-meter" id="boss-meter" hidden><span>중간고사</span><progress max="1" value="1" aria-label="중간고사 체력"></progress></div>
       </section>
       <section class="battle-deck" aria-label="학생 배치">

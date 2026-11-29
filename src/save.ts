@@ -1,5 +1,5 @@
-import { ENEMY_IDS, MAX_MORALE, MAX_UNIT_LEVEL, POSITIONS, STAGES, STARTING_STUDENTS, STUDENT_IDS, type EnemyId, type StudentId } from './data';
-import { PATH_LENGTH, currentPlan, type Battle, type Enemy, type Student } from './game/battle';
+import { ENEMY_IDS, MAX_MORALE, MAX_UNIT_LEVEL, mapOfStage, STAGES, STARTING_STUDENTS, STUDENT_IDS, type EnemyId, type StudentId } from './data';
+import { pathLength, currentPlan, type Battle, type Enemy, type Student } from './game/battle';
 
 const KEY = 'jongrye.save.v1';
 const STARTING_COINS = 145;
@@ -67,30 +67,32 @@ function validId<T extends string>(value: unknown, list: readonly T[]): value is
   return typeof value === 'string' && list.includes(value as T);
 }
 
-function validStudent(value: unknown): value is Student {
+function validStudent(value: unknown, slots: number): value is Student {
   const unit = object(value);
-  return !!unit && validId(unit.kind, STUDENT_IDS) && integer(unit.slot, 0, POSITIONS.length - 1)
+  return !!unit && validId(unit.kind, STUDENT_IDS) && integer(unit.slot, 0, slots - 1)
     && integer(unit.level, 1, MAX_UNIT_LEVEL) && number(unit.hp, 1, 200)
     && number(unit.cooldown, 0, 5) && number(unit.stunned, 0, 5);
 }
 
-function validEnemy(value: unknown): value is Enemy {
+function validEnemy(value: unknown, length: number): value is Enemy {
   const enemy = object(value);
   return !!enemy && validId(enemy.kind, ENEMY_IDS) && integer(enemy.id, 1, 10_000)
     && number(enemy.maxHp, 1, 100_000) && number(enemy.hp, 1, enemy.maxHp)
-    && number(enemy.distance, 0, PATH_LENGTH) && number(enemy.age, 0, 1000)
+    && number(enemy.distance, 0, length) && number(enemy.age, 0, 1000)
     && number(enemy.slow, 0, 5) && number(enemy.ability, -1000, 30) && integer(enemy.phase, 1, 3);
 }
 
 function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Battle | null {
   const battle = object(value);
+  const slots = mapOfStage(stage).positions.length;
+  const length = pathLength(stage);
   if (!battle || battle.stage !== stage || !integer(battle.wave, 0, STAGES[stage].waves.length - 1)
     || (battle.mode !== 'ready' && battle.mode !== 'wave') || battle.loss !== null
     || !integer(battle.hp, 1, MAX_MORALE) || !integer(battle.coins, 0, 100_000)
     || !integer(battle.spawnIndex, 0, 100) || !number(battle.spawnTime, -1000, 4)
     || !integer(battle.nextEnemy, 1, 10_001) || !integer(battle.defeated, 0, 10_000) || !integer(battle.leaks, 0, 10_000)
-    || !Array.isArray(battle.students) || battle.students.length > POSITIONS.length || !battle.students.every(validStudent)
-    || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every(validEnemy)) return null;
+    || !Array.isArray(battle.students) || battle.students.length > slots || !battle.students.every((unit): unit is Student => validStudent(unit, slots))
+    || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every((enemy): enemy is Enemy => validEnemy(enemy, length))) return null;
 
   if (new Set(battle.students.map((unit) => unit.slot)).size !== battle.students.length
     || battle.students.some((unit) => !unlocked.includes(unit.kind))
@@ -116,6 +118,9 @@ export function loadSave(): Save {
     const resume = object(source.resume);
     if (resume && integer(resume.stage, 0, STAGES.length - 1)) {
       result.resume = { stage: resume.stage, battle: parseBattle(resume.battle, resume.stage, result.unlocked) };
+    } else if (source.resume === null && result.cleared > 0 && result.cleared < STAGES.length) {
+      // Older releases saved a null resume after the final stage.
+      result.resume = { stage: result.cleared, battle: null };
     }
 
     const options = object(source.options);

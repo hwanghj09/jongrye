@@ -3,10 +3,16 @@
 표지와 전투 토큰은 OpenAI ImageGen으로 만든 프로젝트용 원본이다. 사용자가 제공한 참고 이미지에서 모눈종이, 파란 아군과 붉은 적, 볼펜 선과 빗금 표현을 참고했다. 표지는 WebP로 변환했고, 스프라이트 시트는 투명 여백과 바닥 기준점을 맞춰 개별 WebP로 내보냈다.
 
 - 표지 파일은 [title.webp](../public/art/title.webp)다.
-- 카드와 전투 토큰은 [public/art](../public/art)에 있다. 학생 5종, 적 5종, 중간고사의 강화 모습과 코인 그림을 사용한다.
+- 카드와 전투 토큰은 [public/art](../public/art)에 있다. 학생 5종, 적 7종, 중간고사의 강화 모습과 코인 그림을 사용한다.
 - 제목 글꼴은 Noto Serif KR에서 사용하는 글자만 추출했다. [SIL Open Font License](../public/art/title-serif-OFL.txt)
 
 ## ImageGen 프롬프트
+
+### 학교의 역습 캐릭터
+
+중장갑 선생님과 잔소리 선생님을 한 장에 생성하고 투명 여백과 바닥 기준점을 맞췄다. [armored.webp](../public/art/armored.webp) · [scold.webp](../public/art/scold.webp)
+
+Create an ORIGINAL sprite sheet with ONLY TWO individual red-ballpoint enemy tokens for a Korean graph-paper school classroom tower defense. WIDE HORIZONTAL canvas, split into two equal cells with left and right sprites. Center each token in its half with generous transparent margins. The actual drawing stays within the inner 68% width of each half and the inner 76% height. Completely transparent RGBA outside each token; absolutely no cell backgrounds, labels, text, frames, dropped shadow, layout elements or grid. Visually match simple Korean school notebook sprites: actual scratchy single-color vermilion ballpoint pen on off-white paper character shapes, thin imperfect double-traced red lines, light red pencil hatch shading, dark enough to read at 45px, mostly pale off-white interior, no black ink, no saturated color fills. Chibi minimalist full figures, 3/4 overhead tactical tabletop orientation, facing toward the viewer, uniform proportions and no visible backdrop. LEFT token: slow armored school-teacher doodle, compact square silhouette, glasses and large stack of closed textbooks held horizontally, chunky overlapping book covers form a broad low rectangular silhouette, sensible school clothes visible. RIGHT token: stern teacher doodle with a tidy tied-back hairstyle, round glasses and loose paper grading sheets curling in a little loop next to an upraised hand, taller and narrower outline than the left and a couple very short red stress strokes close to the silhouette. No physical weapons, realistic violence, lettering, facial details at small scale, color gradients, or realism. Each token sits at the same optical baseline, with height judged by the figure, for sprite-sheet slicing.
 
 ### 표지
 

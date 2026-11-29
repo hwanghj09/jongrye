@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { art, ENEMY_IDS, MAP_HEIGHT, MAP_WIDTH, PATH, POSITIONS, STUDENT_IDS, STUDENTS } from '../data';
-import { pointOnPath, stepBattle, studentStats, type Battle, type BattleEvent, type Point } from './battle';
+import { art, ENEMIES, ENEMY_IDS, mapOfStage, MAP_HEIGHT, MAP_WIDTH, STAGES, STUDENT_IDS, STUDENTS, type Point } from '../data';
+import { pathLength, pointOnPath, stepBattle, studentStats, type Battle, type BattleEvent } from './battle';
 
 type ViewEvent = Extract<BattleEvent, { type: 'ink' | 'shot' }>;
 interface BattleView {
@@ -15,10 +15,10 @@ const paperColor = 0xf3f1e9;
 const blue = 0x2d4892;
 const graphite = 0x484947;
 
-function edge(side: 1 | -1): Point[] {
-  return PATH.map((point, index) => {
-    const a = PATH[index - 1];
-    const b = PATH[index + 1];
+function edge(path: readonly Point[], side: 1 | -1): Point[] {
+  return path.map((point, index) => {
+    const a = path[index - 1];
+    const b = path[index + 1];
     const offset = (from: Point, to: Point) => ({
       x: 28 * side * Math.sign(from.y - to.y),
       y: 28 * side * Math.sign(to.x - from.x),
@@ -29,8 +29,10 @@ function edge(side: 1 | -1): Point[] {
   });
 }
 
-function drawNotebook(canvas: Phaser.GameObjects.Graphics) {
-  const random = new Phaser.Math.RandomDataGenerator(['classroom-1']);
+function drawNotebook(canvas: Phaser.GameObjects.Graphics, stage: number) {
+  const { path } = mapOfStage(stage);
+  const map = STAGES[stage].map;
+  const random = new Phaser.Math.RandomDataGenerator([`${map}-1`]);
   canvas.fillStyle(paperColor).fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
   for (let x = 18; x < MAP_WIDTH; x += 33) {
     canvas.lineStyle(0.85, 0x564d4e, (x - 18) % 165 === 0 ? 0.28 : 0.19);
@@ -45,8 +47,8 @@ function drawNotebook(canvas: Phaser.GameObjects.Graphics) {
     canvas.fillCircle(random.between(0, MAP_WIDTH), random.between(0, MAP_HEIGHT), random.realInRange(0.3, 0.85));
   }
 
-  const a = edge(1);
-  const b = edge(-1);
+  const a = edge(path, 1);
+  const b = edge(path, -1);
   canvas.fillStyle(0xe1dfd5, 0.61).fillPoints([...a, ...b.slice().reverse()], true);
   for (const bank of [a, b]) {
     const side = bank === a ? 1 : -1;
@@ -71,9 +73,9 @@ function drawNotebook(canvas: Phaser.GameObjects.Graphics) {
     canvas.lineStyle(1.3, graphite, 0.69).strokePoints(hand);
   }
 
-  for (const distance of [165, 398, 637, 880, 1133, 1370, 1532]) {
-    const p = pointOnPath(distance);
-    const next = pointOnPath(distance + 12);
+  for (let distance = 165; distance < pathLength(stage) - 90; distance += 228) {
+    const p = pointOnPath(stage, distance);
+    const next = pointOnPath(stage, distance + 12);
     const x = (next.x - p.x) / 12;
     const y = (next.y - p.y) / 12;
     canvas.lineStyle(1.8, 0x8e3e40, 0.31);
@@ -84,6 +86,38 @@ function drawNotebook(canvas: Phaser.GameObjects.Graphics) {
     ]);
   }
 
+  if (map === 'corridor') {
+    drawLockers(canvas, 490, 27, 9);
+    drawLockers(canvas, 43, 453, 7);
+  } else {
+    drawDesks(canvas);
+  }
+
+  const exit = path[path.length - 1];
+  canvas.lineStyle(1.4, blue, 0.47);
+  for (let index = 0; index < 10; index++) {
+    const y = exit.y - 24 + index * 5;
+    canvas.lineBetween(965, y, 973, y + 6);
+  }
+}
+
+function drawLockers(canvas: Phaser.GameObjects.Graphics, left: number, top: number, count: number) {
+  const width = count * 48;
+  canvas.lineStyle(1.15, blue, 0.45).strokePoints([
+    { x: left, y: top + 1 }, { x: left + width, y: top },
+    { x: left + width + 1, y: top + 39 }, { x: left - 1, y: top + 40 },
+  ], true);
+  for (let index = 0; index < count; index++) {
+    const x = left + index * 48;
+    canvas.lineStyle(0.9, blue, 0.34).lineBetween(x + 2, top + 2, x + 1, top + 38);
+    canvas.strokeRect(x + 10, top + 9, 27, 23);
+    canvas.lineBetween(x + 30, top + 18, x + 30, top + 23);
+    canvas.lineBetween(x + 14, top + 13, x + 23, top + 13);
+    canvas.lineBetween(x + 14, top + 16, x + 23, top + 16);
+  }
+}
+
+function drawDesks(canvas: Phaser.GameObjects.Graphics) {
   const desks = [
     [109, 49], [236, 51], [389, 65], [493, 63], [864, 63], [929, 66],
     [381, 159], [110, 390], [193, 466], [296, 491], [586, 454], [680, 459],
@@ -102,16 +136,12 @@ function drawNotebook(canvas: Phaser.GameObjects.Graphics) {
     { x: 31, y: 497 }, { x: 31, y: 472 }, { x: 62, y: 472 }, { x: 61, y: 498 }, { x: 33, y: 497 },
     { x: 45, y: 476 }, { x: 53, y: 483 }, { x: 46, y: 491 },
   ]);
-  canvas.lineStyle(1.4, blue, 0.47);
-  for (let index = 0; index < 10; index++) {
-    const y = 394 + index * 5;
-    canvas.lineBetween(965, y, 973, y + 6);
-  }
 }
 
 export function mountBattle(element: HTMLElement, battle: Battle, view: BattleView): () => void {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const step = 1 / 45;
+  const { path, positions } = mapOfStage(battle.stage);
 
   class Classroom extends Phaser.Scene {
     private rings!: Phaser.GameObjects.Graphics;
@@ -127,10 +157,10 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
     }
 
     create() {
-      drawNotebook(this.add.graphics());
+      drawNotebook(this.add.graphics(), battle.stage);
       const font = { fontFamily: 'Malgun Gothic, Apple SD Gothic Neo, sans-serif', fontSize: '13px', color: '#614849' };
-      this.add.text(22, 87, '입구', font).setAlpha(0.85);
-      this.add.text(973, 461, '방어선', { ...font, color: '#324d8f' }).setOrigin(1, 0);
+      this.add.text(22, path[0].y - 42, '입구', font).setAlpha(0.85);
+      this.add.text(973, path[path.length - 1].y + 43, '방어선', { ...font, color: '#324d8f' }).setOrigin(1, 0);
       this.rings = this.add.graphics().setDepth(1);
       this.effects = this.add.graphics().setDepth(5);
       view.ready();
@@ -166,7 +196,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       }
       const activeStudents = new Set<number>();
       for (const unit of battle.students) {
-        const { x, y } = POSITIONS[unit.slot];
+        const { x, y } = positions[unit.slot];
         const stats = studentStats(unit);
         activeStudents.add(unit.slot);
         rings.fillStyle(0x30457d, 0.11).fillEllipse(x, y + 13, 49, 18);
@@ -197,14 +227,20 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
 
       const activeEnemies = new Set<number>();
       for (const enemy of battle.enemies) {
-        const { x, y } = pointOnPath(enemy.distance);
+        const { x, y } = pointOnPath(battle.stage, enemy.distance);
         const boss = enemy.kind === 'exam';
         const skin = boss && enemy.phase > 1 ? 'exam-rage' : enemy.kind;
-        const size = boss ? 100 : 51;
+        const elite = enemy.kind === 'armored' || enemy.kind === 'scold';
+        const size = boss ? 100 : elite ? 65 : 51;
+        if (enemy.kind === 'scold' && enemy.hp > 0) {
+          const { color, radius } = ENEMIES.scold;
+          rings.fillStyle(color, 0.045).fillCircle(x, y, radius);
+          rings.lineStyle(1.4, color, 0.37).strokeCircle(x, y, radius);
+        }
         activeEnemies.add(enemy.id);
         let token = this.enemies.get(enemy.id);
         if (!token) {
-          token = this.add.image(x, y, skin).setDepth(3).setDisplaySize(size, size);
+          token = this.add.image(x, y, skin).setDepth(elite ? 4 : 3).setDisplaySize(size, size);
           this.enemies.set(enemy.id, token);
         }
         if (token.texture.key !== skin) token.setTexture(skin).setDisplaySize(size, size);
@@ -213,8 +249,9 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         if (enemy.slow > 0) rings.lineStyle(1.65, blue, 0.44).strokeEllipse(x, y + 12, 35, 13);
         if (enemy.hp < enemy.maxHp && !boss) {
           const width = 23;
-          rings.fillStyle(0xbfada7, 0.85).fillRect(x - width / 2, y - 29, width, 2.7);
-          rings.fillStyle(0xa23535).fillRect(x - width / 2, y - 29, width * enemy.hp / enemy.maxHp, 2.7);
+          const barY = y - size / 2 - 4;
+          rings.fillStyle(0xbfada7, 0.85).fillRect(x - width / 2, barY, width, 2.7);
+          rings.fillStyle(0xa23535).fillRect(x - width / 2, barY, width * enemy.hp / enemy.maxHp, 2.7);
         }
       }
       for (const [id, token] of this.enemies) {
