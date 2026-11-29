@@ -103,6 +103,39 @@ function drawNotebook(canvas: Phaser.GameObjects.Graphics, stage: number) {
       drawDesks(canvas, [[100, 59], [195, 60], [290, 61], [397, 59], [530, 56], [627, 58],
         [885, 170], [892, 235], [101, 454], [207, 473], [882, 477]]);
       break;
+    case 'computerLab':
+      canvas.lineStyle(1.2, blue, 0.42);
+      for (const [x, y] of [[46, 61], [194, 389], [504, 54], [703, 461], [891, 50]]) {
+        canvas.strokeRect(x, y, 74, 33).strokeRect(x + 7, y + 5, 60, 20);
+        canvas.lineBetween(x + 37, y + 33, x + 37, y + 43).lineBetween(x + 23, y + 43, x + 51, y + 43);
+        canvas.strokeRect(x + 8, y + 49, 48, 12);
+        for (let key = 0; key < 6; key++) canvas.lineBetween(x + 12 + 7 * key, y + 53, x + 12 + 7 * key, y + 57);
+      }
+      break;
+    case 'faculty':
+      drawLockers(canvas, 453, 43, 6);
+      drawDesks(canvas, [[85, 174], [199, 84], [465, 470], [654, 83], [746, 97], [917, 440]]);
+      break;
+    case 'field':
+      canvas.lineStyle(1.3, 0x526c63, 0.36);
+      for (let lane = 0; lane < 3; lane++) {
+        canvas.strokeRoundedRect(379 + lane * 8, 183 + lane * 8, 254 - lane * 16, 185 - lane * 16, 42);
+      }
+      canvas.strokeRect(434, 226, 144, 99).strokeCircle(506, 275, 17);
+      canvas.lineBetween(506, 226, 506, 325);
+      canvas.strokeRect(434, 256, 15, 38).strokeRect(563, 256, 15, 38);
+      break;
+    case 'school':
+      canvas.lineStyle(1.25, blue, 0.4);
+      for (const [x, y, width, height] of [[180, 192, 108, 72], [408, 57, 155, 80], [574, 302, 132, 95], [785, 80, 152, 59]]) {
+        canvas.strokeRect(x, y, width, height);
+        canvas.lineBetween(x + 9, y + 22, x + width - 9, y + 22);
+        for (let rooms = 1; rooms <= 3; rooms++) {
+          const wall = x + width * rooms / 4;
+          canvas.lineBetween(wall, y + 22, wall, y + height);
+        }
+      }
+      break;
     default:
       drawDesks(canvas);
   }

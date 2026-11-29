@@ -32,7 +32,43 @@ export const CAMPUS_MAPS = {
     [101, 220], [112, 331], [263, 215], [264, 334], [348, 478], [401, 219], [402, 332],
     [554, 206], [553, 332], [647, 213], [671, 288], [851, 200], [854, 282], [928, 427],
   ]),
+  computerLab: campusMap('컴퓨터실', [
+    [-22, 205], [148, 205], [148, 105], [402, 105], [402, 310], [679, 310], [679, 136], [846, 136], [846, 358], [1024, 358],
+  ], [
+    [74, 276], [226, 177], [299, 55], [324, 229], [332, 371], [474, 176], [480, 379],
+    [562, 236], [608, 385], [607, 151], [760, 208], [764, 331], [918, 232], [935, 425],
+  ]),
+  faculty: campusMap('교무실', [
+    [126, 562], [126, 362], [310, 362], [310, 163], [580, 163], [580, 380], [815, 380], [815, 201], [1024, 201],
+  ], [
+    [52, 428], [201, 430], [174, 290], [240, 225], [383, 302], [383, 93], [453, 238],
+    [511, 330], [516, 442], [650, 238], [666, 308], [742, 454], [741, 230], [901, 305],
+  ]),
+  field: campusMap('운동장', [
+    [137, -22], [137, 157], [352, 157], [352, 392], [660, 392], [660, 155], [854, 155], [854, 291], [1024, 291],
+  ], [
+    [65, 73], [210, 79], [220, 228], [277, 314], [426, 213], [425, 322], [429, 463],
+    [545, 318], [582, 458], [591, 224], [731, 225], [741, 325], [792, 83], [931, 224],
+  ]),
+  school: campusMap('학교 전체 배치도', [
+    [-22, 250], [140, 250], [140, 96], [354, 96], [354, 330], [538, 330], [538, 451],
+    [743, 451], [743, 188], [898, 188], [898, 333], [1024, 333],
+  ], [
+    [71, 175], [75, 320], [215, 167], [217, 291], [281, 239], [283, 385], [428, 168], [432, 259],
+    [463, 405], [610, 259], [610, 372], [660, 508], [673, 174], [820, 268], [826, 401], [963, 260],
+  ]),
 };
+
+export const CHAPTERS = [
+  { number: 1, firstStage: 1, title: '새로운 학기의 시작', story: '첫 교시 종이 울리자 공책 구석의 교과서가 일어섰다. 학생들은 책상 사이에 임시 방어선을 긋고, 밀려드는 교과서와 수행평가를 막기로 했다.' },
+  { number: 2, firstStage: 3, title: '중간고사 전쟁', story: '복도 쪽으로 가던 종이 행렬이 교실 한가운데서 거대한 시험지로 뭉쳤다. 마지막 교시까지 자리를 지켜야 교실 밖으로 나갈 수 있다.' },
+  { number: 3, firstStage: 4, title: '학교의 역습', story: '복도에서 중장갑 선생님이 책더미를 들고 나타났다. 학생 연합은 도서관으로 이어지는 길을 지키며 책장 사이를 지나갈 틈을 만든다.' },
+  { number: 4, firstStage: 9, title: '점심시간 소동', story: '급식실 문이 열리자 과제 더미가 식판 줄에 합류했다. 학생들은 배식대 사이에 자리를 나누고, 줄을 따라 들어오는 적을 차례로 막는다.' },
+  { number: 5, firstStage: 13, title: '모의고사 주간', story: '과학실에 남아 있던 실험 보고서를 따라 시험장으로 향한다. 모의 기말고사를 막고 나면 학교 전체를 뒤덮은 학업 군단의 이동 경로를 알아낼 수 있다.' },
+  { number: 6, firstStage: 21, title: '기록되는 모든 순간', story: '컴퓨터실 모니터에 교내 방어선이 하나씩 나타났다. 기록이 있는 교무실까지 도달해 흩어져 있던 학생들을 다시 모아야 한다.' },
+  { number: 7, firstStage: 27, title: '무너진 시간표', story: '교무실 벽의 시간표가 떨어지자 교시마다 다른 적이 운동장으로 몰려왔다. 운동장을 건너는 동안 각 방어선이 끊기지 않게 자리를 잡는다.' },
+  { number: 8, firstStage: 35, title: '최후의 종례', story: '공책에 그려 놓은 모든 방어선이 시험장으로 이어졌다. 마지막 시험지를 막으면 한 학기를 끝내는 종이 울린다.' },
+] as const;
 
 const formations = {
   reading: [['book', 12, 0.72], ['intern', 5, 0.9]],
@@ -47,6 +83,10 @@ const formations = {
   siege: [['armored', 4, 1.5], ['scold', 2, 3.7], ['assignment', 7, 0.94]],
   mock: [['exam', 1, 0.8], ['assignment', 7, 1.05], ['teacher', 7, 0.64]],
   final: [['finalExam', 1, 1.2], ['assignment', 7, 1.0], ['armored', 3, 1.72]],
+  stacks: [['book', 14, 0.57], ['armored', 4, 1.45]],
+  pursuit: [['teacher', 11, 0.57], ['assignment', 8, 0.79]],
+  staff: [['scold', 2, 3.1], ['armored', 4, 1.6], ['intern', 8, 0.61]],
+  lastBell: [['finalExam', 1, 1.2], ['assignment', 9, 0.92], ['scold', 2, 3.6], ['armored', 4, 1.62]],
 } satisfies Record<string, readonly SpawnGroup[]>;
 
 type Formation = keyof typeof formations;
@@ -72,7 +112,29 @@ const missions: readonly Mission[] = [
   ['시험장 입구', 'examHall', 1_010, 1.24, ['reading', 'sprint', 'escort', 'deadline', 'hush', 'rush', 'paired']],
   ['마지막 자습', 'examHall', 1_045, 1.27, ['lecture', 'deadline', 'armor', 'hush', 'escort', 'paired', 'mock']],
   ['시험 전날', 'examHall', 1_080, 1.30, ['sprint', 'hush', 'escort', 'rush', 'paired', 'siege', 'mock']],
-  ['최후의 종례', 'examHall', 1_140, 1.32, ['lecture', 'escort', 'deadline', 'hush', 'paired', 'siege', 'final']],
+  ['모의 기말고사', 'examHall', 1_140, 1.32, ['lecture', 'escort', 'deadline', 'hush', 'paired', 'siege', 'final']],
+
+  ['컴퓨터실 접속', 'computerLab', 1_170, 1.30, ['reading', 'sprint', 'stacks', 'deadline', 'hush', 'escort', 'paired']],
+  ['파일 제출 마감', 'computerLab', 1_190, 1.32, ['lecture', 'deadline', 'rush', 'hush', 'stacks', 'pursuit', 'escort']],
+  ['서버실 경보', 'computerLab', 1_210, 1.34, ['sprint', 'stacks', 'deadline', 'hush', 'pursuit', 'staff', 'paired']],
+  ['백업 완료', 'computerLab', 1_230, 1.35, ['reading', 'escort', 'rush', 'paired', 'stacks', 'staff', 'siege']],
+  ['교무실 뒷문', 'faculty', 1_220, 1.34, ['lecture', 'stacks', 'deadline', 'hush', 'escort', 'rush', 'staff']],
+  ['흩어진 출석부', 'faculty', 1_240, 1.36, ['reading', 'hush', 'escort', 'stacks', 'paired', 'pursuit', 'siege']],
+  ['떨어진 시간표', 'faculty', 1_260, 1.37, ['deadline', 'rush', 'hush', 'stacks', 'staff', 'pursuit', 'paired']],
+  ['교무실 비상 통로', 'faculty', 1_280, 1.39, ['lecture', 'escort', 'pursuit', 'paired', 'stacks', 'staff', 'siege']],
+
+  ['운동장 북문', 'field', 1_260, 1.37, ['reading', 'sprint', 'deadline', 'rush', 'escort', 'pursuit', 'paired']],
+  ['운동장 이어달리기', 'field', 1_280, 1.39, ['sprint', 'deadline', 'pursuit', 'hush', 'rush', 'escort', 'staff']],
+  ['트랙 안쪽 방어선', 'field', 1_300, 1.40, ['lecture', 'stacks', 'rush', 'pursuit', 'paired', 'staff', 'siege']],
+  ['운동장 마지막 바퀴', 'field', 1_325, 1.42, ['sprint', 'rush', 'escort', 'pursuit', 'staff', 'siege', 'mock']],
+  ['본관으로 가는 길', 'school', 1_320, 1.41, ['lecture', 'stacks', 'deadline', 'pursuit', 'hush', 'paired', 'staff']],
+  ['교내 연결 통로', 'school', 1_340, 1.42, ['reading', 'escort', 'rush', 'stacks', 'paired', 'pursuit', 'siege']],
+  ['학생 연합 집결', 'school', 1_360, 1.43, ['sprint', 'hush', 'escort', 'pursuit', 'stacks', 'staff', 'paired']],
+  ['시험장 진입로', 'school', 1_380, 1.44, ['lecture', 'pursuit', 'paired', 'stacks', 'staff', 'siege', 'mock']],
+  ['기말고사 입실', 'examHall', 1_360, 1.43, ['reading', 'deadline', 'stacks', 'hush', 'pursuit', 'staff', 'escort']],
+  ['시험지 배부', 'examHall', 1_390, 1.44, ['lecture', 'hush', 'pursuit', 'paired', 'stacks', 'staff', 'siege']],
+  ['종례 직전', 'examHall', 1_420, 1.46, ['sprint', 'escort', 'staff', 'deadline', 'pursuit', 'siege', 'mock']],
+  ['최후의 종례', 'examHall', 1_460, 1.48, ['lecture', 'stacks', 'deadline', 'pursuit', 'staff', 'siege', 'lastBell']],
 ];
 
 export const CAMPAIGN_EXPANSION: readonly Stage[] = missions.map(([title, map, startingCoins, enemyHealth, plan], stage) => ({

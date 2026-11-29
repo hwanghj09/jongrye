@@ -3,11 +3,12 @@ import { GameAudio } from './audio';
 import { BASE_STUDENT_IDS, ENEMIES, enemyDefense, isExam, mapOfStage, promotionFor, SHOP_STUDENT_IDS, STAGES, STUDENTS, studentUnlocked, type StudentId } from './data';
 import { deploy, newBattle, promote, sell, snackProfile, startWave, studentStats, upgrade, type Battle, type BattleEvent } from './game/battle';
 import { BattleHud } from './game/hud';
+import { CHAPTERS } from './game/campaign';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
 import { battlePage, catalog, coin, home, icon, settingsFields, settingsPage } from './views';
 
 type Screen = 'home' | 'shop' | 'codex' | 'settings' | 'battle';
-type Panel = 'pause' | 'settings' | 'restart' | 'result';
+type Panel = 'pause' | 'settings' | 'restart' | 'result' | 'chapter';
 
 class GameApp {
   private readonly save = loadSave();
@@ -139,6 +140,12 @@ class GameApp {
     this.persist();
     this.updateMusic();
     window.scrollTo(0, 0);
+
+    const chapter = !previous && !replaying && CHAPTERS.find((entry) => entry.firstStage === stage + 1);
+    if (chapter) {
+      this.showPanel('chapter', `${chapter.number}챕터 · ${chapter.title}`, `<p class="panel-note">${chapter.story}</p>
+        <div class="panel-actions"><button type="button" class="button primary" data-action="resume">방어 시작</button></div>`);
+    }
 
     const canvas = this.screenRoot.querySelector<HTMLElement>('#game-canvas')!;
     void import('./game/scene').then(({ mountBattle }) => {
