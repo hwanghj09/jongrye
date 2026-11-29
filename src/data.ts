@@ -42,7 +42,7 @@ export const ENEMIES = {
   brash: { name: '젊꼰 선생님', damage: 14, hp: 248, speed: 59, reward: 35, radius: 126, speedMultiplier: 1.2, armorBonus: 4, role: '지원형', trait: '주변 일반 적의 이동 속도를 20%, 방어력을 4 높입니다. 효과는 한 번 적용됩니다.', color: 0xa2483d },
   record: { name: '생기부', damage: 18, hp: 363, speed: 47, reward: 46, radius: 145, shield: 52, healing: 0.08, role: '지원형', trait: '주변 일반 적의 체력을 회복시키고 보호막을 씌웁니다. 주기적으로 대상을 바꿉니다.', color: 0x994052 },
   schedule: { name: '시간표', damage: 18, hp: 371, speed: 54, reward: 44, role: '교란형', trait: '다음 적의 출현을 앞당깁니다. 교란 직전에는 교시 표시가 붉게 점멸합니다.', color: 0xa5353f },
-  finalExam: { name: '기말고사', damage: 48, hp: 4300, speed: 29, reward: 160, role: '최종 보스', trait: '체력에 따라 가속하며 수행평가와 교과서를 소환하고 주변 학생의 공격을 막습니다.', color: 0x7c272e },
+  finalExam: { name: '기말고사', damage: 48, hp: 6000, mockHp: 4300, speed: 29, reward: 160, role: '최종 보스', trait: '최종전에서는 보호막, 조기 출현, 공격 봉인, 가속을 차례로 사용합니다.', color: 0x7c272e },
 } as const;
 
 export type StudentId = keyof typeof STUDENTS;
@@ -172,6 +172,7 @@ export interface Stage {
   startingCoins: number;
   reward: number;
   enemyHealth: number;
+  finale?: boolean;
   waves: readonly Wave[];
 }
 
@@ -229,6 +230,10 @@ export const STAGES: readonly Stage[] = [
 
 export function mapOfStage(stage: number): BattleMap {
   return MAPS[STAGES[stage].map];
+}
+
+export function isFinaleBoss(stage: number, kind: EnemyId): boolean {
+  return kind === 'finalExam' && STAGES[stage].finale === true;
 }
 
 export const art = (id: string) => `${import.meta.env.BASE_URL}art/${id}.webp`;

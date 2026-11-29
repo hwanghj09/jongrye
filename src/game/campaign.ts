@@ -146,6 +146,7 @@ const missions: readonly Mission[] = [
 
 export const CAMPAIGN_EXPANSION: readonly Stage[] = missions.map(([title, map, startingCoins, enemyHealth, plan], stage) => ({
   title, map, startingCoins, enemyHealth,
+  finale: plan[6] === 'lastBell',
   reward: 280 + 15 * stage,
   waves: plan.map((formation, wave) => ({
     groups: formations[formation],

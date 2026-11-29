@@ -1,8 +1,8 @@
 import {
-  BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, MAP_HEIGHT, MAP_WIDTH, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
+  BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, isFinaleBoss, MAP_HEIGHT, MAP_WIDTH, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
   SNACK_IDS, STAGES, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
 } from './data';
-import { currentPlan, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
+import { currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
 
 const KEY = 'jongrye.save.v1';
 const STARTING_COINS = 145;
@@ -94,17 +94,19 @@ function validSoldier(value: unknown, students: Student[]): value is SnackSoldie
     && number(troop.cooldown, 0, 1);
 }
 
-function validEnemy(value: unknown, length: number, slots: number): value is Enemy {
+function validEnemy(value: unknown, length: number, slots: number, stage: number): value is Enemy {
   const enemy = object(value);
-  const mark = object(enemy?.mark);
-  return !!enemy && validId(enemy.kind, ENEMY_IDS) && integer(enemy.id, 1, 10_000)
+  if (!enemy || !validId(enemy.kind, ENEMY_IDS)) return false;
+  const finale = isFinaleBoss(stage, enemy.kind);
+  const mark = object(enemy.mark);
+  return integer(enemy.id, 1, 10_000)
     && number(enemy.maxHp, 1, 100_000) && number(enemy.hp, 1, enemy.maxHp)
     && number(enemy.distance, 0, length) && number(enemy.age, 0, 1000)
-    && number(enemy.slow, 0, 5) && number(enemy.ability, -1000, 30) && integer(enemy.phase, 1, 3)
+    && number(enemy.slow, 0, 5) && number(enemy.ability, -1000, 30) && integer(enemy.phase, 1, finale ? 4 : 3)
     && (enemy.mark === undefined || (!!mark && integer(mark.slot, 0, slots - 1) && number(mark.remaining, Number.MIN_VALUE, PROMOTION_EFFECTS.markTime)))
     && (enemy.armorDown === undefined || number(enemy.armorDown, 0, PROMOTION_EFFECTS.armorTime))
     && (enemy.stopped === undefined || number(enemy.stopped, 0, PROMOTION_EFFECTS.sleepStop))
-    && (enemy.shield === undefined || integer(enemy.shield, 0, ENEMIES.record.shield))
+    && (enemy.shield === undefined || integer(enemy.shield, 0, finale ? FINAL_EXAM_SHIELD : ENEMIES.record.shield))
     && (enemy.supportTarget === undefined || (enemy.kind === 'record' && integer(enemy.supportTarget, 1, 10_000)));
 }
 
@@ -125,7 +127,7 @@ function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Batt
     || !integer(battle.spawnIndex, 0, 100) || !number(battle.spawnTime, -1000, 4)
     || !integer(battle.nextEnemy, 1, 10_001) || !integer(battle.defeated, 0, 10_000) || !integer(battle.leaks, 0, 10_000)
     || !Array.isArray(battle.students) || battle.students.length > slots || !battle.students.every((unit): unit is Student => validStudent(unit, slots))
-    || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every((enemy): enemy is Enemy => validEnemy(enemy, length, slots))) return null;
+    || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every((enemy): enemy is Enemy => validEnemy(enemy, length, slots, stage))) return null;
 
   if (new Set(battle.students.map((unit) => unit.slot)).size !== battle.students.length
     || battle.students.some((unit) => !BASE_STUDENT_IDS.includes(unit.kind) && !unlocked.includes(unit.kind))
@@ -158,7 +160,12 @@ function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Batt
       if (validTrap(trap, students, length) && !traps.some((entry) => entry.slot === trap.slot)) traps.push(trap);
     }
   }
-  const restored = { ...battle, preparation, students, soldiers, traps, nextSoldier } as unknown as Battle;
+  const enemies = battle.enemies.map((enemy) => {
+    if (!isFinaleBoss(stage, enemy.kind)) return enemy;
+    const phase = finalExamPhase(enemy.hp, enemy.maxHp);
+    return phase === enemy.phase ? enemy : { ...enemy, phase, ability: FINAL_EXAM_TRANSITION };
+  });
+  const restored = { ...battle, preparation, students, soldiers, traps, nextSoldier, enemies } as unknown as Battle;
   return restored.spawnIndex <= currentPlan(restored).length ? restored : null;
 }
 

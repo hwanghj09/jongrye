@@ -1,5 +1,5 @@
 import {
-  BASE_STUDENT_IDS, damageTypeOf, ENEMIES, enemyDefense, isExam, isTextbook, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SNACK_IDS, SNACKS, STAGES, STUDENTS, studentUnlocked,
+  BASE_STUDENT_IDS, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, isTextbook, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SNACK_IDS, SNACKS, STAGES, STUDENTS, studentUnlocked,
   type DamageType, type EnemyId, type Point, type SnackId, type StudentId,
 } from '../data';
 
@@ -31,7 +31,7 @@ export interface Enemy {
   age: number;
   slow: number;
   ability: number;
-  phase: 1 | 2 | 3;
+  phase: 1 | 2 | 3 | 4;
   mark?: { slot: number; remaining: number };
   armorDown?: number;
   stopped?: number;
@@ -74,6 +74,7 @@ export type BattleEvent =
   | { type: 'ink'; at: Point; color: number }
   | { type: 'leak'; kind: EnemyId }
   | { type: 'boss'; phase: Enemy['phase'] }
+  | { type: 'boss-warning' }
   | { type: 'schedule-warning' }
   | { type: 'countdown' }
   | { type: 'class-start' }
@@ -86,6 +87,15 @@ export const MIDTERM_PHASES = [
   { name: '종료 5분 전', summons: ['assignment', 'book', 'book'], interval: 5.1, stun: 2.15 },
 ] as const;
 export const MIDTERM_AURA = { radius: 140, speedMultiplier: 1.15 } as const;
+export const FINAL_EXAM_PHASES = [
+  { name: '전 과목 시험 개시', warning: '전 과목 소환·보호막 예고', interval: 8.2, speed: 1, summons: ['book', 'bookMath', 'bookEnglish', 'bookScience', 'bookSocial'] },
+  { name: '수행평가 총공세', warning: '과제 소환·출현 교란 예고', interval: 6.8, speed: 1.18, summons: ['assignment', 'assignment', 'assignment'] },
+  { name: '학기말 기록', warning: '지원 적 소환·공격 봉인 예고', interval: 6.4, speed: 1.38, summons: ['record', 'scold'] },
+  { name: '최후의 종례', warning: '최후의 연속 소환 예고', interval: 4.3, speed: 1.75, summons: ['bookEnglish', 'assignment', 'bookSocial'] },
+] as const;
+export const FINAL_EXAM_SHIELD = 325;
+export const FINAL_EXAM_WARNING = 1.25;
+export const FINAL_EXAM_TRANSITION = 1.4;
 export const ASSIGNMENT_URGENT_AGE = 10;
 const SCHEDULE_PATTERN = { first: 3.4, interval: 6.2, warning: 1.2, nextDelay: 0.15 } as const;
 export const PROMOTION_EFFECTS = {
@@ -166,6 +176,18 @@ export function hasScheduleWarning(battle: Battle): boolean {
   return battle.mode === 'wave' && battle.spawnIndex < currentPlan(battle).length
     && battle.enemies.some((enemy) => enemy.kind === 'schedule' && enemy.hp > 0 && enemy.distance >= 75
       && enemy.ability <= SCHEDULE_PATTERN.warning);
+}
+
+export function finalExamPhase(hp: number, maxHp: number): Enemy['phase'] {
+  const ratio = hp / maxHp;
+  return ratio <= 0.25 ? 4 : ratio <= 0.5 ? 3 : ratio <= 0.75 ? 2 : 1;
+}
+
+export function finalExamWarning(battle: Battle): string | undefined {
+  if (battle.mode !== 'wave' || !STAGES[battle.stage].finale) return undefined;
+  const boss = battle.enemies.find((enemy) => enemy.kind === 'finalExam' && enemy.hp > 0 && enemy.distance >= 75
+    && enemy.ability <= FINAL_EXAM_WARNING);
+  return boss && FINAL_EXAM_PHASES[boss.phase - 1].warning;
 }
 
 export function studentKind(student: Pick<Student, 'kind' | 'specialization'>): StudentId {
@@ -297,7 +319,8 @@ export function sell(battle: Battle, slot: number): boolean {
 }
 
 function spawn(battle: Battle, kind: EnemyId, events: BattleEvent[], distance = 0) {
-  const hp = isExam(kind) ? ENEMIES[kind].hp : Math.round(ENEMIES[kind].hp * STAGES[battle.stage].enemyHealth);
+  const hp = kind === 'finalExam' && !isFinaleBoss(battle.stage, kind) ? ENEMIES.finalExam.mockHp
+    : isExam(kind) ? ENEMIES[kind].hp : Math.round(ENEMIES[kind].hp * STAGES[battle.stage].enemyHealth);
   const ability = isExam(kind) ? 6.5 : kind === 'scold' ? 7.2 : kind === 'schedule' ? SCHEDULE_PATTERN.first : 1.9;
   battle.enemies.push({
     id: battle.nextEnemy++, kind, hp, maxHp: hp, distance, age: 0,
@@ -306,8 +329,9 @@ function spawn(battle: Battle, kind: EnemyId, events: BattleEvent[], distance = 
   events.push({ type: 'spawn', kind });
 }
 
-function speed(enemy: Enemy): number {
+function speed(enemy: Enemy, stage: number): number {
   const base = ENEMIES[enemy.kind].speed;
+  if (isFinaleBoss(stage, enemy.kind)) return base * FINAL_EXAM_PHASES[enemy.phase - 1].speed;
   if (isExam(enemy.kind)) return base * [1, 1.22, 1.5][enemy.phase - 1];
   const slow = enemy.slow > 0 ? 0.56 : 1;
   if (enemy.kind === 'assignment') return (base + Math.min(enemy.age * 3, 62)) * slow;
@@ -315,12 +339,41 @@ function speed(enemy: Enemy): number {
   return base * slow;
 }
 
+function advanceNextSpawn(battle: Battle) {
+  if (battle.spawnIndex < currentPlan(battle).length) battle.spawnTime = Math.min(battle.spawnTime, SCHEDULE_PATTERN.nextDelay);
+}
+
+function finaleAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
+  const pattern = FINAL_EXAM_PHASES[enemy.phase - 1];
+  const at = pointOnPath(battle.stage, enemy.distance);
+  pattern.summons.forEach((kind, index) => spawn(battle, kind, events, Math.max(0, enemy.distance - 56 - index * 22)));
+  enemy.ability = pattern.interval;
+  if (enemy.phase === 1) enemy.shield = FINAL_EXAM_SHIELD;
+  if (enemy.phase === 2) advanceNextSpawn(battle);
+  if (enemy.phase === 3) {
+    const { positions } = mapOfStage(battle.stage);
+    const nearby = battle.students.map((student) => {
+      const point = positions[student.slot];
+      return { student, point, distance: (point.x - at.x) ** 2 + (point.y - at.y) ** 2 };
+    }).filter((target) => target.distance <= 174 ** 2).sort((a, b) => a.distance - b.distance);
+    for (const { student, point } of nearby.slice(0, 2)) {
+      student.stunned = Math.max(student.stunned, 2.1);
+      events.push({ type: 'ink', at: point, color: ENEMIES.finalExam.color });
+    }
+  }
+  events.push({ type: 'ink', at, color: ENEMIES.finalExam.color });
+}
+
 function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
   if (enemy.ability > 0 || enemy.distance < 75) return;
   const { kind, id } = enemy;
+  if (isFinaleBoss(battle.stage, kind)) {
+    finaleAbility(battle, enemy, events);
+    return;
+  }
   if (kind === 'schedule') {
     enemy.ability = SCHEDULE_PATTERN.interval;
-    if (battle.spawnIndex < currentPlan(battle).length) battle.spawnTime = Math.min(battle.spawnTime, SCHEDULE_PATTERN.nextDelay);
+    advanceNextSpawn(battle);
     return;
   }
   if (kind === 'record') {
@@ -420,11 +473,12 @@ function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: Battl
     events.push({ type: 'ink', at: pointOnPath(battle.stage, enemy.distance), color: ENEMIES[enemy.kind].color });
   } else if (isExam(enemy.kind)) {
     const ratio = enemy.hp / enemy.maxHp;
-    const next = ratio <= 0.3 ? 3 : ratio <= 0.7 ? 2 : 1;
+    const finale = isFinaleBoss(battle.stage, enemy.kind);
+    const next = finale ? finalExamPhase(enemy.hp, enemy.maxHp) : ratio <= 0.3 ? 3 : ratio <= 0.7 ? 2 : 1;
     // Emit crossed phases in order even when a single shot crosses two thresholds.
     while (enemy.phase < next) {
       enemy.phase = (enemy.phase + 1) as Enemy['phase'];
-      enemy.ability = Math.min(enemy.ability, 1.1);
+      enemy.ability = finale ? FINAL_EXAM_TRANSITION : Math.min(enemy.ability, 1.1);
       events.push({ type: 'boss', phase: enemy.phase });
     }
   }
@@ -601,6 +655,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   if (battle.mode !== 'wave') return [];
   const events: BattleEvent[] = [];
   const warned = hasScheduleWarning(battle);
+  const finaleWarning = finalExamWarning(battle);
   const plan = currentPlan(battle);
   if (battle.spawnIndex < plan.length) battle.spawnTime -= seconds;
   while (battle.spawnTime <= 0 && battle.spawnIndex < plan.length) {
@@ -625,7 +680,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       && within(at, pointOnPath(battle.stage, enemy.distance), ENEMIES.brash.radius));
     const speedBoost = Math.max(boosted ? MIDTERM_AURA.speedMultiplier : 1, urged ? ENEMIES.brash.speedMultiplier : 1);
     const movingTime = Math.max(0, seconds - (enemy.stopped ?? 0));
-    enemy.distance += speed(enemy) * movingTime * speedBoost;
+    enemy.distance += speed(enemy, battle.stage) * movingTime * speedBoost;
     enemy.slow = Math.max(0, enemy.slow - seconds);
     if (enemy.stopped) enemy.stopped = Math.max(0, enemy.stopped - seconds);
     if (enemy.armorDown) enemy.armorDown = Math.max(0, enemy.armorDown - seconds);
@@ -680,6 +735,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   if (battle.soldiers.length) moveSnacks(battle, seconds, links, events);
   battle.enemies = battle.enemies.filter((enemy) => enemy.hp > 0);
   if (warned !== hasScheduleWarning(battle)) events.push({ type: 'schedule-warning' });
+  if (finaleWarning !== finalExamWarning(battle)) events.push({ type: 'boss-warning' });
 
   if (battle.spawnIndex === plan.length && battle.enemies.length === 0) {
     battle.soldiers = [];

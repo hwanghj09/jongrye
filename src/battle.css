@@ -86,14 +86,15 @@
   font-size: 0.92rem; pointer-events: none;
 }
 .boss-meter {
-  pointer-events: none; position: absolute; display: grid; grid-template-columns: max-content minmax(60px, 1fr);
+  pointer-events: none; position: absolute; display: grid; grid-template-columns: minmax(0, 1fr) minmax(48px, 0.75fr);
   z-index: 2; align-items: center; gap: 8px; width: min(310px, 69%);
   top: var(--battle-top-end, 78px); left: 50%; transform: translateX(-50%); padding: 6px 9px;
   border: 1px solid #a65c65; border-radius: 4px 2px 4px 2px; background: #faf0e9eb; color: #82343b;
   font-size: 0.73rem; font-weight: 800;
 }
+.boss-meter span { word-break: keep-all; overflow-wrap: anywhere; }
 .boss-meter progress { width: 100%; height: 8px; accent-color: var(--red); }
-.boss-meter.midterm-warning { background: #f8dadd; color: #781f2a; border-color: #a33644; }
+.boss-meter.boss-warning { background: #f8dadd; color: #781f2a; border-color: #a33644; }
 
 .placement-menu {
   --option-width: 77px;

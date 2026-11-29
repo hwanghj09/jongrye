@@ -1,5 +1,5 @@
-import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
-import { currentPlan, hasScheduleWarning, MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, SYNERGIES, synergyApplies, synergyLinks, upgradeCost, type Battle, type PromotionProgress, type Student } from './battle';
+import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
+import { currentPlan, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, SYNERGIES, synergyApplies, synergyLinks, upgradeCost, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
@@ -130,7 +130,8 @@ export class BattleHud {
     this.morale.textContent = String(battle.hp);
     this.coins.textContent = battle.coins.toLocaleString('ko-KR');
     this.period.textContent = `${battle.wave + 1}교시 / ${total}`;
-    const disrupted = hasScheduleWarning(battle);
+    const bossWarning = finalExamWarning(battle);
+    const disrupted = hasScheduleWarning(battle) || Boolean(bossWarning);
     this.dots.forEach((dot, index) => {
       dot.classList.toggle('done', index < battle.wave || battle.mode === 'victory');
       dot.classList.toggle('current', index === battle.wave && battle.mode !== 'victory');
@@ -139,7 +140,7 @@ export class BattleHud {
     const planned = [...new Set(currentPlan(battle).map((entry) => entry.kind))];
     const types = [...new Set(planned.map((kind) => ENEMIES[kind].role))].join(' · ');
     const first = planned.filter((kind) => !controls.seen.includes(kind));
-    const notice = disrupted ? '시간표 교란 예고' : first.length ? `첫 등장 ${first.length}종` : '';
+    const notice = bossWarning ?? (disrupted ? '시간표 교란 예고' : first.length ? `첫 등장 ${first.length}종` : '');
     if (this.waveTypes.textContent !== types) this.waveTypes.textContent = types;
     if (this.waveNotice.textContent !== notice) this.waveNotice.textContent = notice;
     const details = planned.map((kind) => `${ENEMIES[kind].name} (${ENEMIES[kind].role})${first.includes(kind) ? ' · 첫 등장' : ''}`).join('\n');
@@ -188,21 +189,24 @@ export class BattleHud {
 
     const exam = battle.enemies.find((entry) => isExam(entry.kind) && entry.hp > 0);
     const bossHidden = !exam || battle.mode !== 'wave';
-    const bossVisibilityChanged = this.boss.hidden !== bossHidden;
+    let bossLayoutChanged = this.boss.hidden !== bossHidden;
     this.boss.hidden = bossHidden;
-    this.boss.classList.toggle('midterm-warning', exam?.kind === 'exam' && exam.phase === 3);
+    this.boss.classList.toggle('boss-warning', Boolean(bossWarning) || exam?.phase === 4 || (exam?.kind === 'exam' && exam.phase === 3));
     if (exam) {
       this.bossHealth.value = exam.hp / exam.maxHp;
       const name = ENEMIES[exam.kind].name;
-      const label = exam.kind === 'exam' ? `${name} · ${MIDTERM_PHASES[exam.phase - 1].name}` : name;
+      const phase = exam.kind === 'exam' ? MIDTERM_PHASES[exam.phase - 1]
+        : isFinaleBoss(battle.stage, exam.kind) ? FINAL_EXAM_PHASES[exam.phase - 1] : undefined;
+      const label = phase ? `${name} · ${phase.name}` : name;
       if (this.bossName.textContent !== label) {
         this.bossName.textContent = label;
         this.bossHealth.setAttribute('aria-label', `${label} 체력`);
+        bossLayoutChanged = true;
       }
     }
     this.updateDetail(battle, controls);
-    if (placementChanged || bossVisibilityChanged) this.positionPlacement();
-    if (bossVisibilityChanged) this.positionTowerMenu();
+    if (placementChanged || bossLayoutChanged) this.positionPlacement();
+    if (bossLayoutChanged) this.positionTowerMenu();
   }
 
   private updateDetail(battle: Battle, controls: Controls) {

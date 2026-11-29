@@ -393,7 +393,8 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         }
         if (enemy.kind === 'finalExam' && enemy.phase > 1) {
           rings.lineStyle(1.4, ENEMIES.finalExam.color, 0.41).strokeEllipse(x, y + 18, 73, 28);
-          if (enemy.phase === 3) rings.strokeEllipse(x, y + 18, 84, 34);
+          if (enemy.phase >= 3) rings.strokeEllipse(x, y + 18, 84, 34);
+          if (enemy.phase === 4) rings.lineStyle(2, ENEMIES.finalExam.color, 0.65).strokeEllipse(x, y + 18, 97, 42);
         }
         if ((enemy.kind === 'scold' || enemy.kind === 'brash') && enemy.hp > 0) {
           const { color, radius } = ENEMIES[enemy.kind];
