@@ -5,6 +5,7 @@ import {
 } from '../data';
 import { ASSIGNMENT_URGENT_AGE, MIDTERM_AURA, pathLength, pointOnPath, snackProfile, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent } from './battle';
 import { boardLayout, orientPoint, type BoardLayout } from './layout';
+import { SNACK_SKILLS } from './snack-skills';
 
 type ViewEvent = Extract<BattleEvent, { type: 'ink' | 'shot' }>;
 interface BattleView {
@@ -330,6 +331,12 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
 
     private drawBoard() {
       const rings = this.rings.clear();
+      const notesSlot = battle.snacks.notesSlot;
+      if (notesSlot !== undefined && battle.mode === 'wave') {
+        const { x, y } = orientPoint(positions[notesSlot], this.layout);
+        rings.fillStyle(0x39724f, 0.07).fillCircle(x, y, SNACK_SKILLS.notes.range);
+        rings.lineStyle(1.6, 0x39724f, 0.65).strokeCircle(x, y, SNACK_SKILLS.notes.range);
+      }
       const mark = view.highlight();
       if (mark) {
         const { x, y } = orientPoint(mark.point, this.layout);
@@ -419,7 +426,9 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         const bob = reducedMotion ? 0 : Math.sin(this.motionTime * (boss ? 7 : 12) + enemy.id) * (boss ? 2 : 1.7);
         token.setPosition(x, y - 6 + bob);
         if (enemy.shield) rings.lineStyle(1.8, 0xa64d61, 0.78).strokeEllipse(x, y - 3, size * 0.74, size * 0.88);
-        if (enemy.slow > 0 || enemy.stopped) rings.lineStyle(1.65, blue, 0.44).strokeEllipse(x, y + 12, 35, 13);
+        if (enemy.slow > 0 || enemy.stopped || battle.snacks.active.extendedBreak || (!boss && battle.snacks.active.broadcast)) {
+          rings.lineStyle(1.65, blue, 0.44).strokeEllipse(x, y + 12, 35, 13);
+        }
         if (enemy.mark) {
           rings.lineStyle(1.55, STUDENTS.infoSpecialist.color, 0.9).strokeCircle(x + size * 0.29, y - size * 0.35, 5);
         }

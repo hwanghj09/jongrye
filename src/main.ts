@@ -1,8 +1,9 @@
 import './styles.css';
 import { GameAudio } from './audio';
 import { BASE_STUDENT_IDS, ENEMIES, enemyDefense, isExam, mapOfChapter, MAX_MORALE, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type StudentId } from './data';
-import { chooseLunch, deploy, deploymentSlotAllowed, newBattle, passedMidterm, promote, sell, snackProfile, startWave, studentStats, upgrade, type Battle, type BattleEvent, type LunchMenuId } from './game/battle';
-import { BattleHud } from './game/hud';
+import { chooseLunch, deploy, deploymentSlotAllowed, newBattle, passedMidterm, promote, sell, snackProfile, snackSkillUnavailable, startWave, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId } from './game/battle';
+import { BattleHud, type SnackPanel } from './game/hud';
+import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
 import { battlePage, catalog, chapterSelect, coin, home, icon, settingsFields, settingsPage, stageStars } from './views';
 
@@ -29,6 +30,7 @@ class GameApp {
   private hoveredChoice: StudentId | null = null;
   private inspected: number | null = null;
   private hovered: number | null = null;
+  private snackPanel: SnackPanel = null;
   private toastTimer = 0;
   private storageError = false;
 
@@ -135,6 +137,7 @@ class GameApp {
     this.hoveredChoice = null;
     this.inspected = null;
     this.hovered = null;
+    this.snackPanel = null;
     this.screen = 'battle';
     this.renderScreen();
     this.persist();
@@ -200,7 +203,7 @@ class GameApp {
     if (!this.battle || !this.hud) return;
     if (this.inspected !== null && !this.battle.students.some((unit) => unit.slot === this.inspected)) this.inspected = null;
     this.hud.update(this.battle, {
-      ready: this.boardReady, placementSlot: this.placementSlot, inspected: this.inspected,
+      ready: this.boardReady, placementSlot: this.placementSlot, inspected: this.inspected, snackPanel: this.snackPanel,
       speed: this.speed, options: this.save.options, progress: this.save, seen: this.save.seen,
     });
   }
@@ -211,6 +214,7 @@ class GameApp {
     if (slot === null) return null;
     const point = mapOfChapter(this.battle.chapter).positions[slot];
     if (!point) return null;
+    if (this.snackPanel === 'target') return { point, range: SNACK_SKILLS.notes.range };
     if (this.placementSlot !== null) {
       const kind = this.hoveredChoice ?? this.hud?.focusedPlacement();
       return kind ? { point, range: STUDENTS[kind].range } : null;
@@ -230,6 +234,7 @@ class GameApp {
 
   private showPanel(kind: Panel, title: string, content: string, drawer = false) {
     this.closePlacement();
+    if (this.snackPanel) this.setSnackPanel(null);
     this.capture = null;
     this.panel = kind;
     this.dialog.className = drawer ? 'panel drawer' : 'panel sheet';
@@ -286,6 +291,10 @@ class GameApp {
   private chooseSlot(slot: number, keyboard: boolean) {
     if (!this.battle || !this.boardReady || !this.isBattleActive() || this.panel || !mapOfChapter(this.battle.chapter).positions[slot]) return;
     const used = this.battle.students.find((unit) => unit.slot === slot);
+    if (this.snackPanel === 'target') {
+      if (used) this.castSnackSkill('notes', slot);
+      return;
+    }
     if (!used && !deploymentSlotAllowed(this.battle, slot)) return;
     this.audio.play('click');
     if (used) {
@@ -334,7 +343,34 @@ class GameApp {
     this.updateHud();
   }
 
+  private setSnackPanel(panel: SnackPanel, focusToggle = false) {
+    this.snackPanel = panel;
+    this.updateHud();
+    if (focusToggle) this.hud?.focusSnacks();
+  }
+
+  private chooseSnackSkill(id: SnackSkillId) {
+    if (!this.battle || this.panel || this.snackPanel !== 'open'
+      || !SNACK_SKILL_IDS.includes(id) || snackSkillUnavailable(this.battle, id)) return;
+    if (id === 'notes') {
+      this.inspected = null;
+      this.setSnackPanel('target');
+      this.hud?.focusSlot(this.battle.students[0].slot);
+    } else {
+      this.castSnackSkill(id);
+    }
+  }
+
+  private castSnackSkill(id: SnackSkillId, slot?: number) {
+    if (!this.battle || !useSnackSkill(this.battle, id, slot)) return;
+    this.audio.play('upgrade');
+    this.persist();
+    if (id === 'notes') this.setSnackPanel(null, true);
+    else this.updateHud();
+  }
+
   private battleEvents(events: BattleEvent[]) {
+    if (this.snackPanel === 'target' && this.battle?.mode !== 'wave') this.setSnackPanel(null, true);
     if (this.battle && passedMidterm(this.battle)) this.save.midtermCleared = true;
     let discovery = false;
     for (const event of events) {
@@ -502,6 +538,11 @@ class GameApp {
   private onKey(event: KeyboardEvent) {
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     const code = event.code || event.key;
+    if (code === 'Escape' && this.snackPanel && !this.panel) {
+      event.preventDefault();
+      this.setSnackPanel(null, true);
+      return;
+    }
     if (this.placementSlot !== null && !this.panel) {
       if (code === 'Escape' || code === 'Tab') {
         if (code === 'Escape') event.preventDefault();
@@ -566,6 +607,7 @@ class GameApp {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>('button[data-action]');
     if (button?.dataset.action !== 'slot' && !event.target.closest('#placement-menu')) this.closePlacement();
+    if (this.snackPanel === 'open' && !event.target.closest('.snack-tools')) this.setSnackPanel(null);
     if (!button) {
       if (this.inspected !== null && event.target.closest('#game-canvas')) {
         this.inspected = null;
@@ -617,6 +659,14 @@ class GameApp {
       case 'slot': this.chooseSlot(Number(button.dataset.slot), event.detail === 0); break;
       case 'upgrade': case 'sell': this.modifyUnit(action); break;
       case 'promote': this.modifyUnit(action, button.dataset.student as StudentId); break;
+      case 'snacks':
+        if (this.isBattleActive() && !this.panel) {
+          this.audio.play('click');
+          this.inspected = null;
+          this.setSnackPanel(this.snackPanel ? null : 'open', true);
+        }
+        break;
+      case 'snack-skill': this.chooseSnackSkill(button.dataset.skill as SnackSkillId); break;
       case 'start-now':
         if (this.battle && this.boardReady && !this.panel && this.battle.mode === 'ready') {
           const wasFocused = document.activeElement === button;

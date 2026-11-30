@@ -1,14 +1,18 @@
 import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfChapter, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
-import { currentWave, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, upgradeCost, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
+import { currentWave, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, snackSkillUnavailable, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, upgradeCost, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
 import { SCHOOL_EVENTS } from './school-events';
+import { TIMED_SNACK_SKILLS, type SnackSkillId } from './snack-skills';
+
+export type SnackPanel = 'open' | 'target' | null;
 
 interface Controls {
   ready: boolean;
   placementSlot: number | null;
   inspected: number | null;
+  snackPanel: SnackPanel;
   speed: number;
   options: Options;
   progress: PromotionProgress;
@@ -57,6 +61,12 @@ export class BattleHud {
   private readonly lunchTitle: HTMLElement;
   private readonly lunchStatus: HTMLElement;
   private readonly lunchChoices: HTMLElement;
+  private readonly snackToggle: HTMLButtonElement;
+  private readonly snackLabel: HTMLElement;
+  private readonly snackCount: HTMLElement;
+  private readonly snackOptions: HTMLElement;
+  private readonly snackTarget: HTMLElement;
+  private readonly skillButtons: HTMLButtonElement[];
   private readonly speed: HTMLButtonElement;
   private readonly pauseKey: HTMLElement;
   private readonly slots: HTMLButtonElement[];
@@ -91,6 +101,12 @@ export class BattleHud {
     this.lunchTitle = find('#lunch-title');
     this.lunchStatus = find('#lunch-status');
     this.lunchChoices = find('#lunch-choices');
+    this.snackToggle = find('#snack-toggle');
+    this.snackLabel = find('#snack-toggle-label');
+    this.snackCount = find('#snack-count');
+    this.snackOptions = find('#snack-options');
+    this.snackTarget = find('#snack-target');
+    this.skillButtons = [...this.snackOptions.querySelectorAll<HTMLButtonElement>('.snack-skill')];
     this.speed = find('#speed-button');
     this.pauseKey = find('.pause-button kbd');
     this.slots = [...root.querySelectorAll<HTMLButtonElement>('.board-slot')];
@@ -138,6 +154,33 @@ export class BattleHud {
 
   focusTowerMenu() {
     this.detail.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+  }
+
+  focusSnacks() {
+    this.snackToggle.focus({ preventScroll: true });
+  }
+
+  private updateSnacks(battle: Battle, controls: Controls) {
+    const open = controls.snackPanel === 'open';
+    const targeting = controls.snackPanel === 'target';
+    this.snackToggle.disabled = !controls.ready;
+    this.snackToggle.setAttribute('aria-expanded', String(open));
+    this.snackLabel.textContent = targeting ? '선택 취소' : '간식';
+    this.snackCount.hidden = targeting;
+    this.snackCount.textContent = String(battle.snacks.count);
+    this.snackOptions.hidden = !open;
+    this.snackTarget.hidden = !targeting;
+    if (!open) return;
+    for (const button of this.skillButtons) {
+      const id = button.dataset.skill as SnackSkillId;
+      const unavailable = snackSkillUnavailable(battle, id);
+      const duration = TIMED_SNACK_SKILLS.find((skill) => skill === id);
+      const remaining = duration ? battle.snacks.active[duration] : undefined;
+      const status = button.querySelector<HTMLElement>('.snack-skill-state')!;
+      const label = [remaining ? `효과 ${Math.ceil(remaining)}초` : '', unavailable ?? '사용 가능'].filter(Boolean).join(' · ');
+      if (status.textContent !== label) status.textContent = label;
+      button.setAttribute('aria-disabled', String(Boolean(unavailable)));
+    }
   }
 
   update(battle: Battle, controls: Controls) {
@@ -188,19 +231,25 @@ export class BattleHud {
     this.speed.querySelector('span')!.textContent = `${controls.speed}×`;
     this.speed.title = `배속 변경 · ${keyLabel(controls.options.keys.speed)}`;
     this.speed.setAttribute('aria-label', `배속 변경, 현재 ${controls.speed}배`);
+    this.updateSnacks(battle, controls);
 
     const bySlot = new Map(battle.students.map((unit) => [unit.slot, unit]));
     this.slots.forEach((slot, index) => {
       const unit = bySlot.get(index);
       const placing = controls.placementSlot === index;
       const restricted = controls.ready && !unit && !deploymentSlotAllowed(battle, index);
-      slot.disabled = !controls.ready || restricted;
+      const targeting = controls.snackPanel === 'target';
+      slot.disabled = !controls.ready || restricted || (targeting && !unit);
       slot.classList.toggle('restricted', restricted);
+      slot.classList.toggle('skill-target', targeting && Boolean(unit));
       slot.classList.toggle('occupied', Boolean(unit));
       slot.classList.toggle('placing', placing);
       const inspected = controls.inspected === index;
       slot.classList.toggle('inspected', inspected);
-      if (unit) {
+      if (unit && targeting) {
+        slot.removeAttribute('aria-expanded');
+        slot.removeAttribute('aria-controls');
+      } else if (unit) {
         slot.setAttribute('aria-expanded', String(inspected));
         slot.setAttribute('aria-controls', 'tower-menu');
       } else {
@@ -208,7 +257,7 @@ export class BattleHud {
         slot.setAttribute('aria-controls', 'placement-menu');
       }
       slot.setAttribute('aria-label', unit
-        ? `${STUDENTS[studentKind(unit)].name} ${unit.level}단계, ${index + 1}번 지점`
+        ? `${targeting ? '필기 공유 대상, ' : ''}${STUDENTS[studentKind(unit)].name} ${unit.level}단계, ${index + 1}번 지점`
         : `배치 지점 ${index + 1}${restricted ? ' 사용 불가' : ''}`);
     });
     const placementChanged = this.placementSlot !== controls.placementSlot;

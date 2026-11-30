@@ -4,6 +4,7 @@ import {
 } from './data';
 import { currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
 import { SCHOOL_EVENTS } from './game/school-events';
+import { newSnackSkills, SNACK_SKILL_IDS, SNACK_SKILLS, SNACK_SUPPLY, TIMED_SNACK_SKILLS } from './game/snack-skills';
 
 const KEY = 'jongrye.save.v1';
 const STARTING_COINS = 145;
@@ -119,6 +120,26 @@ function validTrap(value: unknown, students: Student[], length: number): value i
     && number(trap.remaining, Number.MIN_VALUE, PROMOTION_EFFECTS.trapLifetime);
 }
 
+function parseSnacks(value: unknown, slots: number) {
+  const source = object(value);
+  const state = newSnackSkills();
+  if (!source) return state;
+  if (integer(source.count, 0, SNACK_SUPPLY.capacity)) state.count = source.count;
+  const cooldowns = object(source.cooldowns);
+  for (const id of SNACK_SKILL_IDS) {
+    const timer = cooldowns?.[id];
+    if (number(timer, Number.MIN_VALUE, SNACK_SKILLS[id].cooldown)) state.cooldowns[id] = timer;
+  }
+  const active = object(source.active);
+  for (const id of TIMED_SNACK_SKILLS) {
+    const timer = active?.[id];
+    if (number(timer, Number.MIN_VALUE, SNACK_SKILLS[id].duration)) state.active[id] = timer;
+  }
+  if (state.active.notes && integer(source.notesSlot, 0, slots - 1)) state.notesSlot = source.notesSlot;
+  else delete state.active.notes;
+  return state;
+}
+
 function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Battle | null {
   const battle = object(value);
   if (!battle || battle.chapter !== chapter || !integer(battle.wave, 0, CHAPTERS[chapter].waves.length - 1)) return null;
@@ -172,7 +193,7 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
     return phase === enemy.phase ? enemy : { ...enemy, phase, ability: FINAL_EXAM_TRANSITION };
   });
   const restored: Battle = {
-    chapter, wave, preparation, lunch, students, soldiers, traps, nextSoldier, enemies, loss: null,
+    chapter, wave, preparation, lunch, snacks: parseSnacks(battle.snacks, slots), students, soldiers, traps, nextSoldier, enemies, loss: null,
     mode: battle.mode, hp: battle.hp, coins: battle.coins, spawnIndex: battle.spawnIndex, spawnTime: battle.spawnTime,
     nextEnemy: battle.nextEnemy, defeated: battle.defeated, leaks: battle.leaks,
   };

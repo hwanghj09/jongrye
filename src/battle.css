@@ -68,8 +68,9 @@
 .battle-hud .speed-button { min-width: 56px; min-height: 39px; padding-inline: 9px; font-size: 0.84rem; }
 
 .board {
+  --snack-bottom: max(8px, env(safe-area-inset-bottom));
   position: absolute; inset: 0; isolation: isolate; overflow: hidden;
-  padding: 0 env(safe-area-inset-right) max(14px, env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  padding: 0 env(safe-area-inset-right) calc(var(--snack-bottom) + 47px) env(safe-area-inset-left);
   background: #f3f1e9;
   background-image: linear-gradient(90deg, #555a6538 1px, transparent 1px), linear-gradient(#555a6538 1px, transparent 1px);
   background-size: 34px 34px;
@@ -101,6 +102,28 @@
 .board-slot.restricted::before { border-color: #a56069; background: #f1e5e2; }
 .board-slot.restricted .icon { visibility: hidden; }
 .board-slot.restricted::after { position: absolute; content: '×'; font-weight: 800; }
+.board-slot.skill-target::before { inset: 2px; opacity: 1; border: 2px dashed #376c51; background: #a6d8b22e; }
+.snack-tools { position: absolute; z-index: 4; bottom: var(--snack-bottom); left: max(8px, env(safe-area-inset-left)); }
+.snack-tools .snack-toggle { min-height: 41px; gap: 6px; color: var(--deep-blue); font-size: 0.85rem; }
+.snack-toggle img { width: 26px; height: 26px; object-fit: contain; }
+.snack-options, .snack-target {
+  position: absolute; bottom: calc(100% + 6px); left: 0; width: max-content;
+  max-width: calc(100vw - max(8px, env(safe-area-inset-left)) - max(8px, env(safe-area-inset-right)));
+  background: var(--sheet); border: 1px solid #7b91ba; border-radius: 6px 4px; box-shadow: 3px 3px 0 #43578625;
+}
+.snack-options {
+  width: 410px; max-height: max(95px, calc(100dvh - var(--battle-top-end, 80px) - var(--snack-bottom) - 47px));
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; overflow: auto; padding: 6px;
+}
+.snack-options .snack-skill {
+  display: grid; gap: 4px; justify-items: start; align-content: start; padding: 6px 7px;
+  text-align: left; font-size: 0.73rem; line-height: 1.25; white-space: normal; word-break: keep-all;
+}
+.snack-skill strong { color: var(--deep-blue); font-size: 0.79rem; }
+.snack-skill span small { display: block; margin-top: 3px; color: var(--muted); }
+.snack-skill .snack-skill-state { color: #2d6348; font-size: 0.69rem; }
+.snack-skill[aria-disabled='true'] .snack-skill-state { color: var(--muted); }
+.snack-target { padding: 5px 8px; font-size: 0.78rem; }
 .board-loading {
   display: grid; place-items: center; position: absolute; inset: 0; padding: 16px; text-align: center; color: var(--muted);
   font-size: 0.92rem; pointer-events: none;

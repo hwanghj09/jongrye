@@ -3,6 +3,7 @@ import {
   STUDENTS, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
 import { LUNCH_MENU_IDS, LUNCH_MENUS, studentStats, type Battle } from './game/battle';
+import { SNACK_SKILL_IDS, SNACK_SKILLS } from './game/snack-skills';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
 
 const paths = {
@@ -203,6 +204,22 @@ export function battlePage(battle: Battle, options: Options) {
         </section>
       </header>
       <div class="board-slots">${map.positions.map((_, index) => `<button type="button" data-action="slot" data-slot="${index}" class="board-slot" disabled aria-label="배치 지점 ${index + 1}">${icon('plus')}</button>`).join('')}</div>
+      <section class="snack-tools" aria-label="간식">
+        <button type="button" class="button snack-toggle" id="snack-toggle" data-action="snacks" aria-expanded="false" aria-controls="snack-options" disabled>
+          <img src="${art('snack-juice')}" alt=""><span id="snack-toggle-label">간식</span><strong id="snack-count">${battle.snacks.count}</strong>
+        </button>
+        <div class="snack-options" id="snack-options" role="group" aria-label="간식 스킬" hidden>
+          ${SNACK_SKILL_IDS.map((id) => {
+            const skill = SNACK_SKILLS[id];
+            return `<button type="button" class="button snack-skill" data-action="snack-skill" data-skill="${id}" aria-labelledby="skill-${id}" aria-describedby="skill-info-${id} skill-state-${id}">
+              <strong id="skill-${id}">${skill.name}</strong>
+              <span id="skill-info-${id}">${skill.effect}<small>간식 ${skill.cost} · 재사용 ${skill.cooldown}초</small></span>
+              <small class="snack-skill-state" id="skill-state-${id}"></small>
+            </button>`;
+          }).join('')}
+        </div>
+        <p class="snack-target" id="snack-target" role="status" hidden>필기 공유의 중심이 될 학생을 선택하세요.</p>
+      </section>
       <div class="tower-menu" id="tower-menu" role="group" aria-labelledby="tower-name" hidden></div>
       <div class="board-loading" id="board-loading" role="status">공책을 펼치는 중…</div>
       <div class="boss-meter" id="boss-meter" hidden><span role="status"></span><progress max="1" value="1" aria-label="보스 체력"></progress></div>

@@ -3,6 +3,7 @@ import {
   type DamageType, type EnemyId, type Point, type SnackId, type StudentId,
 } from '../data';
 import { SCHOOL_EVENTS } from './school-events';
+import { newSnackSkills, SNACK_SKILLS, SNACK_SKILL_IDS, SNACK_SUPPLY, TIMED_SNACK_SKILLS, type SnackSkillId, type SnackSkills } from './snack-skills';
 
 export interface Student {
   slot: number;
@@ -57,6 +58,7 @@ export interface Battle {
   spawnTime: number;
   preparation: number;
   lunch?: { menu?: LunchMenuId };
+  snacks: SnackSkills;
   nextEnemy: number;
   students: Student[];
   enemies: Enemy[];
@@ -79,6 +81,7 @@ export type BattleEvent =
   | { type: 'boss-warning' }
   | { type: 'schedule-warning' }
   | { type: 'countdown' }
+  | { type: 'snack-update' }
   | { type: 'class-start' }
   | { type: 'clear' }
   | { type: 'finish'; victory: boolean };
@@ -193,7 +196,7 @@ export function newBattle(chapter = 0, wave = 0): Battle {
   return {
     chapter, wave, mode: 'ready', hp: MAX_MORALE,
     coins: CHAPTERS[chapter].startingCoins + 200 * wave + (lunch ? LUNCH_BONUS.coins : 0),
-    lunch: lunch ? {} : undefined,
+    lunch: lunch ? {} : undefined, snacks: newSnackSkills(),
     spawnIndex: 0, spawnTime: 0, preparation: preparationSeconds(chapter, wave, lunch), nextEnemy: 1, students: [], enemies: [],
     soldiers: [], traps: [], nextSoldier: 1, defeated: 0, leaks: 0, loss: null,
   };
@@ -311,6 +314,58 @@ function isActive(battle: Battle): boolean {
   return battle.mode === 'ready' || battle.mode === 'wave';
 }
 
+export function snackSkillUnavailable(battle: Battle, id: SnackSkillId): string | undefined {
+  const cooldown = battle.snacks.cooldowns[id];
+  if (cooldown) return `대기 ${Math.ceil(cooldown)}초`;
+  if (!isActive(battle) || (id !== 'snackTime' && battle.mode !== 'wave')) return '전투 중 사용';
+  if (battle.snacks.count < SNACK_SKILLS[id].cost) return '간식 부족';
+  if (id === 'snackTime' && battle.hp === MAX_MORALE) return '정신력이 가득 참';
+  if (id === 'notes' && !battle.students.length) return '배치한 학생 필요';
+  if (id === 'deadline' && !battle.enemies.some((enemy) => enemy.kind === 'assignment' && enemy.hp > 0)) return '수행평가 등장 후 사용';
+}
+
+export function useSnackSkill(battle: Battle, id: SnackSkillId, slot?: number): boolean {
+  if (!SNACK_SKILL_IDS.includes(id) || snackSkillUnavailable(battle, id)) return false;
+  if (id === 'notes' && !battle.students.some((unit) => unit.slot === slot)) return false;
+  const { snacks } = battle;
+  if (id === 'snackTime') {
+    battle.hp = Math.min(MAX_MORALE, battle.hp + SNACK_SKILLS.snackTime.heal);
+  } else if (id === 'deadline') {
+    for (const enemy of battle.enemies) if (enemy.kind === 'assignment') enemy.age = 0;
+  } else {
+    snacks.active[id] = SNACK_SKILLS[id].duration;
+    if (id === 'notes') snacks.notesSlot = slot;
+  }
+  snacks.count -= SNACK_SKILLS[id].cost;
+  snacks.cooldowns[id] = SNACK_SKILLS[id].cooldown;
+  return true;
+}
+
+function tickSnackSkills(battle: Battle, seconds: number, events: BattleEvent[]) {
+  const { snacks } = battle;
+  let changed = false;
+  for (const id of SNACK_SKILL_IDS) {
+    const before = snacks.cooldowns[id];
+    if (!before) continue;
+    const time = Math.max(0, before - seconds);
+    snacks.cooldowns[id] = time || undefined;
+    if (Math.ceil(before) !== Math.ceil(time)) changed = true;
+  }
+  for (const id of TIMED_SNACK_SKILLS) {
+    const before = snacks.active[id];
+    if (!before) continue;
+    const time = Math.max(0, before - seconds);
+    snacks.active[id] = time || undefined;
+    if (Math.ceil(before) !== Math.ceil(time)) changed = true;
+    if (id === 'study') {
+      const { interval, coins } = SNACK_SKILLS.study;
+      battle.coins += (Math.ceil(before / interval) - Math.ceil(time / interval)) * coins;
+    }
+  }
+  if (!snacks.active.notes) delete snacks.notesSlot;
+  if (changed) events.push({ type: 'snack-update' });
+}
+
 export function deploy(battle: Battle, kind: StudentId, slot: number): boolean {
   const data = STUDENTS[kind];
   if (!isActive(battle) || !BASE_STUDENT_IDS.includes(kind) || !deploymentSlotAllowed(battle, slot) || battle.coins < data.price
@@ -394,7 +449,7 @@ function speed(enemy: Enemy, battle: Battle): number {
   const base = ENEMIES[enemy.kind].speed;
   if (isFinaleBoss(battle.chapter, battle.wave, enemy.kind)) return base * FINAL_EXAM_PHASES[enemy.phase - 1].speed;
   if (isExam(enemy.kind)) return base * [1, 1.22, 1.5][enemy.phase - 1];
-  const slow = enemy.slow > 0 ? 0.56 : 1;
+  const slow = battle.snacks.active.broadcast ? SNACK_SKILLS.broadcast.speed : enemy.slow > 0 ? 0.56 : 1;
   if (enemy.kind === 'assignment') return (base + Math.min(enemy.age * 3, 62)) * slow;
   if (enemy.kind === 'teacher' && enemy.hp <= enemy.maxHp * 0.45) return base * 1.3 * slow;
   return base * slow;
@@ -720,6 +775,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   }
   if (battle.mode !== 'wave') return [];
   const events: BattleEvent[] = [];
+  const enemySeconds = Math.max(0, seconds - (battle.snacks.active.extendedBreak ?? 0));
   const warned = hasScheduleWarning(battle);
   const finaleWarning = finalExamWarning(battle);
   const plan = currentPlan(battle);
@@ -739,13 +795,13 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   const moving = battle.enemies.length;
   for (let index = 0; index < moving; index++) {
     const enemy = battle.enemies[index];
-    enemy.age += seconds;
+    enemy.age += enemySeconds;
     const boosted = auraCenter && !isExam(enemy.kind)
       && within(auraCenter, pointOnPath(battle.chapter, enemy.distance), MIDTERM_AURA.radius);
     const urged = !isExam(enemy.kind) && escorts.some(({ enemy: escort, at }) => escort !== enemy
       && within(at, pointOnPath(battle.chapter, enemy.distance), ENEMIES.brash.radius));
     const speedBoost = Math.max(boosted ? MIDTERM_AURA.speedMultiplier : 1, urged ? ENEMIES.brash.speedMultiplier : 1);
-    const movingTime = Math.max(0, seconds - (enemy.stopped ?? 0));
+    const movingTime = Math.max(0, Math.min(enemySeconds, seconds - (enemy.stopped ?? 0)));
     enemy.distance += speed(enemy, battle) * movingTime * speedBoost;
     enemy.slow = Math.max(0, enemy.slow - seconds);
     if (enemy.stopped) enemy.stopped = Math.max(0, enemy.stopped - seconds);
@@ -765,8 +821,10 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
         return events;
       }
     } else if (isExam(enemy.kind) || enemy.kind === 'teacher' || enemy.kind === 'scold' || enemy.kind === 'record' || enemy.kind === 'schedule') {
-      enemy.ability -= seconds;
-      enemyAbility(battle, enemy, events);
+      if (enemySeconds > 0) {
+        enemy.ability -= enemySeconds;
+        enemyAbility(battle, enemy, events);
+      }
       if (enemy.kind === 'scold') suppression.push(pointOnPath(battle.chapter, enemy.distance));
     }
   }
@@ -776,6 +834,9 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   const { positions } = mapOfChapter(battle.chapter);
   const links = synergyLinks(battle);
   const lunchRate = battle.lunch?.menu === 'curry' ? LUNCH_MENUS.curry.rate : 1;
+  const focusRate = battle.snacks.active.focus ? SNACK_SKILLS.focus.rate : 1;
+  const notesSlot = battle.snacks.notesSlot;
+  const notesCenter = notesSlot === undefined ? undefined : positions[notesSlot];
   const music: Point[] = [];
   const leaders: Point[] = [];
   for (const student of battle.students) {
@@ -790,16 +851,19 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
     const suppressed = suppression.some((at) => within(at, point, ENEMIES.scold.radius));
     const encouraged = music.some((at) => at !== point && within(at, point, BROADCAST_RADIUS));
     const cheering = links.some((link) => link.id === 'cheer' && synergyApplies(link, student.slot, positions));
-    const rate = (suppressed ? ENEMIES.scold.attackRate : 1) * (encouraged ? 1.2 : 1) * (cheering ? synergyMultiplier('cheer', battle) : 1) * lunchRate;
+    const rate = (suppressed ? ENEMIES.scold.attackRate : 1) * (encouraged ? 1.2 : 1)
+      * (cheering ? synergyMultiplier('cheer', battle) : 1) * lunchRate * focusRate;
     student.cooldown = Math.max(0, student.cooldown - seconds * rate);
     if (student.stunned === 0 && student.cooldown === 0) {
       const led = leaders.some((at) => at !== point && within(at, point, 155));
       const allied = links.some((link) => link.id === 'alliance' && synergyApplies(link, student.slot, positions));
       const sugar = links.some((link) => link.id === 'sugar' && link.from === student.slot);
-      attack(battle, student, (led ? 1.2 : 1) * (allied ? synergyMultiplier('alliance', battle) : 1), sugar, events);
+      const notesPower = notesCenter && within(notesCenter, point, SNACK_SKILLS.notes.range) ? SNACK_SKILLS.notes.power : 1;
+      attack(battle, student, (led ? 1.2 : 1) * (allied ? synergyMultiplier('alliance', battle) : 1) * notesPower, sugar, events);
     }
   }
   if (battle.soldiers.length) moveSnacks(battle, seconds, links, events);
+  tickSnackSkills(battle, seconds, events);
   battle.enemies = battle.enemies.filter((enemy) => enemy.hp > 0);
   if (warned !== hasScheduleWarning(battle)) events.push({ type: 'schedule-warning' });
   if (finaleWarning !== finalExamWarning(battle)) events.push({ type: 'boss-warning' });
@@ -817,6 +881,9 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       battle.hp = Math.min(MAX_MORALE, battle.hp + 5);
       for (const student of battle.students) student.stunned = 0;
       battle.wave += 1;
+      const vendor = battle.students.some((unit) => snackProfile(studentKind(unit)));
+      const snackReward = SNACK_SUPPLY.stage + (vendor ? SNACK_SUPPLY.vendor : 0) + (battle.wave === LUNCH_WAVE ? SNACK_SUPPLY.lunch : 0);
+      battle.snacks.count = Math.min(SNACK_SUPPLY.capacity, battle.snacks.count + snackReward);
       if (battle.wave === LUNCH_WAVE) {
         battle.lunch = {};
         battle.coins += LUNCH_BONUS.coins;
