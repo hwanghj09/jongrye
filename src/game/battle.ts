@@ -228,7 +228,7 @@ export function newBattle(chapter = 0, wave = 0, research: Research = {}): Battl
   };
 }
 
-export function currentPlan(battle: Battle) {
+export function currentPlan(battle: Pick<Battle, 'chapter' | 'wave'>) {
   return spawnPlans[battle.chapter][battle.wave];
 }
 

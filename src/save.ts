@@ -3,7 +3,6 @@ import {
   SNACK_IDS, CHAPTERS, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
 } from './data';
 import { currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, isVacationStage, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, VACATION_PLAN_IDS, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
-import { SCHOOL_EVENTS } from './game/school-events';
 import { maxMorale, RESEARCH, RESEARCH_IDS, researchUnlock, type Research } from './game/research';
 import { newSnackSkills, SNACK_SKILL_IDS, SNACK_SKILLS, SNACK_SUPPLY, TIMED_SNACK_SKILLS } from './game/snack-skills';
 
@@ -160,7 +159,8 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
   const wave = battle.wave;
   const slots = mapOfChapter(chapter).positions.length;
   const length = pathLength(chapter);
-  const maxSpawnTime = CHAPTERS[chapter].waves[wave].schoolEvent === 'nightStudy' ? 4 * SCHOOL_EVENTS.nightStudy.spawnDelay : 4;
+  const plan = currentPlan({ chapter, wave });
+  const maxSpawnTime = Math.max(4, ...plan.map(({ delay }) => delay));
   const research = parseResearch(battle.research);
   if ((battle.mode !== 'ready' && battle.mode !== 'wave') || battle.loss !== null
     || !integer(battle.hp, 1, maxMorale(research)) || !integer(battle.coins, 0, 100_000)
@@ -213,7 +213,7 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
     mode: battle.mode, hp: battle.hp, coins: battle.coins, spawnIndex: battle.spawnIndex, spawnTime: battle.spawnTime,
     nextEnemy: battle.nextEnemy, defeated: battle.defeated, leaks: battle.leaks,
   };
-  return restored.spawnIndex <= currentPlan(restored).length ? restored : null;
+  return restored.spawnIndex <= plan.length ? restored : null;
 }
 
 function migrateResume(resume: Record<string, unknown> | undefined, cleared: number, unlocked: StudentId[]): Save['resume'] {

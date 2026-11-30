@@ -249,6 +249,7 @@ interface Chapter {
 }
 
 export const CHAPTERS: readonly Chapter[] = CAMPAIGN_STEPS.map((step) => {
+  const spacing: Readonly<Partial<Record<number, number>>> = 'spawnSpacing' in step ? step.spawnSpacing : {};
   const waves = step.rounds.flatMap(([missionNumber, periods]) => {
     const mission = LEGACY_MISSIONS[missionNumber - 1];
     return periods.map((period) => ({
@@ -256,11 +257,16 @@ export const CHAPTERS: readonly Chapter[] = CAMPAIGN_STEPS.map((step) => {
       finale: mission.finale && period === mission.waves.length,
       legacyMission: missionNumber - 1, legacyWave: period - 1,
     }));
+  }).map((wave, index) => {
+    const factor = spacing[index + 1];
+    if (factor === undefined) return wave;
+    const groups = wave.groups.map(([kind, count, delay]) => [kind, count, delay * factor] as const);
+    return { ...wave, groups };
   });
   return {
     title: step.title, story: step.story, map: step.map, waves,
     vacation: 'vacation' in step && step.vacation,
-    startingCoins: LEGACY_MISSIONS[waves[0].legacyMission].startingCoins,
+    startingCoins: 'startingCoins' in step ? step.startingCoins : LEGACY_MISSIONS[waves[0].legacyMission].startingCoins,
     reward: LEGACY_MISSIONS[waves[waves.length - 1].legacyMission].reward,
   };
 });
