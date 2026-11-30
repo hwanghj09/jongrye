@@ -1,8 +1,9 @@
-import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
-import { deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, upgradeCost, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
+import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfChapter, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
+import { currentWave, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, upgradeCost, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
+import { SCHOOL_EVENTS } from './school-events';
 
 interface Controls {
   ready: boolean;
@@ -49,6 +50,9 @@ export class BattleHud {
   private readonly preview: HTMLElement;
   private readonly waveNames: HTMLElement;
   private readonly waveNotice: HTMLElement;
+  private readonly eventBox: HTMLElement;
+  private readonly eventName: HTMLElement;
+  private readonly eventRule: HTMLElement;
   private readonly lunchBox: HTMLElement;
   private readonly lunchTitle: HTMLElement;
   private readonly lunchStatus: HTMLElement;
@@ -68,8 +72,8 @@ export class BattleHud {
   private detailKey = '';
   private layout?: BoardLayout;
 
-  constructor(root: HTMLElement, stage: number) {
-    this.positions = mapOfStage(stage).positions;
+  constructor(root: HTMLElement, chapter: number) {
+    this.positions = mapOfChapter(chapter).positions;
     const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
     this.morale = find('#morale');
     this.coins = find('#field-coins');
@@ -80,6 +84,9 @@ export class BattleHud {
     this.preview = find('#wave-preview');
     this.waveNames = find('#wave-names');
     this.waveNotice = find('#wave-notice');
+    this.eventBox = find('#school-event');
+    this.eventName = find('#school-event strong');
+    this.eventRule = find('#school-event span');
     this.lunchBox = find('#lunch-box');
     this.lunchTitle = find('#lunch-title');
     this.lunchStatus = find('#lunch-status');
@@ -134,10 +141,10 @@ export class BattleHud {
   }
 
   update(battle: Battle, controls: Controls) {
-    const total = STAGES[battle.stage].waves.length;
+    const total = CHAPTERS[battle.chapter].waves.length;
     this.morale.textContent = String(battle.hp);
     this.coins.textContent = battle.coins.toLocaleString('ko-KR');
-    this.period.textContent = `${battle.wave + 1}교시 / ${total}`;
+    this.period.textContent = `${battle.wave + 1}스테이지 / ${total}`;
     const bossWarning = finalExamWarning(battle);
     const disrupted = hasScheduleWarning(battle) || Boolean(bossWarning);
     this.dots.forEach((dot, index) => {
@@ -155,6 +162,12 @@ export class BattleHud {
       .concat(hidden ? ['미공개 1종'] : []).join('\n');
     if (this.preview.title !== details) this.preview.title = details;
     this.preview.classList.toggle('is-warning', disrupted);
+    const eventId = currentWave(battle).schoolEvent;
+    this.eventBox.hidden = !eventId;
+    if (eventId && this.eventName.textContent !== SCHOOL_EVENTS[eventId].name) {
+      this.eventName.textContent = SCHOOL_EVENTS[eventId].name;
+      this.eventRule.textContent = SCHOOL_EVENTS[eventId].rule;
+    }
     this.countdown.hidden = battle.mode !== 'ready';
     this.countdown.disabled = !controls.ready || this.countdown.hidden;
     if (!this.countdown.hidden) this.seconds.textContent = `${Math.ceil(battle.preparation)}초`;
@@ -180,7 +193,7 @@ export class BattleHud {
     this.slots.forEach((slot, index) => {
       const unit = bySlot.get(index);
       const placing = controls.placementSlot === index;
-      const restricted = controls.ready && !unit && !deploymentSlotAllowed(battle.stage, index);
+      const restricted = controls.ready && !unit && !deploymentSlotAllowed(battle, index);
       slot.disabled = !controls.ready || restricted;
       slot.classList.toggle('restricted', restricted);
       slot.classList.toggle('occupied', Boolean(unit));
@@ -219,7 +232,7 @@ export class BattleHud {
       this.bossHealth.value = exam.hp / exam.maxHp;
       const name = ENEMIES[exam.kind].name;
       const phase = exam.kind === 'exam' ? MIDTERM_PHASES[exam.phase - 1]
-        : isFinaleBoss(battle.stage, exam.kind) ? FINAL_EXAM_PHASES[exam.phase - 1] : undefined;
+        : isFinaleBoss(battle.chapter, battle.wave, exam.kind) ? FINAL_EXAM_PHASES[exam.phase - 1] : undefined;
       const label = phase ? `${name} · ${phase.name}` : name;
       if (this.bossName.textContent !== label) {
         this.bossName.textContent = label;
@@ -237,7 +250,7 @@ export class BattleHud {
     const effects = unit ? [...new Set(synergyLinks(battle).filter((link) => synergyApplies(link, unit.slot, this.positions)).map((link) => link.id))] : [];
     const previous = this.detailSlot;
     this.detailSlot = unit?.slot ?? null;
-    const key = unit ? `${unit.slot}:${unit.kind}:${unit.level}:${unit.specialization ?? ''}:${effects.join(',')}` : '';
+    const key = unit ? `${unit.slot}:${unit.kind}:${unit.level}:${unit.specialization ?? ''}:${effects.map((id) => `${id}+${synergyBonus(id, battle)}`).join(',')}` : '';
     const changed = key !== this.detailKey;
     const wasFocused = changed && this.detail.contains(document.activeElement);
     if (changed) {
@@ -270,7 +283,7 @@ export class BattleHud {
       this.detail.innerHTML = `
         <p class="tower-name" id="tower-name"><strong>${name}</strong> <small>${level}</small></p>
         ${towerStats(unit, canUpgrade)}
-        ${effects.map((id) => `<p class="tower-synergy"><strong>${SYNERGIES[id].name}</strong> · ${SYNERGIES[id].effect} +${synergyBonus(id, battle.stage)}%</p>`).join('')}
+        ${effects.map((id) => `<p class="tower-synergy"><strong>${SYNERGIES[id].name}</strong> · ${SYNERGIES[id].effect} +${synergyBonus(id, battle)}%</p>`).join('')}
         ${promotionActions ? `<div class="tower-promotions">${promotionActions}</div>` : ''}
         <div class="tower-actions">${upgradeAction}<button type="button" class="text-button" data-action="sell">판매 +${sellValue(unit)}</button></div>`;
     }

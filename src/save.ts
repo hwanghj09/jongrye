@@ -1,8 +1,8 @@
 import {
-  BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, isFinaleBoss, MAP_HEIGHT, MAP_WIDTH, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
-  SNACK_IDS, STAGES, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
+  BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, isFinaleBoss, LEGACY_MISSIONS, MAP_HEIGHT, MAP_WIDTH, mapOfChapter, MAX_MORALE, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
+  SNACK_IDS, CHAPTERS, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
 } from './data';
-import { currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, LUNCH_MENU_IDS, LUNCH_WAVE, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
+import { currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
 import { SCHOOL_EVENTS } from './game/school-events';
 
 const KEY = 'jongrye.save.v1';
@@ -18,13 +18,14 @@ export type Volume = 'master' | 'music' | 'effects';
 export type Options = Record<Volume, number> & { muted: boolean; keys: Record<Shortcut, string> };
 
 export interface Save {
-  version: 1;
+  version: 2;
   coins: number;
   unlocked: StudentId[];
   seen: EnemyId[];
   cleared: number;
   stars: number[];
-  resume: { stage: number; battle: Battle | null } | null;
+  midtermCleared: boolean;
+  resume: { chapter: number; battle: Battle | null } | null;
   options: Options;
 }
 
@@ -49,8 +50,8 @@ export function canBind(code: string): boolean {
 
 function blank(): Save {
   return {
-    version: 1, coins: STARTING_COINS, unlocked: BASE_STUDENT_IDS.filter((kind) => studentUnlocked(kind, [])), seen: [],
-    cleared: 0, stars: STAGES.map(() => 0), resume: null,
+    version: 2, coins: STARTING_COINS, unlocked: BASE_STUDENT_IDS.filter((kind) => studentUnlocked(kind, [])), seen: [],
+    cleared: 0, stars: CHAPTERS.map(() => 0), midtermCleared: false, resume: null,
     options: { master: 85, music: 62, effects: 78, muted: false, keys: defaultKeys() },
   };
 }
@@ -95,10 +96,10 @@ function validSoldier(value: unknown, students: Student[]): value is SnackSoldie
     && number(troop.cooldown, 0, 1);
 }
 
-function validEnemy(value: unknown, length: number, slots: number, stage: number): value is Enemy {
+function validEnemy(value: unknown, length: number, slots: number, chapter: number, wave: number): value is Enemy {
   const enemy = object(value);
   if (!enemy || !validId(enemy.kind, ENEMY_IDS)) return false;
-  const finale = isFinaleBoss(stage, enemy.kind);
+  const finale = isFinaleBoss(chapter, wave, enemy.kind);
   const mark = object(enemy.mark);
   return integer(enemy.id, 1, 10_000)
     && number(enemy.maxHp, 1, 100_000) && number(enemy.hp, 1, enemy.maxHp)
@@ -118,18 +119,19 @@ function validTrap(value: unknown, students: Student[], length: number): value i
     && number(trap.remaining, Number.MIN_VALUE, PROMOTION_EFFECTS.trapLifetime);
 }
 
-function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Battle | null {
+function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Battle | null {
   const battle = object(value);
-  const slots = mapOfStage(stage).positions.length;
-  const length = pathLength(stage);
-  const maxSpawnTime = STAGES[stage].schoolEvent === 'nightStudy' ? 4 * SCHOOL_EVENTS.nightStudy.spawnDelay : 4;
-  if (!battle || battle.stage !== stage || !integer(battle.wave, 0, STAGES[stage].waves.length - 1)
-    || (battle.mode !== 'ready' && battle.mode !== 'wave') || battle.loss !== null
+  if (!battle || battle.chapter !== chapter || !integer(battle.wave, 0, CHAPTERS[chapter].waves.length - 1)) return null;
+  const wave = battle.wave;
+  const slots = mapOfChapter(chapter).positions.length;
+  const length = pathLength(chapter);
+  const maxSpawnTime = CHAPTERS[chapter].waves[wave].schoolEvent === 'nightStudy' ? 4 * SCHOOL_EVENTS.nightStudy.spawnDelay : 4;
+  if ((battle.mode !== 'ready' && battle.mode !== 'wave') || battle.loss !== null
     || !integer(battle.hp, 1, MAX_MORALE) || !integer(battle.coins, 0, 100_000)
     || !integer(battle.spawnIndex, 0, 100) || !number(battle.spawnTime, -1000, maxSpawnTime)
     || !integer(battle.nextEnemy, 1, 10_001) || !integer(battle.defeated, 0, 10_000) || !integer(battle.leaks, 0, 10_000)
     || !Array.isArray(battle.students) || battle.students.length > slots || !battle.students.every((unit): unit is Student => validStudent(unit, slots))
-    || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every((enemy): enemy is Enemy => validEnemy(enemy, length, slots, stage))) return null;
+    || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every((enemy): enemy is Enemy => validEnemy(enemy, length, slots, chapter, wave))) return null;
 
   if (new Set(battle.students.map((unit) => unit.slot)).size !== battle.students.length
     || battle.students.some((unit) => !BASE_STUDENT_IDS.includes(unit.kind) && !unlocked.includes(unit.kind))
@@ -137,9 +139,9 @@ function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Batt
     || battle.enemies.some((enemy) => enemy.id >= (battle.nextEnemy as number))
     || (battle.mode === 'ready' && (battle.spawnIndex !== 0 || battle.enemies.length !== 0))) return null;
 
-  const savedLunch = battle.wave === LUNCH_WAVE ? object(battle.lunch) : undefined;
+  const savedLunch = object(battle.lunch);
   const lunch = savedLunch && (validId(savedLunch.menu, LUNCH_MENU_IDS) ? { menu: savedLunch.menu } : {});
-  const limit = preparationSeconds(battle.wave, Boolean(lunch), stage);
+  const limit = preparationSeconds(chapter, wave, Boolean(lunch));
   const preparation = battle.mode === 'ready' ? (number(battle.preparation, 0, limit) ? battle.preparation : limit) : 0;
   const students = battle.students.map(({ slot, kind, level, cooldown, stunned, specialization, snackCursor }) => ({
     slot, kind, level, cooldown, stunned, ...(specialization ? { specialization } : {}),
@@ -165,24 +167,52 @@ function parseBattle(value: unknown, stage: number, unlocked: StudentId[]): Batt
     }
   }
   const enemies = battle.enemies.map((enemy) => {
-    if (!isFinaleBoss(stage, enemy.kind)) return enemy;
+    if (!isFinaleBoss(chapter, wave, enemy.kind)) return enemy;
     const phase = finalExamPhase(enemy.hp, enemy.maxHp);
     return phase === enemy.phase ? enemy : { ...enemy, phase, ability: FINAL_EXAM_TRANSITION };
   });
-  const restored = { ...battle, preparation, lunch, students, soldiers, traps, nextSoldier, enemies } as unknown as Battle;
+  const restored: Battle = {
+    chapter, wave, preparation, lunch, students, soldiers, traps, nextSoldier, enemies, loss: null,
+    mode: battle.mode, hp: battle.hp, coins: battle.coins, spawnIndex: battle.spawnIndex, spawnTime: battle.spawnTime,
+    nextEnemy: battle.nextEnemy, defeated: battle.defeated, leaks: battle.leaks,
+  };
   return restored.spawnIndex <= currentPlan(restored).length ? restored : null;
+}
+
+function migrateResume(resume: Record<string, unknown> | undefined, cleared: number, unlocked: StudentId[]): Save['resume'] {
+  if (!resume && cleared === 0) return null;
+  const oldMission = integer(resume?.stage, 0, Math.min(cleared, LEGACY_MISSIONS.length - 1)) ? resume.stage : cleared;
+  const mission = LEGACY_MISSIONS[oldMission];
+  const snapshot = object(resume?.battle);
+  const oldWave = mission && snapshot?.stage === oldMission && integer(snapshot.wave, 0, mission.waves.length - 1)
+    ? snapshot.wave : 0;
+  for (const [chapter, entry] of CHAPTERS.entries()) {
+    const wave = entry.waves.findIndex((round) => round.legacyMission > oldMission
+      || (round.legacyMission === oldMission && round.legacyWave >= oldWave));
+    if (wave < 0) continue;
+    const round = entry.waves[wave];
+    const compatible = round.legacyMission === oldMission && round.legacyWave === oldWave
+      && snapshot?.stage === oldMission && entry.map === mission?.map;
+    const battle = compatible ? parseBattle({ ...snapshot, chapter, wave }, chapter, unlocked) : null;
+    return { chapter, battle: battle ?? (wave > 0 ? newBattle(chapter, wave) : null) };
+  }
+  return null;
 }
 
 export function loadSave(): Save {
   const result = blank();
   try {
     const source = object(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
-    if (!source || source.version !== 1) return result;
+    if (!source || (source.version !== 1 && source.version !== 2)) return result;
+    const legacy = source.version === 1;
     if (integer(source.coins, 0, 100_000)) result.coins = source.coins;
-    if (integer(source.cleared, 0, STAGES.length)) result.cleared = source.cleared;
+    const recordedClears = integer(source.cleared, 0, legacy ? LEGACY_MISSIONS.length : CHAPTERS.length) ? source.cleared : 0;
+    result.cleared = legacy ? CHAPTERS.filter((chapter) => chapter.waves.at(-1)!.legacyMission < recordedClears).length : recordedClears;
+    result.midtermCleared = legacy ? recordedClears >= 3 : source.midtermCleared === true;
     const stars = Array.isArray(source.stars) ? source.stars : [];
     for (let stage = 0; stage < result.cleared; stage++) {
-      result.stars[stage] = integer(stars[stage], 1, 3) ? stars[stage] : 1;
+      const rating = stars[legacy ? CHAPTERS[stage].waves.at(-1)!.legacyMission : stage];
+      result.stars[stage] = integer(rating, 1, 3) ? rating : 1;
     }
     if (Array.isArray(source.unlocked)) {
       const unlocked = new Set([...result.unlocked, ...source.unlocked.filter((id) => validId(id, SHOP_STUDENT_IDS))]);
@@ -192,11 +222,10 @@ export function loadSave(): Save {
     }
     if (Array.isArray(source.seen)) result.seen = [...new Set(source.seen.filter((id) => validId(id, ENEMY_IDS)))];
     const resume = object(source.resume);
-    if (resume && integer(resume.stage, 0, STAGES.length - 1)) {
-      result.resume = { stage: resume.stage, battle: parseBattle(resume.battle, resume.stage, result.unlocked) };
-    } else if (source.resume === null && result.cleared > 0 && result.cleared < STAGES.length) {
-      // Older releases saved a null resume after the final stage.
-      result.resume = { stage: result.cleared, battle: null };
+    if (legacy) {
+      result.resume = migrateResume(resume, recordedClears, result.unlocked);
+    } else if (resume && integer(resume.chapter, 0, Math.min(result.cleared, CHAPTERS.length - 1))) {
+      result.resume = { chapter: resume.chapter, battle: parseBattle(resume.battle, resume.chapter, result.unlocked) };
     }
 
     const options = object(source.options);

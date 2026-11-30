@@ -1,4 +1,4 @@
-import type { BattleMap, Point, SpawnGroup, Stage } from '../data';
+import type { BattleMap, CampaignMission, Point, SpawnGroup } from '../data';
 import type { SchoolEventId } from './school-events';
 
 type Pair = readonly [number, number];
@@ -60,15 +60,50 @@ export const CAMPUS_MAPS = {
   ]),
 };
 
-export const CHAPTERS = [
-  { number: 1, firstStage: 1, title: '새로운 학기의 시작', story: '첫 교시 종이 울리자 공책 구석의 교과서가 일어섰다. 학생들은 책상 사이에 임시 방어선을 긋고, 밀려드는 교과서와 수행평가를 막기로 했다.' },
-  { number: 2, firstStage: 3, title: '중간고사 전쟁', story: '복도 쪽으로 가던 종이 행렬이 교실 한가운데서 거대한 시험지로 뭉쳤다. 마지막 교시까지 자리를 지켜야 교실 밖으로 나갈 수 있다.' },
-  { number: 3, firstStage: 4, title: '학교의 역습', story: '복도에서 중장갑 선생님이 책더미를 들고 나타났다. 학생 연합은 도서관으로 이어지는 길을 지키며 책장 사이를 지나갈 틈을 만든다.' },
-  { number: 4, firstStage: 9, title: '점심시간 소동', story: '급식실 문이 열리자 과제 더미가 식판 줄에 합류했다. 학생들은 배식대 사이에 자리를 나누고, 줄을 따라 들어오는 적을 차례로 막는다.' },
-  { number: 5, firstStage: 13, title: '모의고사 주간', story: '과학실에 남아 있던 실험 보고서를 따라 시험장으로 향한다. 모의 기말고사를 막고 나면 학교 전체를 뒤덮은 학업 군단의 이동 경로를 알아낼 수 있다.' },
-  { number: 6, firstStage: 21, title: '기록되는 모든 순간', story: '컴퓨터실 모니터에 교내 방어선이 하나씩 나타났다. 기록이 있는 교무실까지 도달해 흩어져 있던 학생들을 다시 모아야 한다.' },
-  { number: 7, firstStage: 27, title: '무너진 시간표', story: '교무실 벽의 시간표가 떨어지자 교시마다 다른 적이 운동장으로 몰려왔다. 운동장을 건너는 동안 각 방어선이 끊기지 않게 자리를 잡는다.' },
-  { number: 8, firstStage: 35, title: '최후의 종례', story: '공책에 그려 놓은 모든 방어선이 시험장으로 이어졌다. 마지막 시험지를 막으면 한 학기를 끝내는 종이 울린다.' },
+const fullDay = [1, 2, 3, 4, 5, 6, 7] as const;
+
+// Keep the source mission and period numbers stable for version 1 saves.
+export const CAMPAIGN_STEPS = [
+  {
+    title: '새로운 학기의 시작', map: 'classroom',
+    story: '첫 종이 울리자 공책 구석의 교과서가 일어섰다. 책상 사이에 방어선을 긋고 교실을 지킨다.',
+    rounds: [[1, fullDay], [2, fullDay]],
+  },
+  {
+    title: '중간고사 전쟁', map: 'corridor',
+    story: '교실에서 빠져나간 종이 행렬이 복도에서 거대한 중간고사 시험지로 뭉쳤다. 도서관으로 가는 길을 열어야 한다.',
+    rounds: [[3, fullDay], [4, fullDay]],
+  },
+  {
+    title: '학교의 역습', map: 'library',
+    story: '선생님들이 책더미를 들고 도서관을 막았다. 책장 사이에 자리를 잡아 쏟아지는 과제를 막는다.',
+    rounds: [[5, [1, 3, 5, 7]], [6, [2, 4, 7]], [7, [1, 3, 7]], [8, [1, 3, 5, 7]]],
+  },
+  {
+    title: '점심시간 소동', map: 'canteen',
+    story: '급식실 문이 열리자 과제 더미가 식판 줄에 합류했다. 배식대 사이에 자리를 나누고 줄을 따라 들어오는 적을 막는다.',
+    rounds: [[9, [1, 3, 4, 7]], [10, [2, 4, 7]], [11, [1, 3, 7]], [12, [2, 4, 6, 7]]],
+  },
+  {
+    title: '모의고사 주간', map: 'lab',
+    story: '과학실의 실험 보고서에서 모의고사 시험지가 솟아올랐다. 실험대 사이를 지켜 다음 구역으로 가는 단서를 찾는다.',
+    rounds: [[13, [1, 2, 4, 7]], [14, [1, 4]], [15, [7]], [16, [1, 7]], [17, [5]], [18, [6]], [19, [5]], [20, [6, 7]]],
+  },
+  {
+    title: '기록되는 모든 순간', map: 'computerLab',
+    story: '컴퓨터실 모니터에 교내 방어선이 하나씩 나타났다. 파일을 백업하고 다른 학생들과 다시 연락해야 한다.',
+    rounds: [[21, [1, 2, 3, 7]], [22, [4, 6]], [23, [2, 7]], [24, [1, 7]], [25, [1, 2, 6]], [26, [6]]],
+  },
+  {
+    title: '무너진 시간표', map: 'field',
+    story: '떨어진 시간표를 따라 여러 적이 운동장으로 몰려왔다. 트랙을 건너는 동안 시험장으로 향하는 길을 지킨다.',
+    rounds: [[27, [1, 3]], [28, [1, 7]], [29, [3]], [30, [1, 4, 7]], [31, [6]], [32, [6, 7]], [33, [3]], [34, [5, 7]]],
+  },
+  {
+    title: '최후의 종례', map: 'examHall',
+    story: '공책에 그려 놓은 모든 방어선이 시험장으로 이어졌다. 마지막 시험지를 막으면 한 학기를 끝내는 종이 울린다.',
+    rounds: [[35, [2, 6]], [36, [4, 7]], [37, [5]], [38, [3, 7]], [39, [4, 7]], [40, [1, 3, 5, 6, 7]]],
+  },
 ] as const;
 
 const formations = {
@@ -152,7 +187,7 @@ const missions: readonly Mission[] = [
   ['최후의 종례', 'examHall', 1_460, 1.48, ['lecture', 'stacks', 'deadline', 'pursuit', 'staff', 'siege', 'lastBell']],
 ];
 
-export const CAMPAIGN_EXPANSION: readonly Stage[] = missions.map(([title, map, startingCoins, enemyHealth, plan, schoolEvent], stage) => ({
+export const CAMPAIGN_EXPANSION: readonly CampaignMission[] = missions.map(([title, map, startingCoins, enemyHealth, plan, schoolEvent], stage) => ({
   title, map, startingCoins, enemyHealth, schoolEvent,
   finale: plan[6] === 'lastBell',
   reward: 280 + 15 * stage,

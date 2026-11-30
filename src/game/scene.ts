@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import {
-  art, ENEMIES, ENEMY_IDS, isExam, mapOfStage, MAP_HEIGHT, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, SNACK_IDS, STAGES,
+  art, ENEMIES, ENEMY_IDS, isExam, mapOfChapter, MAP_HEIGHT, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, SNACK_IDS, CHAPTERS,
   STUDENT_IDS, STUDENTS, studentTexture, type Point,
 } from '../data';
 import { ASSIGNMENT_URGENT_AGE, MIDTERM_AURA, pathLength, pointOnPath, snackProfile, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent } from './battle';
@@ -33,9 +33,9 @@ function edge(path: readonly Point[], side: 1 | -1): Point[] {
   });
 }
 
-function drawNotebook(canvas: Phaser.GameObjects.Graphics, stage: number) {
-  const { path } = mapOfStage(stage);
-  const map = STAGES[stage].map;
+function drawNotebook(canvas: Phaser.GameObjects.Graphics, chapter: number) {
+  const { path } = mapOfChapter(chapter);
+  const map = CHAPTERS[chapter].map;
   const random = new Phaser.Math.RandomDataGenerator([`${map}-1`]);
   const a = edge(path, 1);
   const b = edge(path, -1);
@@ -63,9 +63,9 @@ function drawNotebook(canvas: Phaser.GameObjects.Graphics, stage: number) {
     canvas.lineStyle(1.3, graphite, 0.69).strokePoints(hand);
   }
 
-  for (let distance = 165; distance < pathLength(stage) - 90; distance += 228) {
-    const p = pointOnPath(stage, distance);
-    const next = pointOnPath(stage, distance + 12);
+  for (let distance = 165; distance < pathLength(chapter) - 90; distance += 228) {
+    const p = pointOnPath(chapter, distance);
+    const next = pointOnPath(chapter, distance + 12);
     const x = (next.x - p.x) / 12;
     const y = (next.y - p.y) / 12;
     canvas.lineStyle(1.8, 0x8e3e40, 0.31);
@@ -203,7 +203,7 @@ function drawDesks(canvas: Phaser.GameObjects.Graphics, desks = [
 export function mountBattle(element: HTMLElement, battle: Battle, view: BattleView): () => void {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const step = 1 / 45;
-  const { positions } = mapOfStage(battle.stage);
+  const { positions } = mapOfChapter(battle.chapter);
   const board = element.parentElement!;
   const topBar = board.querySelector<HTMLElement>('.battle-top')!;
 
@@ -230,28 +230,32 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
 
     create() {
       this.map = this.add.graphics();
-      drawNotebook(this.map, battle.stage);
+      drawNotebook(this.map, battle.chapter);
       this.rings = this.add.graphics().setDepth(1);
       this.effects = this.add.graphics().setDepth(5);
       this.resizeBoard();
       this.scale.on(Phaser.Scale.Events.RESIZE, this.resizeBoard, this);
       const headerResize = new ResizeObserver(() => this.resizeBoard());
       headerResize.observe(topBar);
-      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-        this.scale.off(Phaser.Scale.Events.RESIZE, this.resizeBoard, this);
+      const stopResizing = () => {
+        this.scale?.off(Phaser.Scale.Events.RESIZE, this.resizeBoard, this);
         headerResize.disconnect();
-      });
+      };
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, stopResizing);
+      this.events.once(Phaser.Scenes.Events.DESTROY, stopResizing);
       view.ready();
     }
 
     private resizeBoard() {
+      const camera = this.cameras?.main;
+      if (!element.isConnected || !camera) return;
       const bounds = element.getBoundingClientRect();
       const top = topBar.getBoundingClientRect().bottom - bounds.top + 7;
       board.style.setProperty('--battle-top-end', `${top}px`);
       const bottom = Number.parseFloat(getComputedStyle(board).paddingBottom);
       this.layout = boardLayout(bounds.width, bounds.height, top, bottom);
       const { scaleX, scaleY, portrait } = this.layout;
-      this.cameras.main.setOrigin(0, 0).setZoom(scaleX, scaleY).setScroll(0, -top / scaleY);
+      camera.setOrigin(0, 0).setZoom(scaleX, scaleY).setScroll(0, -top / scaleY);
       this.map.setPosition(portrait ? MAP_HEIGHT : 0, 0).setRotation(portrait ? Math.PI / 2 : 0);
       view.layout(this.layout);
     }
@@ -377,14 +381,14 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
 
       this.drawSoldiers(rings);
       for (const trap of battle.traps) {
-        const { x, y } = orientPoint(pointOnPath(battle.stage, trap.distance), this.layout);
+        const { x, y } = orientPoint(pointOnPath(battle.chapter, trap.distance), this.layout);
         rings.fillStyle(0xf4edd8, 0.94).fillCircle(x, y, 10);
         rings.lineStyle(1.6, STUDENTS.prankMaster.color, 0.86).strokeCircle(x, y, 10);
         rings.lineBetween(x - 4, y - 4, x + 4, y + 4).lineBetween(x + 4, y - 4, x - 4, y + 4);
       }
       const activeEnemies = new Set<number>();
       for (const enemy of battle.enemies) {
-        const { x, y } = orientPoint(pointOnPath(battle.stage, enemy.distance), this.layout);
+        const { x, y } = orientPoint(pointOnPath(battle.chapter, enemy.distance), this.layout);
         const boss = isExam(enemy.kind);
         const urgent = enemy.kind === 'assignment' && enemy.age >= ASSIGNMENT_URGENT_AGE;
         const skin = urgent ? 'assignment-urgent' : enemy.kind === 'exam' && enemy.phase > 1 ? 'exam-rage' : enemy.kind;

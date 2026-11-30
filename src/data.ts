@@ -1,4 +1,4 @@
-import { CAMPUS_MAPS, CAMPAIGN_EXPANSION } from './game/campaign';
+import { CAMPUS_MAPS, CAMPAIGN_EXPANSION, CAMPAIGN_STEPS } from './game/campaign';
 import type { SchoolEventId } from './game/school-events';
 
 export const STUDENTS = {
@@ -167,7 +167,7 @@ const MAPS = {
 export type SpawnGroup = readonly [enemy: EnemyId, count: number, delay: number];
 type Wave = { groups: readonly SpawnGroup[]; bonus: number };
 
-export interface Stage {
+export interface CampaignMission {
   title: string;
   map: keyof typeof MAPS;
   startingCoins: number;
@@ -178,7 +178,7 @@ export interface Stage {
   waves: readonly Wave[];
 }
 
-export const STAGES: readonly Stage[] = [
+export const LEGACY_MISSIONS: readonly CampaignMission[] = [
   {
     title: '교실 방어전', map: 'classroom', startingCoins: 350, reward: 110, enemyHealth: 1,
     waves: [
@@ -230,12 +230,45 @@ export const STAGES: readonly Stage[] = [
   ...CAMPAIGN_EXPANSION,
 ];
 
-export function mapOfStage(stage: number): BattleMap {
-  return MAPS[STAGES[stage].map];
+interface ChapterWave extends Wave {
+  enemyHealth: number;
+  finale?: boolean;
+  schoolEvent?: SchoolEventId;
+  legacyMission: number;
+  legacyWave: number;
 }
 
-export function isFinaleBoss(stage: number, kind: EnemyId): boolean {
-  return kind === 'finalExam' && STAGES[stage].finale === true;
+interface Chapter {
+  title: string;
+  story: string;
+  map: keyof typeof MAPS;
+  startingCoins: number;
+  reward: number;
+  waves: readonly ChapterWave[];
+}
+
+export const CHAPTERS: readonly Chapter[] = CAMPAIGN_STEPS.map(({ title, story, map, rounds }) => {
+  const waves = rounds.flatMap(([missionNumber, periods]) => {
+    const mission = LEGACY_MISSIONS[missionNumber - 1];
+    return periods.map((period) => ({
+      ...mission.waves[period - 1], enemyHealth: mission.enemyHealth, schoolEvent: mission.schoolEvent,
+      finale: mission.finale && period === mission.waves.length,
+      legacyMission: missionNumber - 1, legacyWave: period - 1,
+    }));
+  });
+  return {
+    title, story, map, waves,
+    startingCoins: LEGACY_MISSIONS[waves[0].legacyMission].startingCoins,
+    reward: LEGACY_MISSIONS[waves[waves.length - 1].legacyMission].reward,
+  };
+});
+
+export function mapOfChapter(chapter: number): BattleMap {
+  return MAPS[CHAPTERS[chapter].map];
+}
+
+export function isFinaleBoss(chapter: number, wave: number, kind: EnemyId): boolean {
+  return kind === 'finalExam' && CHAPTERS[chapter].waves[wave].finale === true;
 }
 
 export const art = (id: string) => `${import.meta.env.BASE_URL}art/${id}.webp`;

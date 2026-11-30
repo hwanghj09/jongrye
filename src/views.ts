@@ -1,10 +1,8 @@
 import {
-  art, BASE_STUDENT_IDS, ENEMIES, ENEMY_IDS, enemyDefense, mapOfStage, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, STAGES,
+  art, BASE_STUDENT_IDS, ENEMIES, ENEMY_IDS, enemyDefense, mapOfChapter, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, CHAPTERS,
   STUDENTS, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
 import { LUNCH_MENU_IDS, LUNCH_MENUS, studentStats, type Battle } from './game/battle';
-import { CHAPTERS } from './game/campaign';
-import { SCHOOL_EVENTS } from './game/school-events';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
 
 const paths = {
@@ -42,7 +40,7 @@ const muteButton = (options: Options) => `<button type="button" class="icon-butt
 
 export function home(save: Save) {
   const resume = save.resume;
-  const details = resume ? `<span class="resume-detail">${resume.stage + 1}/${STAGES.length} · ${STAGES[resume.stage].title} · ${(resume.battle?.wave ?? 0) + 1}교시</span>` : '';
+  const details = resume ? `<span class="resume-detail">${resume.chapter + 1}챕터 · ${mapOfChapter(resume.chapter).name} · ${(resume.battle?.wave ?? 0) + 1}스테이지</span>` : '';
   return `<div class="home">
     <header class="masthead">
       ${brand()}${muteButton(save.options)}
@@ -55,7 +53,7 @@ export function home(save: Save) {
         <nav class="main-menu" aria-label="메인 메뉴">
           <button type="button" class="menu-button primary" data-action="new">${icon('play')} <span>새로 시작</span>${icon('next', 'menu-end')}</button>
           <button type="button" class="menu-button" data-action="continue"${resume ? '' : ' disabled'}>${icon('resume')} <span>이어서 하기${details}</span>${icon('next', 'menu-end')}</button>
-          <button type="button" class="menu-button" data-action="stages">${icon('book')}<span>스테이지 선택</span>${icon('next', 'menu-end')}</button>
+          <button type="button" class="menu-button" data-action="chapters">${icon('book')}<span>챕터 선택</span>${icon('next', 'menu-end')}</button>
           <div class="menu-tabs">
             <button type="button" data-action="shop">${icon('cards')}<span>캐릭터 상점</span></button>
             <button type="button" data-action="codex">${icon('book')}<span>도감</span></button>
@@ -71,34 +69,23 @@ export function stageStars(count: number) {
   return `<span class="stage-stars" role="img" aria-label="별 ${count}개">${'★'.repeat(count)}<span class="empty-stars">${'☆'.repeat(3 - count)}</span></span>`;
 }
 
-export function stageSelect(save: Save, chapterIndex: number) {
-  const chapter = CHAPTERS[chapterIndex];
-  const start = chapter.firstStage - 1;
-  const end = (CHAPTERS[chapterIndex + 1]?.firstStage ?? STAGES.length + 1) - 1;
-  const tabs = CHAPTERS.map((entry, index) => `
-    <button type="button" class="button chapter-tab" data-action="chapter-page" data-chapter="${index}"
-      aria-label="${entry.number}챕터 ${entry.title}"${index === chapterIndex ? ' aria-current="page"' : ''}>${entry.number}</button>`).join('');
-  const stages = STAGES.slice(start, end).map(({ title, schoolEvent }, index) => {
-    const stage = start + index;
-    const cleared = stage < save.cleared;
-    const locked = stage > save.cleared;
-    const resume = !cleared && save.resume?.stage === stage && save.resume.battle;
-    return `<button type="button" class="stage-cell${cleared ? ' is-cleared' : ''}" data-action="select-stage" data-stage="${stage}"${locked ? ' disabled' : ''}>
-      <span class="stage-cell-top"><span>${stage + 1} 스테이지</span>${locked ? icon('lock') : cleared ? icon('check') : icon('play')}</span>
+export function chapterSelect(save: Save) {
+  const chapters = CHAPTERS.map(({ title, waves }, index) => {
+    const cleared = index < save.cleared;
+    const locked = index > save.cleared;
+    const resume = save.resume?.chapter === index ? save.resume.battle : null;
+    const status = locked ? '잠김' : resume ? `${resume.wave + 1}스테이지 이어하기` : cleared ? '재도전' : '시작';
+    return `<button type="button" class="stage-cell${cleared ? ' is-cleared' : ''}" data-action="select-chapter" data-chapter="${index}"${locked ? ' disabled' : ''}>
+      <span class="stage-cell-top"><span>${index + 1}챕터</span>${locked ? icon('lock') : cleared ? icon('check') : icon('play')}</span>
       <strong>${title}</strong>
-      <span class="stage-map">${mapOfStage(stage).name}</span>
-      ${schoolEvent ? `<span class="stage-event" title="${SCHOOL_EVENTS[schoolEvent].rule}">${SCHOOL_EVENTS[schoolEvent].name}</span>` : ''}
-      <span class="stage-cell-bottom">${cleared ? stageStars(save.stars[stage]) : ''}<span>${locked ? '잠김' : cleared ? '재도전' : resume ? '이어서 하기' : '시작'}</span></span>
+      <span class="stage-map">${mapOfChapter(index).name} · ${waves.length}스테이지</span>
+      <span class="stage-cell-bottom">${cleared ? stageStars(save.stars[index]) : ''}<span>${status}</span></span>
     </button>`;
   }).join('');
   return `<main class="page stages-page">
     <div class="page-top">${back()}</div>
-    <h1 class="page-title" data-screen-title tabindex="-1">스테이지 선택</h1>
-    <nav class="chapter-tabs" aria-label="챕터 페이지">${tabs}</nav>
-    <section class="chapter-paper" aria-labelledby="chapter-heading">
-      <h2 id="chapter-heading">${chapter.number}챕터 · ${chapter.title}</h2>
-      <div class="stage-grid">${stages}</div>
-    </section>
+    <h1 class="page-title" data-screen-title tabindex="-1">챕터 선택</h1>
+    <div class="chapter-paper stage-grid">${chapters}</div>
   </main>`;
 }
 
@@ -187,20 +174,18 @@ export function settingsPage(options: Options, capture: Shortcut | null) {
 }
 
 export function battlePage(battle: Battle, options: Options) {
-  const map = mapOfStage(battle.stage);
-  const eventId = STAGES[battle.stage].schoolEvent;
-  const event = eventId && SCHOOL_EVENTS[eventId];
+  const map = mapOfChapter(battle.chapter);
   return `<main class="battle">
     <h1 class="sr-only" data-screen-title tabindex="-1">전투</h1>
-    <section class="board" aria-label="${map.name} 배치 지도">
+    <section class="board" aria-label="${battle.chapter + 1}챕터 ${map.name} 배치 지도">
       <div id="game-canvas" aria-hidden="true"></div>
       <header class="battle-top">
         <div class="battle-clock">
-          <div class="period" aria-label="교시 진행">
+          <div class="period" aria-label="스테이지 진행">
             <strong id="period-number"></strong>
-            <div class="period-track" id="period-track" aria-hidden="true">${STAGES[battle.stage].waves.map(() => '<i></i>').join('')}</div>
+            <div class="period-track" id="period-track" aria-hidden="true">${CHAPTERS[battle.chapter].waves.map(() => '<i></i>').join('')}</div>
           </div>
-          <button type="button" class="icon-button prep-countdown" id="prep-countdown" data-action="start-now" aria-label="교시 바로 시작" aria-describedby="prep-seconds" title="교시 바로 시작" disabled hidden>${icon('play')}<strong id="prep-seconds"></strong></button>
+          <button type="button" class="icon-button prep-countdown" id="prep-countdown" data-action="start-now" aria-label="스테이지 바로 시작" aria-describedby="prep-seconds" title="스테이지 바로 시작" disabled hidden>${icon('play')}<strong id="prep-seconds"></strong></button>
         </div>
         <div class="battle-hud">
           <button type="button" class="button speed-button" data-action="speed" id="speed-button" aria-label="배속 변경">${icon('speed')}<span>1×</span></button>
@@ -209,7 +194,7 @@ export function battlePage(battle: Battle, options: Options) {
           <button type="button" class="icon-button pause-button" data-action="pause" aria-label="일시정지" title="일시정지 · Esc">${icon('pause')}<kbd>${keyLabel(options.keys.pause)}</kbd></button>
         </div>
         <div class="wave-preview" id="wave-preview"><span id="wave-names"></span><strong id="wave-notice" role="status"></strong></div>
-        ${event ? `<div class="school-event"><strong>${event.name}</strong><span>${event.rule}</span></div>` : ''}
+        <div class="school-event" id="school-event" hidden><strong></strong><span></span></div>
         <section class="lunch-box" id="lunch-box" aria-labelledby="lunch-title" hidden>
           <div class="lunch-heading"><strong id="lunch-title">점심시간</strong><span id="lunch-status" role="status"></span></div>
           <div class="lunch-choices" id="lunch-choices">
