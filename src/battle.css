@@ -44,9 +44,14 @@
   background-image: linear-gradient(90deg, #555a6538 1px, transparent 1px), linear-gradient(#555a6538 1px, transparent 1px);
   background-size: 34px 34px;
 }
-#game-canvas { position: absolute; inset: 0; }
+#game-canvas { position: absolute; inset: 0; user-select: none; }
+[data-map-drag='zoom'] #game-canvas { cursor: ns-resize; }
+[data-map-drag='pan'] #game-canvas, [data-map-drag='pan'] .board-slot { cursor: grabbing; }
 #game-canvas canvas { display: block; width: 100% !important; height: 100% !important; }
-.board-slots { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.board-slots {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  clip-path: inset(var(--board-top, 0px) 0 var(--board-bottom, 0px));
+}
 .board-slot {
   position: absolute; top: var(--y); left: var(--x); width: clamp(28px, 4.3vw, 48px); aspect-ratio: 1;
   display: grid; place-items: center; border: 0; background: none; padding: 0;

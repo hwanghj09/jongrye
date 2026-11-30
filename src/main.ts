@@ -7,6 +7,7 @@ import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Sh
 import { battlePage, catalog, coin, home, icon, settingsFields, settingsPage } from './views';
 
 type Screen = 'home' | 'shop' | 'codex' | 'settings' | 'battle';
+type ScreenEntry = 'forward' | 'back' | 'battle';
 type Panel = 'pause' | 'settings' | 'restart' | 'result';
 
 class GameApp {
@@ -60,7 +61,7 @@ class GameApp {
     }, 1250);
   }
 
-  private renderScreen(focus = true) {
+  private renderScreen(focus = true, entry?: ScreenEntry) {
     if (this.screen === 'home') this.screenRoot.innerHTML = home(this.save);
     if (this.screen === 'shop' || this.screen === 'codex') this.screenRoot.innerHTML = catalog(this.screen, this.save, this.flipped);
     if (this.screen === 'settings') this.screenRoot.innerHTML = settingsPage(this.save.options, this.capture);
@@ -70,14 +71,16 @@ class GameApp {
       this.hud = new BattleHud(this.screenRoot, this.battle.stage);
       this.updateHud();
     }
+    if (entry) this.screenRoot.firstElementChild?.setAttribute('data-screen-entry', entry);
     if (focus) this.screenRoot.querySelector<HTMLElement>('[data-screen-title]')?.focus({ preventScroll: true });
   }
 
   private navigate(screen: Exclude<Screen, 'battle'>) {
-    if (screen !== this.screen) this.flipped.clear();
+    const changed = screen !== this.screen;
+    if (changed) this.flipped.clear();
     this.capture = null;
     this.screen = screen;
-    this.renderScreen();
+    this.renderScreen(true, changed ? (screen === 'home' ? 'back' : 'forward') : undefined);
     window.scrollTo(0, 0);
     this.updateMusic();
   }
@@ -132,7 +135,7 @@ class GameApp {
     this.inspected = null;
     this.hovered = null;
     this.screen = 'battle';
-    this.renderScreen();
+    this.renderScreen(true, 'battle');
     this.persist();
     this.updateMusic();
     window.scrollTo(0, 0);
@@ -203,8 +206,8 @@ class GameApp {
     this.capture = null;
     this.panel = kind;
     this.dialog.className = drawer ? 'panel drawer' : 'panel sheet';
-    this.dialog.innerHTML = `<div class="panel-top"><h2 id="dialog-title" tabindex="-1">${title}</h2>
-      <button type="button" class="icon-button" data-action="panel-back" aria-label="닫기">${icon('close')}</button></div>${content}<p class="panel-feedback" role="status" aria-live="polite"></p>`;
+    this.dialog.innerHTML = `<div class="panel-content"><div class="panel-top"><h2 id="dialog-title" tabindex="-1">${title}</h2>
+      <button type="button" class="icon-button" data-action="panel-back" aria-label="닫기">${icon('close')}</button></div>${content}<p class="panel-feedback" role="status" aria-live="polite"></p></div>`;
     if (!this.dialog.open) this.dialog.showModal();
     this.dialog.querySelector<HTMLElement>('#dialog-title')?.focus({ preventScroll: true });
     this.updateMusic();
@@ -339,10 +342,10 @@ class GameApp {
     this.save.resume = victory ? (next === null ? null : { stage: next, battle: null }) : { stage: battle.stage, battle: null };
     this.persist();
     this.audio.play(victory ? 'win' : 'lose');
-    const title = victory ? (next === null ? '최후의 종례' : '종례가 울렸다') : '방어선이 무너졌다';
+    const title = victory ? (next === null ? '최후의 종례' : '종례가 울렸다') : '전투 패배';
     const note = victory
       ? (next === null ? '모든 스테이지를 완료했습니다.' : `${stage.title} 완료`)
-      : battle.loss === 'boss' ? '시험지가 방어선을 통과했습니다.' : '정신력을 모두 잃었습니다.';
+      : battle.loss === 'boss' ? '시험지가 교실 끝에 도달했습니다.' : '정신력을 모두 잃었습니다.';
     this.showPanel('result', title, `<p class="panel-note">${note}</p>
       ${reward > 0 ? `<p class="result-reward">${coin()} 상점 코인 <strong>+${reward}</strong></p>` : ''}
       <div class="panel-actions">

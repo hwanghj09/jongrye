@@ -2,7 +2,7 @@ import { ENEMIES, isExam, mapOfStage, MAX_UNIT_LEVEL, promotionFor, STAGES, STUD
 import { sellValue, studentKind, upgradeCost, type Battle } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
-import { screenPoint, type BoardLayout } from './layout';
+import { isOnBoard, screenPoint, type BoardLayout } from './layout';
 
 interface Controls {
   ready: boolean;
@@ -60,6 +60,7 @@ export class BattleHud {
       slot.style.setProperty('--y', `${point.y}px`);
       slot.style.setProperty('--tower-hit', `${Math.max(30, diameter)}px`);
       slot.style.setProperty('--sprite-rise', `${6 * layout.scaleY}px`);
+      slot.tabIndex = isOnBoard(point.x, point.y, layout) ? 0 : -1;
     });
     this.positionTowerMenu();
   }
@@ -183,6 +184,9 @@ export class BattleHud {
     const layout = this.layout;
     if (!layout || this.detailSlot === null) return;
     const point = screenPoint(this.positions[this.detailSlot], layout);
+    const visible = isOnBoard(point.x, point.y, layout);
+    this.detail.style.visibility = visible ? '' : 'hidden';
+    if (!visible) return;
     const width = this.detail.offsetWidth;
     const height = this.detail.offsetHeight;
     const radius = Math.max(24, 30 * Math.min(layout.scaleX, layout.scaleY));
@@ -194,7 +198,8 @@ export class BattleHud {
     const below = above - height < topLimit;
     this.detail.classList.toggle('below', below);
     this.detail.style.left = `${left}px`;
-    this.detail.style.top = `${below ? Math.max(topLimit, point.y + radius + 8) : above}px`;
+    const bottomLimit = layout.top + layout.playHeight - height;
+    this.detail.style.top = `${below ? Math.max(topLimit, Math.min(point.y + radius + 8, bottomLimit)) : above}px`;
     this.detail.style.setProperty('--tail-x', `${Math.max(9, Math.min(point.x - left, width - 9))}px`);
   }
 }

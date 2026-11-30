@@ -1,12 +1,17 @@
 import Phaser from 'phaser';
 import {
   art, ENEMIES, ENEMY_IDS, isExam, mapOfStage, MAP_HEIGHT, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS, SNACK_IDS, STAGES,
-  STUDENT_IDS, STUDENTS, studentTexture, type Point,
+  STUDENT_IDS, studentTexture, type Point,
 } from '../data';
-import { pathLength, pointOnPath, stepBattle, studentKind, type Battle, type BattleEvent } from './battle';
+import {
+  animateEnemy, animateSnack, animateStudent, createAllyToken, createEnemyToken, createSnackToken,
+  drawBattleEffect, groundY, snackSize,
+  type ActiveEffect, type EnemyAction, type EnemyToken, type MotionFrame, type SnackStrike, type SnackToken, type StudentShot,
+} from './animation';
+import { pathLength, pointOnPath, stepBattle, studentKind, type Battle, type BattleEvent, type Student } from './battle';
+import { BattleCamera } from './camera';
 import { boardLayout, orientPoint, type BoardLayout } from './layout';
 
-type ViewEvent = Extract<BattleEvent, { type: 'ink' | 'shot' }>;
 interface BattleView {
   active(): boolean;
   speed(): number;
@@ -168,23 +173,26 @@ function drawDesks(canvas: Phaser.GameObjects.Graphics, desks = [
 }
 
 export function mountBattle(element: HTMLElement, battle: Battle, view: BattleView): () => void {
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   const step = 1 / 45;
   const { positions } = mapOfStage(battle.stage);
   const board = element.parentElement!;
   const topBar = board.querySelector<HTMLElement>('.battle-top')!;
   const deck = board.querySelector<HTMLElement>('.battle-deck')!;
+  const camera = new BattleCamera(element, view.active);
 
   class Classroom extends Phaser.Scene {
     private map!: Phaser.GameObjects.Graphics;
     private layout!: BoardLayout;
     private rings!: Phaser.GameObjects.Graphics;
     private effects!: Phaser.GameObjects.Graphics;
-    private students = new Map<number, Phaser.GameObjects.Image>();
-    private enemies = new Map<number, Phaser.GameObjects.Image>();
-    private soldiers = new Map<number, Phaser.GameObjects.Image>();
-    private snackHits = new Map<number, { to: Point; at: number }>();
-    private particles: { event: ViewEvent; time: number }[] = [];
+    private students = new Map<Student, Phaser.GameObjects.Image>();
+    private enemies = new Map<number, EnemyToken>();
+    private soldiers = new Map<number, SnackToken>();
+    private snackStrikes = new Map<number, SnackStrike>();
+    private studentShots = new Map<Student, StudentShot>();
+    private enemyActions = new Map<number, EnemyAction>();
+    private particles: ActiveEffect[] = [];
     private accumulator = 0;
     private motionTime = 0;
 
@@ -211,67 +219,58 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
 
     private resizeBoard() {
       const bounds = element.getBoundingClientRect();
-      const top = topBar.getBoundingClientRect().bottom - bounds.top + 7;
-      const bottom = bounds.bottom - deck.getBoundingClientRect().top + 7;
-      this.layout = boardLayout(bounds.width, bounds.height, top, bottom);
-      const { scaleX, scaleY, portrait } = this.layout;
-      this.cameras.main.setOrigin(0, 0).setZoom(scaleX, scaleY).setScroll(0, -top / scaleY);
-      this.map.setPosition(portrait ? MAP_HEIGHT : 0, 0).setRotation(portrait ? Math.PI / 2 : 0);
-      view.layout(this.layout);
+      const top = Math.ceil(topBar.getBoundingClientRect().bottom - bounds.top + 7);
+      const bottom = Math.ceil(bounds.bottom - deck.getBoundingClientRect().top + 7);
+      const layout = camera.resize(boardLayout(element.clientWidth, element.clientHeight, top, bottom));
+      this.cameras.main.setViewport(0, top, layout.width, layout.playHeight).setOrigin(0, 0);
+      this.map.setPosition(layout.portrait ? MAP_HEIGHT : 0, 0).setRotation(layout.portrait ? Math.PI / 2 : 0);
+      board.style.setProperty('--board-top', `${top}px`);
+      board.style.setProperty('--board-bottom', `${bottom}px`);
+      this.projectBoard(layout);
     }
 
-    private sizeToken(token: Phaser.GameObjects.Image, size: number) {
-      const { scaleX, scaleY } = this.layout;
-      const diameter = size * Math.min(scaleX, scaleY);
-      const width = diameter / scaleX;
-      const height = diameter / scaleY;
-      if (token.displayWidth !== width || token.displayHeight !== height) token.setDisplaySize(width, height);
+    private projectBoard(layout: BoardLayout) {
+      this.layout = layout;
+      const { scaleX, scaleY, offsetX, offsetY, zoom, top } = layout;
+      this.cameras.main.setZoom(scaleX, scaleY).setScroll(-offsetX / scaleX, -offsetY / scaleY);
+      board.style.backgroundSize = `${34 * zoom}px ${34 * zoom}px`;
+      board.style.backgroundPosition = `${offsetX}px ${offsetY + (1 - zoom) * top}px`;
+      view.layout(layout);
     }
 
-    private drawSoldiers(rings: Phaser.GameObjects.Graphics) {
+    private drawSoldiers(rings: Phaser.GameObjects.Graphics, frame: MotionFrame) {
       const active = new Set<number>();
       for (const soldier of battle.soldiers) {
         active.add(soldier.id);
-        const { x, y } = orientPoint(soldier, this.layout);
+        const point = orientPoint(soldier, this.layout);
         let token = this.soldiers.get(soldier.id);
         if (!token) {
-          token = this.add.image(x, y, `snack-${soldier.kind}`).setDepth(2);
+          token = createSnackToken(this, soldier);
           this.soldiers.set(soldier.id, token);
         }
-        const hit = this.snackHits.get(soldier.id);
-        let lungeX = 0;
-        let lungeY = 0;
-        if (hit) {
-          const age = (this.motionTime - hit.at) / 0.18;
-          if (age >= 1) this.snackHits.delete(soldier.id);
-          else {
-            const to = orientPoint(hit.to, this.layout);
-            const stride = Math.sin(age * Math.PI) * 0.24;
-            lungeX = (to.x - x) * stride;
-            lungeY = (to.y - y) * stride;
-            rings.lineStyle(1.7, blue, (1 - age) * 0.8).strokeCircle(to.x, to.y, 6 + age * 8);
-          }
-        }
-        if (reducedMotion) { lungeX = 0; lungeY = 0; }
-        this.sizeToken(token, 35);
-        token.setPosition(x + lungeX, y - 3 + lungeY).setAlpha(Math.min(1, soldier.lifetime / 0.55));
-        rings.fillStyle(blue, 0.18).fillEllipse(x, y + 11, 19, 6);
+        animateSnack(token, soldier, point, frame, this.snackStrikes.get(soldier.id));
+        rings.fillStyle(blue, 0.18).fillEllipse(
+          point.x, groundY(point.y + 3, snackSize * frame.aspect.y), 19 * frame.aspect.x, 6 * frame.aspect.y,
+        );
       }
       for (const [id, token] of this.soldiers) {
         if (active.has(id)) continue;
-        token.destroy();
+        token.image.destroy();
         this.soldiers.delete(id);
-        this.snackHits.delete(id);
+        this.snackStrikes.delete(id);
       }
     }
 
     update(_time: number, delta: number) {
       if (!this.rings) return;
       const seconds = Math.min(delta, 80) / 1000;
+      let damaged = false;
       if (view.active()) {
-        this.motionTime += seconds;
         const mode = battle.mode;
-        this.accumulator += seconds * (mode === 'wave' ? view.speed() : 1);
+        const speed = mode === 'wave' ? view.speed() : 1;
+        this.accumulator += seconds * speed;
+        // Short windups should still read at the highest battle speeds.
+        this.motionTime += seconds * Math.min(speed, 2);
         const events: BattleEvent[] = [];
         while (this.accumulator >= step && battle.mode === mode) {
           events.push(...stepBattle(battle, step));
@@ -279,16 +278,36 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         }
         if (battle.mode !== mode) this.accumulator = 0;
         for (const event of events) {
-          if (event.type === 'snack-strike') this.snackHits.set(event.id, { to: event.to, at: this.motionTime });
-          else if (event.type === 'shot' || event.type === 'ink') this.particles.push({ event, time: 0 });
+          if (event.type === 'leak') damaged = true;
+          if (event.type !== 'shot' && event.type !== 'ink' && event.type !== 'enemy-action' && event.type !== 'snack-strike') continue;
+          const effect: ActiveEffect = { ...event, started: this.motionTime };
+          this.particles.push(effect);
+          if (effect.type === 'shot') {
+            const student = battle.students.find((unit) => unit.slot === effect.slot);
+            if (student) this.studentShots.set(student, effect);
+          } else if (effect.type === 'enemy-action' && battle.enemies.some((enemy) => enemy.id === effect.id)) {
+            this.enemyActions.set(effect.id, effect);
+          } else if (effect.type === 'snack-strike' && battle.soldiers.some((soldier) => soldier.id === effect.id)) {
+            this.snackStrikes.set(effect.id, effect);
+          }
         }
         if (events.length) view.events(events);
       }
-      this.drawBoard();
-      this.drawEffects(view.active() ? seconds : 0);
+      const reducedMotion = motionPreference.matches;
+      const layout = camera.update(delta / 1000, reducedMotion, damaged);
+      if (layout) this.projectBoard(layout);
+      const { scaleX, scaleY } = this.layout;
+      const scale = Math.min(scaleX, scaleY);
+      const frame: MotionFrame = {
+        layout: this.layout, aspect: { x: scale / scaleX, y: scale / scaleY },
+        time: this.motionTime, reducedMotion,
+      };
+      this.drawBoard(frame);
+      const ink = this.effects.clear();
+      this.particles = this.particles.filter((effect) => drawBattleEffect(ink, effect, frame));
     }
 
-    private drawBoard() {
+    private drawBoard(frame: MotionFrame) {
       const rings = this.rings.clear();
       const mark = view.highlight();
       if (mark) {
@@ -296,21 +315,23 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         rings.fillStyle(blue, 0.055).fillCircle(x, y, mark.range);
         rings.lineStyle(1.4, blue, 0.31).strokeCircle(x, y, mark.range);
       }
-      const activeStudents = new Set<number>();
+      const activeStudents = new Set<Student>();
       for (const unit of battle.students) {
-        const { x, y } = orientPoint(positions[unit.slot], this.layout);
-        activeStudents.add(unit.slot);
+        const point = orientPoint(positions[unit.slot], this.layout);
+        const { x, y } = point;
+        activeStudents.add(unit);
         rings.fillStyle(0x30457d, 0.11).fillEllipse(x, y + 13, 49, 18);
         rings.lineStyle(1.25, blue, 0.59).strokeEllipse(x, y + 12, 53, 21);
-        const skin = studentTexture(studentKind(unit), unit.level);
-        let token = this.students.get(unit.slot);
+        const kind = studentKind(unit);
+        const skin = studentTexture(kind, unit.level);
+        let token = this.students.get(unit);
         if (!token) {
-          token = this.add.image(x, y - 6, skin).setDepth(2);
-          this.students.set(unit.slot, token);
+          token = createAllyToken(this, skin);
+          this.students.set(unit, token);
         }
         if (token.texture.key !== skin) token.setTexture(skin);
-        this.sizeToken(token, 60);
-        token.setPosition(x, y - 6);
+        const shot = this.studentShots.get(unit);
+        animateStudent(token, point, kind, unit.slot, frame, shot?.kind === kind ? shot : undefined);
         token.setAlpha(unit.stunned > 0 ? 0.48 : 1);
         if (unit.level > 1) {
           for (let notch = 0; notch < unit.level - 1; notch++) {
@@ -318,21 +339,27 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
           }
         }
       }
-      for (const [slot, token] of this.students) {
-        if (!activeStudents.has(slot)) {
+      for (const [unit, token] of this.students) {
+        if (!activeStudents.has(unit)) {
           token.destroy();
-          this.students.delete(slot);
+          this.students.delete(unit);
+          this.studentShots.delete(unit);
         }
       }
 
-      this.drawSoldiers(rings);
+      this.drawSoldiers(rings, frame);
       const activeEnemies = new Set<number>();
       for (const enemy of battle.enemies) {
-        const { x, y } = orientPoint(pointOnPath(battle.stage, enemy.distance), this.layout);
+        const point = orientPoint(pointOnPath(battle.stage, enemy.distance), this.layout);
+        const ahead = orientPoint(pointOnPath(battle.stage, enemy.distance + 1), this.layout);
+        const { x, y } = point;
         const boss = isExam(enemy.kind);
         const skin = enemy.kind === 'exam' && enemy.phase > 1 ? 'exam-rage' : enemy.kind;
         const elite = enemy.kind === 'armored' || enemy.kind === 'scold';
         const size = boss ? 100 : elite ? 65 : 51;
+        rings.fillStyle(0x6e473e, 0.13).fillEllipse(
+          x, groundY(y, size * frame.aspect.y), size * frame.aspect.x * 0.52, size * frame.aspect.y * 0.13,
+        );
         if (enemy.kind === 'finalExam' && enemy.phase > 1) {
           rings.lineStyle(1.4, ENEMIES.finalExam.color, 0.41).strokeEllipse(x, y + 18, 73, 28);
           if (enemy.phase === 3) rings.strokeEllipse(x, y + 18, 84, 34);
@@ -345,13 +372,11 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         activeEnemies.add(enemy.id);
         let token = this.enemies.get(enemy.id);
         if (!token) {
-          token = this.add.image(x, y, skin).setDepth(boss || elite ? 4 : 3);
+          token = createEnemyToken(this, enemy.kind, skin, size, elite ? 4 : 3);
           this.enemies.set(enemy.id, token);
         }
-        if (token.texture.key !== skin) token.setTexture(skin);
-        this.sizeToken(token, size);
-        const bob = reducedMotion ? 0 : Math.sin(this.motionTime * (boss ? 7 : 12) + enemy.id) * (boss ? 2 : 1.7);
-        token.setPosition(x, y - 6 + bob);
+        if (token.body.texture.key !== skin) token.body.setTexture(skin).setDisplaySize(size, size);
+        animateEnemy(token, enemy, point, ahead, size, frame, this.enemyActions.get(enemy.id));
         if (enemy.slow > 0) rings.lineStyle(1.65, blue, 0.44).strokeEllipse(x, y + 12, 35, 13);
         if (enemy.hp < enemy.maxHp && !boss) {
           const width = 23;
@@ -362,45 +387,13 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       }
       for (const [id, token] of this.enemies) {
         if (!activeEnemies.has(id)) {
-          token.destroy();
+          token.root.destroy();
           this.enemies.delete(id);
+          this.enemyActions.delete(id);
         }
       }
     }
 
-    private drawEffects(delta: number) {
-      const ink = this.effects.clear();
-      for (const particle of this.particles) {
-        particle.time += delta;
-        const { event, time } = particle;
-        const t = Math.min(1, time / 0.25);
-        if (event.type === 'shot') {
-          if (event.kind === 'snack') continue;
-          const color = STUDENTS[event.kind].color;
-          const from = orientPoint(event.from, this.layout);
-          const to = orientPoint(event.to, this.layout);
-          const x = Phaser.Math.Linear(from.x, to.x, t);
-          const y = Phaser.Math.Linear(from.y - 7, to.y - 5, t);
-          const length = Math.max(1, Math.hypot(to.x - from.x, to.y - from.y));
-          const dx = (to.x - from.x) / length;
-          const dy = (to.y - from.y) / length;
-          ink.lineStyle(event.kind === 'honor' ? 2.9 : 1.8, color, 0.85 - 0.4 * t);
-          ink.lineBetween(x - 18 * dx, y - 18 * dy, x, y);
-          if (event.kind === 'athletics') ink.fillStyle(color, 0.9).fillCircle(x, y, 4);
-          else ink.fillStyle(color, 0.9).fillTriangle(x + 4 * dx, y + 4 * dy, x - 5 * dx - 3 * dy, y - 5 * dy + 3 * dx, x - 4 * dx + 3 * dy, y - 4 * dy - 3 * dx);
-        } else if (!reducedMotion) {
-          const size = 5 + 12 * t;
-          const { x, y } = orientPoint(event.at, this.layout);
-          ink.lineStyle(1.4, event.color, (1 - t) * 0.8).strokeCircle(x, y, size * 0.72);
-          for (let i = 0; i < 6; i++) {
-            const angle = i * Math.PI / 3 + 0.35;
-            ink.lineBetween(x + Math.cos(angle) * size * 0.7, y + Math.sin(angle) * size * 0.7,
-              x + Math.cos(angle) * size * 1.25, y + Math.sin(angle) * size * 1.25);
-          }
-        }
-      }
-      this.particles = this.particles.filter((particle) => particle.time < 0.25);
-    }
   }
 
   const game = new Phaser.Game({
@@ -415,5 +408,8 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
     banner: false,
     render: { antialias: true },
   });
-  return () => game.destroy(true);
+  return () => {
+    camera.destroy();
+    game.destroy(true);
+  };
 }
