@@ -5,14 +5,15 @@ import { chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, newBattle, 
 import { BattleHud, type SnackPanel } from './game/hud';
 import { availableCredits, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
-import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
-import { battlePage, catalog, chapterSelect, coin, home, icon, researchPage, settingsFields, settingsPage, stageStars, studentCodex } from './views';
+import { canBind, defaultKeys, keyLabel, loadSave, parseSaveBackup, SHORTCUTS, writeSave, type Save, type Shortcut, type Volume } from './save';
+import { battlePage, catalog, chapterSelect, coin, home, icon, researchPage, saveRestorePanel, settingsFields, settingsPage, stageStars, studentCodex } from './views';
 
 type Screen = 'home' | 'chapters' | 'shop' | 'codex' | 'student-codex' | 'research' | 'settings' | 'battle';
-type Panel = 'pause' | 'settings' | 'restart' | 'result' | 'chapter';
+type Panel = 'pause' | 'settings' | 'restart' | 'result' | 'chapter' | 'restore';
+const MAX_SAVE_FILE_BYTES = 1_000_000;
 
 class GameApp {
-  private readonly save = loadSave();
+  private save = loadSave();
   private readonly audio = new GameAudio(this.save.options);
   private readonly screenRoot: HTMLElement;
   private readonly dialog: HTMLDialogElement;
@@ -20,6 +21,7 @@ class GameApp {
   private readonly flipped = new Set<string>();
   private screen: Screen = 'home';
   private panel: Panel | null = null;
+  private pendingRestore: Save | null = null;
   private capture: Shortcut | null = null;
   private battle?: Battle;
   private hud?: BattleHud;
@@ -44,6 +46,10 @@ class GameApp {
 
     root.addEventListener('click', (event) => this.onClick(event));
     root.addEventListener('input', (event) => this.onVolume(event));
+    root.addEventListener('change', (event) => {
+      const input = event.target;
+      if (input instanceof HTMLInputElement && input.id === 'save-file') void this.readSaveFile(input);
+    });
     root.addEventListener('pointerover', (event) => this.onHover(event));
     root.addEventListener('pointerout', (event) => this.onHover(event));
     root.addEventListener('focusin', (event) => this.onHover(event));
@@ -250,6 +256,7 @@ class GameApp {
   private hidePanel() {
     this.capture = null;
     this.panel = null;
+    this.pendingRestore = null;
     if (this.dialog.open) this.dialog.close();
     this.dialog.replaceChildren();
     this.updateHud();
@@ -526,6 +533,54 @@ class GameApp {
     if (!options.muted) this.audio.play('click');
   }
 
+  private exportSave() {
+    if (this.screen !== 'settings' || this.panel) return;
+    const file = new Blob([JSON.stringify(this.save)], { type: 'application/json' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'jongrye-save.json';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  private async readSaveFile(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    if (!file || this.screen !== 'settings' || this.panel) return;
+    if (file.size > MAX_SAVE_FILE_BYTES) {
+      input.value = '';
+      this.notify('1MB 이하의 저장 파일을 선택해 주세요.');
+      return;
+    }
+    const contents = await file.text().catch(() => '');
+    if (!input.isConnected || input.files?.[0] !== file || this.screen !== 'settings' || this.panel) return;
+    input.value = '';
+    const incoming = parseSaveBackup(contents);
+    if (!incoming) {
+      this.notify('이 게임의 저장 파일을 읽을 수 없습니다.');
+      return;
+    }
+    this.pendingRestore = incoming;
+    this.showPanel('restore', '저장을 복원할까요?', saveRestorePanel(this.save, incoming));
+  }
+
+  private restoreSave() {
+    const incoming = this.pendingRestore;
+    if (this.screen !== 'settings' || this.panel !== 'restore' || !incoming) return;
+    if (!writeSave(incoming)) {
+      this.notify('복원할 수 없습니다. 현재 기록은 유지됩니다.');
+      return;
+    }
+    this.save = incoming;
+    this.storageError = false;
+    this.audio.apply(incoming.options);
+    this.hidePanel();
+    this.navigate('home');
+    this.notify('저장 파일을 복원했습니다.');
+  }
+
   private onVolume(event: Event) {
     const element = event.target;
     if (!(element instanceof HTMLInputElement) || !element.dataset.volume) return;
@@ -668,6 +723,15 @@ class GameApp {
       case 'buy': this.purchase(card as StudentId); break;
       case 'learn': this.learn(button.dataset.research as ResearchId); break;
       case 'mute': this.toggleMute(); break;
+      case 'export-save': this.exportSave(); break;
+      case 'choose-save-file':
+        if (this.screen === 'settings' && !this.panel) {
+          this.capture = null;
+          this.refreshBindings();
+          this.screenRoot.querySelector<HTMLInputElement>('#save-file')?.click();
+        }
+        break;
+      case 'restore-save': this.restoreSave(); break;
       case 'bind':
         this.capture = button.dataset.key as keyof typeof SHORTCUTS;
         this.refreshBindings();

@@ -236,59 +236,89 @@ function migrateResume(resume: Record<string, unknown> | undefined, cleared: num
   return null;
 }
 
-export function loadSave(): Save {
+function decodeSave(source: Record<string, unknown> | undefined): Save | null {
+  if (!source || (source.version !== 1 && source.version !== 2)) return null;
   const result = blank();
-  try {
-    const source = object(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
-    if (!source || (source.version !== 1 && source.version !== 2)) return result;
-    const legacy = source.version === 1;
-    if (integer(source.coins, 0, 100_000)) result.coins = source.coins;
-    const recordedClears = integer(source.cleared, 0, legacy ? LEGACY_MISSIONS.length : CHAPTERS.length) ? source.cleared : 0;
-    result.cleared = legacy ? CHAPTERS.filter((chapter) => chapter.waves.at(-1)!.legacyMission < recordedClears).length : recordedClears;
-    result.midtermCleared = legacy ? recordedClears >= 3 : source.midtermCleared === true;
-    const stars = Array.isArray(source.stars) ? source.stars : [];
-    for (let stage = 0; stage < result.cleared; stage++) {
-      const rating = stars[legacy ? CHAPTERS[stage].waves.at(-1)!.legacyMission : stage];
-      result.stars[stage] = integer(rating, 1, 3) ? rating : 1;
-    }
-    if (Array.isArray(source.unlocked)) {
-      const unlocked = new Set([...result.unlocked, ...source.unlocked.filter((id) => validId(id, SHOP_STUDENT_IDS))]);
-      if (unlocked.has('sleeper')) unlocked.add('yawnSpreader');
-      if (unlocked.has('snack')) unlocked.add('snackSupplier');
-      result.unlocked = [...unlocked];
-    }
-    result.research = parseResearch(source.research);
-    for (const id of RESEARCH_IDS) {
-      const student = result.research[id] ? researchUnlock(id) : undefined;
-      if (student && !result.unlocked.includes(student)) result.unlocked.push(student);
-    }
-    if (Array.isArray(source.seen)) result.seen = [...new Set(source.seen.filter((id) => validId(id, ENEMY_IDS)))];
-    const resume = object(source.resume);
-    if (legacy) {
-      result.resume = migrateResume(resume, recordedClears, result.unlocked);
-    } else if (resume && integer(resume.chapter, 0, Math.min(result.cleared, CHAPTERS.length - 1))) {
-      result.resume = { chapter: resume.chapter, battle: parseBattle(resume.battle, resume.chapter, result.unlocked) };
-    }
+  const legacy = source.version === 1;
+  if (integer(source.coins, 0, 100_000)) result.coins = source.coins;
+  const recordedClears = integer(source.cleared, 0, legacy ? LEGACY_MISSIONS.length : CHAPTERS.length) ? source.cleared : 0;
+  result.cleared = legacy ? CHAPTERS.filter((chapter) => chapter.waves.at(-1)!.legacyMission < recordedClears).length : recordedClears;
+  result.midtermCleared = legacy ? recordedClears >= 3 : source.midtermCleared === true;
+  const stars = Array.isArray(source.stars) ? source.stars : [];
+  for (let stage = 0; stage < result.cleared; stage++) {
+    const rating = stars[legacy ? CHAPTERS[stage].waves.at(-1)!.legacyMission : stage];
+    result.stars[stage] = integer(rating, 1, 3) ? rating : 1;
+  }
+  if (Array.isArray(source.unlocked)) {
+    const unlocked = new Set([...result.unlocked, ...source.unlocked.filter((id) => validId(id, SHOP_STUDENT_IDS))]);
+    if (unlocked.has('sleeper')) unlocked.add('yawnSpreader');
+    if (unlocked.has('snack')) unlocked.add('snackSupplier');
+    result.unlocked = [...unlocked];
+  }
+  result.research = parseResearch(source.research);
+  for (const id of RESEARCH_IDS) {
+    const student = result.research[id] ? researchUnlock(id) : undefined;
+    if (student && !result.unlocked.includes(student)) result.unlocked.push(student);
+  }
+  if (Array.isArray(source.seen)) result.seen = [...new Set(source.seen.filter((id) => validId(id, ENEMY_IDS)))];
+  const resume = object(source.resume);
+  if (legacy) {
+    result.resume = migrateResume(resume, recordedClears, result.unlocked);
+  } else if (resume && integer(resume.chapter, 0, Math.min(result.cleared, CHAPTERS.length - 1))) {
+    result.resume = { chapter: resume.chapter, battle: parseBattle(resume.battle, resume.chapter, result.unlocked) };
+  }
 
-    const options = object(source.options);
-    if (!options) return result;
-    for (const kind of ['master', 'music', 'effects'] as const) {
-      if (integer(options[kind], 0, 100)) result.options[kind] = options[kind];
+  const options = object(source.options);
+  if (!options) return result;
+  for (const kind of ['master', 'music', 'effects'] as const) {
+    if (integer(options[kind], 0, 100)) result.options[kind] = options[kind];
+  }
+  if (typeof options.muted === 'boolean') result.options.muted = options.muted;
+  const keys = object(options.keys);
+  if (keys) {
+    const candidate = defaultKeys();
+    for (const id of shortcutIds) {
+      const code = keys[id];
+      if (typeof code === 'string' && (canBind(code) || (id === 'pause' && code === 'Escape'))) candidate[id] = code;
     }
-    if (typeof options.muted === 'boolean') result.options.muted = options.muted;
-    const keys = object(options.keys);
-    if (keys) {
-      const candidate = defaultKeys();
-      for (const id of shortcutIds) {
-        const code = keys[id];
-        if (typeof code === 'string' && (canBind(code) || (id === 'pause' && code === 'Escape'))) candidate[id] = code;
-      }
-      if (new Set(Object.values(candidate)).size === shortcutIds.length) result.options.keys = candidate;
-    }
-  } catch {
-    // A missing or corrupt save leaves the menu accessible.
+    if (new Set(Object.values(candidate)).size === shortcutIds.length) result.options.keys = candidate;
   }
   return result;
+}
+
+export function loadSave(): Save {
+  try {
+    return decodeSave(object(JSON.parse(localStorage.getItem(KEY) ?? 'null'))) ?? blank();
+  } catch {
+    return blank();
+  }
+}
+
+export function parseSaveBackup(text: string): Save | null {
+  try {
+    const source = object(JSON.parse(text.replace(/^\uFEFF/, '')));
+    if (!source || (source.version !== 1 && source.version !== 2)) return null;
+    const legacy = source.version === 1;
+    const total = legacy ? LEGACY_MISSIONS.length : CHAPTERS.length;
+    if (!integer(source.coins, 0, 100_000) || !integer(source.cleared, 0, total) || !object(source.options)
+      || !Array.isArray(source.unlocked) || !source.unlocked.every((id) => validId(id, SHOP_STUDENT_IDS))
+      || !Array.isArray(source.seen) || !source.seen.every((id) => validId(id, ENEMY_IDS))) return null;
+    const resume = object(source.resume);
+    if (source.resume !== null) {
+      const position = legacy ? resume?.stage : resume?.chapter;
+      if (!resume || !integer(position, 0, Math.min(source.cleared, total - 1))) return null;
+      if (resume.battle !== null) {
+        const battle = object(resume.battle);
+        if (!battle || (legacy && (battle.stage !== position || !integer(battle.wave, 0, LEGACY_MISSIONS[position].waves.length - 1)
+          || (battle.mode !== 'ready' && battle.mode !== 'wave')))) return null;
+      }
+    }
+    const save = decodeSave(source);
+    if (!legacy && resume && resume.battle !== null && !save?.resume?.battle) return null;
+    return save;
+  } catch {
+    return null;
+  }
 }
 
 export function writeSave(save: Save): boolean {

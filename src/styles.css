@@ -251,6 +251,8 @@ img { display: block; max-width: 100%; }
   padding: 17px clamp(13px, 3vw, 24px) 12px; border: 1px solid var(--line);
   border-left: 2px solid #5c75ab; border-radius: 3px 6px 4px 3px; background: var(--sheet);
 }
+.save-settings { margin-top: 20px; }
+.save-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 39px; color: var(--deep-blue); margin-bottom: 6px; }
 .section-title h2 { font-size: 1.08rem; letter-spacing: -0.055em; }
 .mute-option { font-size: 0.77rem; padding: 7px 10px; min-height: 34px; }
@@ -302,6 +304,10 @@ img { display: block; max-width: 100%; }
 .panel-top .icon-button { width: 39px; height: 39px; min-height: 39px; padding: 0; flex: none; }
 .panel-note { color: var(--muted); font-size: 0.94rem; line-height: 1.6; }
 .panel-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 22px; }
+.save-comparison { margin: 14px 0 0; }
+.save-comparison > div { padding: 9px 0; border-top: 1px solid var(--line); }
+.save-comparison dt { color: var(--deep-blue); font-size: 0.88rem; font-weight: 700; }
+.save-comparison dd { margin: 3px 0 0; color: var(--muted); font-size: 0.84rem; line-height: 1.5; }
 .pause-menu { display: grid; gap: 9px; }
 .result-reward { display: flex; align-items: center; gap: 8px; margin-top: 13px; color: var(--deep-blue); font-weight: 680; }
 

@@ -258,7 +258,34 @@ export function settingsPage(options: Options, capture: Shortcut | null) {
     <div class="page-top">${back()}</div>
     <h1 class="page-title" data-screen-title tabindex="-1">설정</h1>
     ${settingsFields(options, 'page', capture)}
+    <section class="settings-section save-settings" aria-labelledby="save-settings-title">
+      <div class="section-title"><h2 id="save-settings-title">저장 파일</h2></div>
+      <p class="panel-note">백업 파일을 내려받아 다른 브라우저에서 복원할 수 있습니다.</p>
+      <div class="save-actions">
+        <button type="button" class="button" data-action="export-save">백업 다운로드</button>
+        <button type="button" class="button" data-action="choose-save-file">백업 파일 열기</button>
+        <input type="file" id="save-file" accept=".json,application/json" hidden>
+      </div>
+    </section>
   </main>`;
+}
+
+export function saveRestorePanel(current: Save, incoming: Save) {
+  const details = (save: Save) => {
+    const stars = save.stars.reduce((total, rating) => total + rating, 0);
+    const resume = save.resume;
+    const position = resume ? `이어하기 ${resume.chapter + 1}챕터 ${1 + (resume.battle?.wave ?? 0)}스테이지` : '이어하기 기록 없음';
+    return `<dd>클리어 ${save.cleared} / ${CHAPTERS.length} · 별 ${stars}개 · 상점 코인 ${save.coins}개<br>${position}</dd>`;
+  };
+  return `<p class="panel-note">복원하면 현재 진행 기록과 설정을 백업 파일에 담긴 내용으로 덮어씁니다.</p>
+    <dl class="save-comparison">
+      <div><dt>현재 기록</dt>${details(current)}</div>
+      <div><dt>파일 속 기록</dt>${details(incoming)}</div>
+    </dl>
+    <div class="panel-actions">
+      <button type="button" class="button" data-action="panel-back">취소</button>
+      <button type="button" class="button primary" data-action="restore-save">덮어쓰고 복원</button>
+    </div>`;
 }
 
 export function battlePage(battle: Battle, options: Options) {
