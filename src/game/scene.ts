@@ -20,6 +20,8 @@ interface BattleView {
 
 const blue = 0x2d4892;
 const graphite = 0x484947;
+const SHOT_FLIGHT = 0.055;
+const SHOT_DURATION = 0.16;
 
 function edge(path: readonly Point[], side: 1 | -1): Point[] {
   return path.map((point, index) => {
@@ -457,17 +459,24 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         const t = Math.min(1, time / 0.25);
         if (event.type === 'shot') {
           if (snackProfile(event.kind)) continue;
+          const flight = reducedMotion ? 1 : Math.min(1, time / SHOT_FLIGHT);
+          const fade = 1 - Math.min(1, Math.max(0, time - SHOT_FLIGHT) / (SHOT_DURATION - SHOT_FLIGHT));
+          if (fade <= 0) continue;
           const color = STUDENTS[event.kind].color;
           const from = orientPoint(event.from, this.layout);
           const to = orientPoint(event.to, this.layout);
-          const x = Phaser.Math.Linear(from.x, to.x, t);
-          const y = Phaser.Math.Linear(from.y - 7, to.y - 5, t);
+          const x = Phaser.Math.Linear(from.x, to.x, flight);
+          const y = Phaser.Math.Linear(from.y - 7, to.y - 5, flight);
           const length = Math.max(1, Math.hypot(to.x - from.x, to.y - from.y));
           const dx = (to.x - from.x) / length;
           const dy = (to.y - from.y) / length;
-          ink.lineStyle(event.kind === 'honor' ? 2.9 : 1.8, color, 0.85 - 0.4 * t);
-          ink.lineBetween(x - 18 * dx, y - 18 * dy, x, y);
-          if (event.kind === 'troublemaker') {
+          ink.lineStyle(event.kind === 'honor' ? 2.9 : 1.8, color, 0.85 * fade);
+          const streak = Math.min(26, length * flight);
+          ink.lineBetween(x - streak * dx, y - streak * dy, x, y);
+          if (flight === 1 && event.kind !== 'prankMaster') {
+            ink.fillStyle(0xffedc1, 0.72 * fade).fillCircle(x, y, 4);
+            ink.lineStyle(2, color, 0.82 * fade).strokeCircle(x, y, reducedMotion ? 7 : 7 + 10 * (1 - fade));
+          } else if (event.kind === 'troublemaker') {
             ink.fillStyle(color, 0.92).fillPoints([
               { x: x - 6, y: y - 2 }, { x: x - 2, y: y - 6 }, { x: x + 4, y: y - 4 },
               { x: x + 6, y: y + 2 }, { x: x, y: y + 6 }, { x: x - 5, y: y + 3 },
@@ -504,7 +513,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
           }
         }
       }
-      this.particles = this.particles.filter((particle) => particle.time < 0.25);
+      this.particles = this.particles.filter(({ event, time }) => time < (event.type === 'shot' ? SHOT_DURATION : 0.25));
     }
   }
 

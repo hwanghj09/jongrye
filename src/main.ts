@@ -419,6 +419,7 @@ class GameApp {
           break;
         case 'shot':
           if (snackProfile(event.kind)) this.audio.play('summon');
+          else if (event.kind !== 'prankMaster') this.audio.play('hit');
           break;
         case 'snack-strike':
         case 'ink':
