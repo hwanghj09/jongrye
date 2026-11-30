@@ -256,7 +256,7 @@ export class BattleHud {
     if (!this.breakBox.hidden) {
       const title = tutorial ? `튜토리얼 ${battle.wave + 1}/${total}` : vacation ? '여름방학' : lunch ? '점심시간' : '급식 효과';
       const lunchStatus = menu ? `${LUNCH_MENUS[menu].name} · ${LUNCH_MENUS[menu].effect}`
-        : `정신력 +${LUNCH_BONUS.morale} · 코인 +${LUNCH_BONUS.coins} · 메뉴 선택`;
+        : `코인 +${LUNCH_BONUS.coins} · 메뉴 선택`;
       const vacationStatus = plan ? `${VACATION_PLANS[plan].name} · ${VACATION_PLANS[plan].effect}` : '방학 계획 하나를 선택하세요.';
       const status = tutorial ?? (vacation ? vacationStatus : lunchStatus);
       if (this.breakTitle.textContent !== title) this.breakTitle.textContent = title;

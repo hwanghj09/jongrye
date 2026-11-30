@@ -114,7 +114,7 @@ export const FINAL_EXAM_SHIELD = 325;
 export const FINAL_EXAM_WARNING = 1.25;
 export const FINAL_EXAM_TRANSITION = 1.4;
 export const LUNCH_WAVE = 4;
-export const LUNCH_BONUS = { coins: 35, morale: 8, supplierMorale: 4, seconds: 16 } as const;
+export const LUNCH_BONUS = { coins: 35, seconds: 16 } as const;
 export const LUNCH_MENUS = {
   chicken: { name: '치킨', effect: '공격력 +12%', attack: 1.12 },
   porkCutlet: { name: '돈가스', effect: '코인 +55', coins: 55 },
@@ -954,8 +954,6 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
     } else {
       const bonus = chapter.waves[battle.wave].bonus;
       battle.coins += classCoins(battle, bonus);
-      const moraleCap = maxMorale(battle.research);
-      battle.hp = Math.min(moraleCap, battle.hp + 5);
       for (const student of battle.students) student.stunned = 0;
       battle.wave += 1;
       delete battle.vacation;
@@ -967,8 +965,6 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       if (battle.wave === LUNCH_WAVE) {
         battle.lunch = {};
         battle.coins += LUNCH_BONUS.coins;
-        const supplier = battle.students.some((unit) => studentKind(unit) === 'snackSupplier');
-        battle.hp = Math.min(moraleCap, battle.hp + LUNCH_BONUS.morale + (supplier ? LUNCH_BONUS.supplierMorale : 0));
       } else {
         delete battle.lunch;
       }
