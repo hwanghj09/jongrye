@@ -1,4 +1,4 @@
-import { CAMPUS_MAPS, CAMPAIGN_EXPANSION, CAMPAIGN_STEPS } from './game/campaign';
+import { CAMPUS_MAPS, CAMPAIGN_EXPANSION, CAMPAIGN_STEPS, type EnemySwap } from './game/campaign';
 import type { SchoolEventId } from './game/school-events';
 
 export const STUDENTS = {
@@ -37,6 +37,8 @@ export const ENEMIES = {
   intern: { name: '교생', damage: 8, hp: 102, speed: 65, reward: 15, role: '무리형', trait: '교과서 틈에서 따라오는 교생 낙서입니다.', color: 0x74534e },
   teacher: { name: '젊은 선생님', damage: 12, hp: 158, speed: 86, reward: 20, role: '돌격형', trait: '체력이 낮아지면 가속하고, 가까운 학생의 공격을 잠깐 막습니다.', color: 0xb34843 },
   assignment: { name: '수행평가', damage: 16, hp: 276, speed: 53, reward: 30, role: '돌격형', trait: '마감이 다가올수록 빨라집니다. 등장 10초 후 붉게 변합니다.', color: 0xa44739 },
+  answerStack: { name: '답안지 뭉치', damage: 12, hp: 176, speed: 44, reward: 16, role: '분리', trait: '쓰러지면 같은 길에 빠른 답안지 조각 두 기가 남습니다. 범위 공격으로 조각까지 막으세요.', color: 0x9c4941 },
+  answerScrap: { name: '답안지 조각', damage: 3, hp: 34, speed: 86, reward: 3, role: '분리', trait: '답안지 뭉치가 흩어진 자리에 나타납니다. 빠르게 방어선으로 향합니다.', color: 0xb16050 },
   exam: { name: '중간고사', damage: 38, hp: 2700, speed: 26, reward: 100, role: '보스', trait: '교과서와 수행평가를 소환합니다. 2페이즈는 주변 적을 가속하고 범위 안의 무작위 학생을 봉인합니다. 3페이즈는 소환과 봉인이 강화됩니다.', color: 0x8e2e2f },
   armored: { name: '중장갑 선생님', damage: 16, hp: 427, speed: 44, reward: 32, armor: 11, role: '중장갑', trait: '두꺼운 교과서로 공격을 막아 매 타격의 피해를 최대 11 줄입니다.', color: 0x9d4341 },
   scold: { name: '잔소리 선생님', damage: 22, hp: 730, speed: 41, reward: 52, radius: 136, attackRate: 0.68, magicResistance: 0.2, role: '지원형', trait: '붉은 원 안에서 학생의 공격이 느려집니다. 전진하면서 교과서를 소환합니다.', color: 0x923239 },
@@ -253,6 +255,7 @@ interface Chapter {
 
 export const CHAPTERS: readonly Chapter[] = CAMPAIGN_STEPS.map((step) => {
   const spacing: Readonly<Partial<Record<number, number>>> = 'spawnSpacing' in step ? step.spawnSpacing : {};
+  const swaps: Readonly<Partial<Record<number, EnemySwap>>> = 'enemySwaps' in step ? step.enemySwaps : {};
   const waves = step.rounds.flatMap(([missionNumber, periods]) => {
     const mission = LEGACY_MISSIONS[missionNumber - 1];
     return periods.map((period) => ({
@@ -261,10 +264,18 @@ export const CHAPTERS: readonly Chapter[] = CAMPAIGN_STEPS.map((step) => {
       legacyMission: missionNumber - 1, legacyWave: period - 1,
     }));
   }).map((wave, index) => {
-    const factor = spacing[index + 1];
+    const factor = spacing[index + 1] ?? 1;
     const health = index >= 8 && 'lateEnemyHealth' in step ? step.lateEnemyHealth : 1;
-    const groups = factor === undefined ? wave.groups
-      : wave.groups.map(([kind, count, delay]) => [kind, count, delay * factor] as const);
+    const swap = swaps[index + 1];
+    let remaining = swap?.[2] ?? 0;
+    const groups: SpawnGroup[] = [];
+    for (const [kind, count, delay] of wave.groups) {
+      const interval = delay * factor;
+      const replaced = swap && kind === swap[0] ? Math.min(remaining, count) : 0;
+      if (swap && replaced > 0) groups.push([swap[1], replaced, interval]);
+      if (count > replaced) groups.push([kind, count - replaced, interval]);
+      remaining -= replaced;
+    }
     return { ...wave, groups, enemyHealth: wave.enemyHealth * health };
   });
   return {

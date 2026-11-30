@@ -9,6 +9,12 @@
 
 ## ImageGen 프롬프트
 
+### 학교용품과 답안지
+
+내장 ImageGen으로 적 토큰을 만들고 투명 셀을 분리해 게임용 WebP로 저장했다. [답안지 뭉치](../public/art/answerStack.webp) · [답안지 조각](../public/art/answerScrap.webp)
+
+Create a single 2x2 atlas of original enemy sprites for a Korean school-themed tower defense game. Transparent background, four isolated designs centered one per equally sized square quadrant. Every design stays in the central 68% of its cell with a lot of transparent padding. No divider or labels. Match hand-drawn notebook tokens: warm off-white paper fill, dark oxblood and dusty red ballpoint outlines, sparse neat cross-hatching, overhead three-quarter view, readable bold silhouette at 40px, optional tiny charcoal eyes, no photorealism or heavy shadows. Upper left: a bulky stack of graded answer sheets held together by bent paper bands, test marks and torn corners, slight snarling doodle. Upper right: a much simpler small triangular torn answer sheet sprite, jaunty sharp silhouette and a couple of red check marks. Lower left: a rectangular pale red translucent plastic school folder folded over paper, visible clear surface and two red tabs, distinct from a book, alive with a small dark rectangular face. Lower right: a rectangular wood-and-felt chalkboard eraser with clear striped felt ridges and a couple of subtle dusty chalk strokes attached inside its silhouette. No text, typography, numbers, faces of real people, walls, weapons, frames, or solid background. Output an alpha-transparent square sprite sheet.
+
 ### 챕터 탐험 지도 배경
 
 사용자가 제공한 두 번째 참고 이미지의 오래된 종이와 세피아 잉크를 참고해 내장 ImageGen으로 제작했다. 확대 지도에는 아래 수정 프롬프트로 만든 테두리 없는 종이 질감을 좌우와 상하로 반사해 이어 붙인다. [chapter-exploration.webp](../public/art/chapter-exploration.webp)

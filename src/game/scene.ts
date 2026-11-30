@@ -499,7 +499,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         const urgent = enemy.kind === 'assignment' && enemy.age >= ASSIGNMENT_URGENT_AGE;
         const skin = urgent ? 'assignment-urgent' : enemy.kind === 'exam' && enemy.phase > 1 ? 'exam-rage' : enemy.kind;
         const elite = enemy.kind === 'armored' || enemy.kind === 'scold' || enemy.kind === 'brash' || enemy.kind === 'record' || enemy.kind === 'schedule';
-        const size = boss ? 100 : elite ? 65 : 51;
+        const size = boss ? 100 : elite ? 65 : enemy.kind === 'answerScrap' ? 32 : 51;
         if (enemy.kind === 'exam' && enemy.phase === 2) {
           rings.fillStyle(ENEMIES.exam.color, 0.045).fillCircle(x, y, MIDTERM_AURA.radius);
           rings.lineStyle(1.4, ENEMIES.exam.color, 0.37).strokeCircle(x, y, MIDTERM_AURA.radius);

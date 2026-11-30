@@ -1051,7 +1051,12 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   }
   if (battle.soldiers.length) moveSnacks(battle, seconds, links, events);
   tickSnackSkills(battle, seconds, events);
+  const splitStacks = battle.enemies.filter((enemy) => enemy.kind === 'answerStack' && enemy.hp === 0);
   battle.enemies = battle.enemies.filter((enemy) => enemy.hp > 0);
+  for (const enemy of splitStacks) {
+    spawn(battle, 'answerScrap', events, enemy.distance, enemy.lane);
+    spawn(battle, 'answerScrap', events, Math.max(0, enemy.distance - 18), enemy.lane);
+  }
   if (warned !== hasScheduleWarning(battle)) events.push({ type: 'schedule-warning' });
   if (finaleWarning !== finalExamWarning(battle)) events.push({ type: 'boss-warning' });
 

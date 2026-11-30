@@ -415,7 +415,7 @@ class GameApp {
             const { armor, magicResistance } = enemyDefense(event.kind);
             if (armor || magicResistance) {
               this.notify(`${ENEMIES[event.kind].name} 등장 · 방어력 ${armor} · 마법 저항 ${Math.round(magicResistance * 100)}%`);
-            } else if (event.kind === 'brash' || event.kind === 'record' || event.kind === 'schedule') {
+            } else if (event.kind === 'brash' || event.kind === 'record' || event.kind === 'schedule' || event.kind === 'answerStack') {
               this.notify(`${ENEMIES[event.kind].name} 등장 · ${ENEMIES[event.kind].trait}`);
             }
           }
