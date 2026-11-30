@@ -2,7 +2,7 @@ import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfC
 import { currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, sellValue, snackProfile, snackSkillUnavailable, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
-import { screenPoint, type BoardLayout } from './layout';
+import { screenPoint, withinView, type BoardLayout } from './layout';
 import { SCHOOL_EVENTS } from './school-events';
 import { TIMED_SNACK_SKILLS, type SnackSkillId } from './snack-skills';
 
@@ -138,7 +138,8 @@ export class BattleHud {
     this.layout = layout;
     for (const { element, point } of this.mapMarkers) {
       const screen = screenPoint(point, layout);
-      element.hidden = false;
+      element.hidden = !withinView(screen, layout);
+      if (element.hidden) continue;
       const half = element.offsetWidth / 2 + 5;
       const x = Math.max(half, Math.min(screen.x, layout.width - half));
       element.style.setProperty('--x', `${x}px`);
@@ -147,6 +148,7 @@ export class BattleHud {
     const diameter = 60 * Math.min(layout.scaleX, layout.scaleY);
     this.slots.forEach((slot, index) => {
       const point = screenPoint(this.positions[index], layout);
+      slot.hidden = !withinView(point, layout);
       slot.style.setProperty('--x', `${point.x}px`);
       slot.style.setProperty('--y', `${point.y}px`);
       slot.style.setProperty('--tower-hit', `${Math.max(30, diameter)}px`);

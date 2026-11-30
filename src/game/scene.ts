@@ -22,6 +22,7 @@ const blue = 0x2d4892;
 const graphite = 0x484947;
 const SHOT_FLIGHT = 0.055;
 const SHOT_DURATION = 0.16;
+const MAX_MAP_ZOOM = 2;
 
 function edge(path: readonly Point[], side: 1 | -1): Point[] {
   return path.map((point, index) => {
@@ -218,6 +219,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
   const { positions } = battlefield;
   const board = element.parentElement!;
   const topBar = board.querySelector<HTMLElement>('.battle-top')!;
+  const viewport = { zoom: 1, x: 0.5, y: 0.5 };
 
   class Classroom extends Phaser.Scene {
     private map!: Phaser.GameObjects.Graphics;
@@ -247,11 +249,14 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       this.effects = this.add.graphics().setDepth(5);
       this.resizeBoard();
       this.scale.on(Phaser.Scale.Events.RESIZE, this.resizeBoard, this);
+      const listeners = new AbortController();
+      this.bindMapControls(listeners.signal);
       const headerResize = new ResizeObserver(() => this.resizeBoard());
       headerResize.observe(topBar);
       const stopResizing = () => {
         this.scale?.off(Phaser.Scale.Events.RESIZE, this.resizeBoard, this);
         headerResize.disconnect();
+        listeners.abort();
       };
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, stopResizing);
       this.events.once(Phaser.Scenes.Events.DESTROY, stopResizing);
@@ -265,11 +270,63 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       const top = topBar.getBoundingClientRect().bottom - bounds.top + 7;
       board.style.setProperty('--battle-top-end', `${top}px`);
       const bottom = Number.parseFloat(getComputedStyle(board).paddingBottom);
-      this.layout = boardLayout(bounds.width, bounds.height, top, bottom, battlefield);
-      const { scaleX, scaleY, portrait } = this.layout;
-      camera.setOrigin(0, 0).setZoom(scaleX, scaleY).setScroll(0, -top / scaleY);
+      this.layout = boardLayout(bounds.width, bounds.height, top, bottom, battlefield, viewport);
+      const { scaleX, scaleY, offsetX, offsetY, portrait } = this.layout;
+      camera.setOrigin(0, 0).setZoom(scaleX, scaleY).setScroll(-offsetX / scaleX, -offsetY / scaleY);
       this.map.setPosition(portrait ? this.layout.mapHeight : 0, 0).setRotation(portrait ? Math.PI / 2 : 0);
       view.layout(this.layout);
+    }
+
+    private bindMapControls(signal: AbortSignal) {
+      const controls = board.querySelector<HTMLElement>('.map-zoom')!;
+      const out = controls.querySelector<HTMLButtonElement>('[data-map-zoom="out"]')!;
+      const reset = controls.querySelector<HTMLButtonElement>('[data-map-zoom="reset"]')!;
+      const zoomIn = controls.querySelector<HTMLButtonElement>('[data-map-zoom="in"]')!;
+      const setZoom = (value: number) => {
+        viewport.zoom = Phaser.Math.Clamp(value, 1, MAX_MAP_ZOOM);
+        if (viewport.zoom === 1) viewport.x = viewport.y = 0.5;
+        board.classList.toggle('map-pannable', viewport.zoom > 1);
+        reset.textContent = `${viewport.zoom * 100}%`;
+        reset.setAttribute('aria-label', `지도 ${reset.textContent}, 전체 보기`);
+        out.setAttribute('aria-disabled', String(viewport.zoom === 1));
+        zoomIn.setAttribute('aria-disabled', String(viewport.zoom === MAX_MAP_ZOOM));
+        this.resizeBoard();
+      };
+      const pan = (dx: number, dy: number) => {
+        if (viewport.zoom === 1) return;
+        const { width, height, top, bottom } = this.layout;
+        viewport.x = Phaser.Math.Clamp(viewport.x - dx / (width * (viewport.zoom - 1)), 0, 1);
+        viewport.y = Phaser.Math.Clamp(viewport.y - dy / (Math.max(1, height - top - bottom) * (viewport.zoom - 1)), 0, 1);
+        this.resizeBoard();
+      };
+      out.addEventListener('click', () => setZoom(viewport.zoom - 0.25), { signal });
+      reset.addEventListener('click', () => setZoom(1), { signal });
+      zoomIn.addEventListener('click', () => setZoom(viewport.zoom + 0.25), { signal });
+      [out, reset, zoomIn].forEach((button) => { button.disabled = false; });
+      setZoom(1);
+      const directions: Readonly<Record<string, readonly [number, number]>> = {
+        ArrowLeft: [45, 0], ArrowRight: [-45, 0], ArrowUp: [0, 45], ArrowDown: [0, -45],
+      };
+      controls.addEventListener('keydown', (event) => {
+        const direction = directions[event.key];
+        if (!direction || viewport.zoom === 1) return;
+        event.preventDefault();
+        event.stopPropagation();
+        pan(...direction);
+      }, { signal });
+      let dragging: { id: number; x: number; y: number } | undefined;
+      element.addEventListener('pointerdown', (event) => {
+        if (viewport.zoom === 1 || event.button !== 0 || dragging) return;
+        dragging = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        element.setPointerCapture(event.pointerId);
+      }, { signal });
+      element.addEventListener('pointermove', (event) => {
+        if (!dragging || event.pointerId !== dragging.id) return;
+        pan(event.clientX - dragging.x, event.clientY - dragging.y);
+        dragging.x = event.clientX;
+        dragging.y = event.clientY;
+      }, { signal });
+      element.addEventListener('lostpointercapture', () => { dragging = undefined; }, { signal });
     }
 
     private sizeToken(token: Phaser.GameObjects.Image, size: number) {

@@ -75,6 +75,15 @@
 }
 #game-canvas { position: absolute; inset: 0; }
 #game-canvas canvas { display: block; width: 100% !important; height: 100% !important; }
+.map-pannable #game-canvas { touch-action: none; cursor: grab; clip-path: inset(var(--battle-top-end) 0 calc(var(--snack-bottom) + 47px) 0); }
+.map-pannable #game-canvas:active { cursor: grabbing; }
+.map-zoom {
+  position: absolute; z-index: 3; bottom: var(--snack-bottom); right: max(8px, env(safe-area-inset-right));
+  display: flex; align-items: center; gap: 4px;
+}
+.map-zoom .button { min-height: 40px; min-width: 36px; padding: 5px 8px; font-size: 0.88rem; }
+.map-zoom [data-map-zoom='reset'] { min-width: 57px; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.map-zoom [aria-disabled='true'] { opacity: 0.65; cursor: default; }
 .map-markers { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
 .map-marker {
   position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%);

@@ -9,18 +9,25 @@ export interface BoardLayout {
   scaleY: number;
   portrait: boolean;
   mapHeight: number;
+  offsetX: number;
+  offsetY: number;
+  zoom: number;
 }
 
-export function boardLayout(width: number, height: number, top: number, bottom: number, map: BattleMap): BoardLayout {
+export function boardLayout(width: number, height: number, top: number, bottom: number, map: BattleMap,
+  view = { zoom: 1, x: 0.5, y: 0.5 }): BoardLayout {
   const portrait = height > width;
   const mapWidth = map.width ?? MAP_WIDTH;
   const mapHeight = map.height ?? MAP_HEIGHT;
   const worldWidth = portrait ? mapHeight : mapWidth;
   const worldHeight = portrait ? mapWidth : mapHeight;
+  const fieldHeight = Math.max(1, height - top - bottom);
   return {
-    width, height, top, bottom, portrait, mapHeight,
-    scaleX: Math.max(1, width) / worldWidth,
-    scaleY: Math.max(1, height - top - bottom) / worldHeight,
+    width, height, top, bottom, portrait, mapHeight, zoom: view.zoom,
+    scaleX: Math.max(1, width) / worldWidth * view.zoom,
+    scaleY: fieldHeight / worldHeight * view.zoom,
+    offsetX: (1 - view.zoom) * width * view.x,
+    offsetY: top + (1 - view.zoom) * fieldHeight * view.y,
   };
 }
 
@@ -30,5 +37,9 @@ export function orientPoint(point: Point, layout: BoardLayout): Point {
 
 export function screenPoint(point: Point, layout: BoardLayout): Point {
   const { x, y } = orientPoint(point, layout);
-  return { x: x * layout.scaleX, y: layout.top + y * layout.scaleY };
+  return { x: layout.offsetX + x * layout.scaleX, y: layout.offsetY + y * layout.scaleY };
+}
+
+export function withinView(point: Point, layout: BoardLayout): boolean {
+  return layout.zoom === 1 || (point.x >= 0 && point.x <= layout.width && point.y >= layout.top && point.y <= layout.height - layout.bottom);
 }
