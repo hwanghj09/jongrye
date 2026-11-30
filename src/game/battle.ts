@@ -578,7 +578,8 @@ export function sell(battle: Battle, slot: number): boolean {
 function spawn(battle: Battle, kind: EnemyId, events: BattleEvent[], distance = 0, lane = 0) {
   const hp = kind === 'finalExam' && !isFinaleBoss(battle.chapter, battle.wave, kind) ? ENEMIES.finalExam.mockHp
     : isExam(kind) ? ENEMIES[kind].hp : Math.round(ENEMIES[kind].hp * currentWave(battle).enemyHealth);
-  const ability = isExam(kind) ? 6.5 : kind === 'scold' ? 7.2 : kind === 'schedule' ? SCHEDULE_PATTERN.first : 1.9;
+  const ability = kind === 'chalkEraser' ? ENEMIES.chalkEraser.cleanseInterval
+    : isExam(kind) ? 6.5 : kind === 'scold' ? 7.2 : kind === 'schedule' ? SCHEDULE_PATTERN.first : 1.9;
   battle.enemies.push({
     id: battle.nextEnemy++, kind, hp, maxHp: hp, distance, lane, age: 0,
     slow: 0, ability, phase: 1,
@@ -622,8 +623,20 @@ function finaleAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
 }
 
 function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
-  if (enemy.ability > 0 || enemy.distance < 75) return;
+  if (enemy.ability > 0) return;
   const { kind, id } = enemy;
+  if (kind === 'chalkEraser') {
+    enemy.ability = ENEMIES.chalkEraser.cleanseInterval;
+    if (enemy.slow > 0 || enemy.stopped || enemy.mark || enemy.armorDown) {
+      enemy.slow = 0;
+      delete enemy.stopped;
+      delete enemy.mark;
+      delete enemy.armorDown;
+      events.push({ type: 'splash', at: routePoint(battle.chapter, enemy), color: 0x6b777c, radius: 30 });
+    }
+    return;
+  }
+  if (enemy.distance < 75) return;
   if (isFinaleBoss(battle.chapter, battle.wave, kind)) {
     finaleAbility(battle, enemy, events);
     return;
@@ -1006,7 +1019,8 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
         events.push({ type: 'finish', victory: false });
         return events;
       }
-    } else if (isExam(enemy.kind) || enemy.kind === 'teacher' || enemy.kind === 'scold' || enemy.kind === 'record' || enemy.kind === 'schedule') {
+    } else if (isExam(enemy.kind) || enemy.kind === 'teacher' || enemy.kind === 'scold'
+      || enemy.kind === 'record' || enemy.kind === 'schedule' || enemy.kind === 'chalkEraser') {
       if (enemySeconds > 0) {
         enemy.ability -= enemySeconds;
         enemyAbility(battle, enemy, events);
