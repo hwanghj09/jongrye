@@ -106,9 +106,8 @@ export function chapterSelect(save: Save) {
       ${resume ? `<span class="stage-resume">${status}</span>` : ''}
     </button>`;
   }).join('');
-  return `<main class="page stages-page">
-    <div class="page-top">${back()}</div>
-    <h1 class="page-title" data-screen-title tabindex="-1">챕터 선택</h1>
+  return `<main class="stages-page">
+    <header class="chapter-top">${back()}<h1 class="page-title" data-screen-title tabindex="-1">챕터 선택</h1></header>
     <section class="chapter-trail" aria-label="챕터 이동 경로"><canvas class="chapter-trail-route" aria-hidden="true"></canvas>${chapters}</section>
   </main>`;
 }
