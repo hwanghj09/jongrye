@@ -1,5 +1,5 @@
 import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfChapter, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
-import { currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, snackSkillUnavailable, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, upgradeCost, VACATION_PLANS, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
+import { currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, snackProfile, snackSkillUnavailable, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
@@ -347,6 +347,11 @@ export class BattleHud {
       const level = unit.specialization ? '전직 완료' : `${unit.level}단계`;
       const upgradeAction = canUpgrade
         ? `<button type="button" class="button primary" data-action="upgrade">강화 ${coin()} ${cost}<span class="sr-only"> 전투 코인</span></button>` : '';
+      const priorityChoices = snackProfile(studentKind(unit)) ? '' : `<fieldset class="target-priority">
+        <legend>공격 우선순위</legend>
+        <div class="target-priority-options">${Object.entries(TARGET_PRIORITY_LABELS).map(([priority, label]) =>
+          `<button type="button" class="button" data-action="target-priority" data-priority="${priority}" aria-pressed="${priority === unit.targetPriority}">${label}</button>`).join('')}</div>
+      </fieldset>`;
       const promotionActions = promotion?.options.map((kind, index) => {
         const option = STUDENTS[kind];
         const effect = `${DAMAGE_LABELS[damageTypeOf(kind)]} · ${option.role}`;
@@ -362,7 +367,13 @@ export class BattleHud {
         ${towerStats(unit, canUpgrade)}
         ${effects.map((id) => `<p class="tower-synergy"><strong>${SYNERGIES[id].name}</strong> · ${SYNERGIES[id].effect} +${synergyBonus(id, battle)}%</p>`).join('')}
         ${promotionActions ? `<div class="tower-promotions">${promotionActions}</div>` : ''}
-        <div class="tower-actions">${upgradeAction}<button type="button" class="text-button" data-action="sell">판매 +${sellValue(unit, battle.research)}</button></div>`;
+        <div class="tower-actions">${upgradeAction}<button type="button" class="text-button" data-action="sell">판매 +${sellValue(unit, battle.research)}</button></div>
+        ${priorityChoices}`;
+    }
+    const selectedPriority = this.detail.querySelector('[data-priority][aria-pressed="true"]');
+    if (selectedPriority && selectedPriority.getAttribute('data-priority') !== unit.targetPriority) {
+      selectedPriority.setAttribute('aria-pressed', 'false');
+      this.detail.querySelector(`[data-priority="${unit.targetPriority}"]`)?.setAttribute('aria-pressed', 'true');
     }
     let requirementsChanged = false;
     if (cost !== undefined) {

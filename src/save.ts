@@ -2,7 +2,7 @@ import {
   BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, isFinaleBoss, LEGACY_MISSIONS, MAP_HEIGHT, MAP_WIDTH, mapOfChapter, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
   SNACK_IDS, CHAPTERS, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
 } from './data';
-import { currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, isVacationStage, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, VACATION_PLAN_IDS, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
+import { currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, isTargetPriority, isVacationStage, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, VACATION_PLAN_IDS, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
 import { maxMorale, RESEARCH, RESEARCH_IDS, researchUnlock, type Research } from './game/research';
 import { newSnackSkills, SNACK_SKILL_IDS, SNACK_SKILLS, SNACK_SUPPLY, TIMED_SNACK_SKILLS } from './game/snack-skills';
 
@@ -89,7 +89,9 @@ function validId<T extends string>(value: unknown, list: readonly T[]): value is
   return typeof value === 'string' && list.includes(value as T);
 }
 
-function validStudent(value: unknown, slots: number): value is Student {
+type SavedStudent = Omit<Student, 'targetPriority'> & { targetPriority?: unknown };
+
+function validStudent(value: unknown, slots: number): value is SavedStudent {
   const unit = object(value);
   if (!unit || !validId(unit.kind, UPGRADEABLE_STUDENT_IDS) || !integer(unit.slot, 0, slots - 1)
     || !integer(unit.level, 1, MAX_UNIT_LEVEL) || !number(unit.cooldown, 0, 5) || !number(unit.stunned, 0, 5)) return false;
@@ -180,7 +182,7 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
     || !integer(battle.hp, 1, maxMorale(research)) || !integer(battle.coins, 0, 100_000)
     || !integer(battle.spawnIndex, 0, 100) || !number(battle.spawnTime, -1000, maxSpawnTime)
     || !integer(battle.nextEnemy, 1, 10_001) || !integer(battle.defeated, 0, 10_000) || !integer(battle.leaks, 0, 10_000)
-    || !Array.isArray(battle.students) || battle.students.length > slots || !battle.students.every((unit): unit is Student => validStudent(unit, slots))
+    || !Array.isArray(battle.students) || battle.students.length > slots || !battle.students.every((unit): unit is SavedStudent => validStudent(unit, slots))
     || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every((enemy): enemy is Enemy => validEnemy(enemy, length, slots, chapter, wave))) return null;
 
   if (new Set(battle.students.map((unit) => unit.slot)).size !== battle.students.length
@@ -194,8 +196,9 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
   const vacation = isVacationStage(chapter, wave) && validId(battle.vacation, VACATION_PLAN_IDS) ? battle.vacation : undefined;
   const limit = preparationSeconds(chapter, wave, Boolean(lunch));
   const preparation = battle.mode === 'ready' ? (number(battle.preparation, 0, limit) ? battle.preparation : limit) : 0;
-  const students = battle.students.map(({ slot, kind, level, cooldown, stunned, specialization, snackCursor }) => ({
-    slot, kind, level, cooldown, stunned, ...(specialization ? { specialization } : {}),
+  const students: Student[] = battle.students.map(({ slot, kind, level, cooldown, stunned, specialization, snackCursor, targetPriority }) => ({
+    slot, kind, level, cooldown, stunned, targetPriority: isTargetPriority(targetPriority) ? targetPriority : 'front',
+    ...(specialization ? { specialization } : {}),
     ...(snackCursor === undefined ? {} : { snackCursor }),
   }));
   const soldiers: SnackSoldier[] = [];

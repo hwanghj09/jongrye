@@ -6,6 +6,13 @@ import { SCHOOL_EVENTS } from './school-events';
 import { maxMorale, RESEARCH, type Research } from './research';
 import { newSnackSkills, SNACK_SKILLS, SNACK_SKILL_IDS, SNACK_SUPPLY, TIMED_SNACK_SKILLS, type SnackSkillId, type SnackSkills } from './snack-skills';
 
+export const TARGET_PRIORITY_LABELS = { front: '선두', highHp: '체력 높음', lowHp: '체력 낮음' } as const;
+export type TargetPriority = keyof typeof TARGET_PRIORITY_LABELS;
+
+export function isTargetPriority(value: unknown): value is TargetPriority {
+  return typeof value === 'string' && Object.hasOwn(TARGET_PRIORITY_LABELS, value);
+}
+
 export interface Student {
   slot: number;
   kind: StudentId;
@@ -14,6 +21,7 @@ export interface Student {
   level: number;
   cooldown: number;
   stunned: number;
+  targetPriority: TargetPriority;
 }
 
 export interface SnackSoldier extends Point {
@@ -407,13 +415,21 @@ export function deploy(battle: Battle, kind: StudentId, slot: number): boolean {
   const price = deploymentPrice(kind, battle.research);
   if (battle.coins < price) return false;
   battle.coins -= price;
-  battle.students.push({ slot, kind, level: 1, cooldown: 0, stunned: 0 });
+  battle.students.push({ slot, kind, level: 1, cooldown: 0, stunned: 0, targetPriority: 'front' });
   return true;
 }
 
 export function deploymentSlotAllowed(battle: Battle, slot: number): boolean {
   return Boolean(mapOfChapter(battle.chapter).positions[slot]) && (currentWave(battle).schoolEvent !== 'seatSwap'
     || !SCHOOL_EVENTS.seatSwap.blockedSlots.some((blocked) => blocked === slot));
+}
+
+export function setTargetPriority(battle: Battle, slot: number, priority: unknown): boolean {
+  if (!isActive(battle) || !isTargetPriority(priority)) return false;
+  const student = battle.students.find((entry) => entry.slot === slot);
+  if (!student || student.targetPriority === priority || snackProfile(studentKind(student))) return false;
+  student.targetPriority = priority;
+  return true;
 }
 
 export function upgrade(battle: Battle, slot: number): boolean {
@@ -645,6 +661,14 @@ function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: Battl
   }
 }
 
+function prefersTarget(enemy: Enemy, current: Enemy, priority: TargetPriority): boolean {
+  if (enemy.hp !== current.hp) {
+    if (priority === 'highHp') return enemy.hp > current.hp;
+    if (priority === 'lowHp') return enemy.hp < current.hp;
+  }
+  return enemy.distance > current.distance;
+}
+
 function attack(battle: Battle, student: Student, power: number, sugar: boolean, events: BattleEvent[]) {
   const kind = studentKind(student);
   const stats = studentStats(student);
@@ -652,7 +676,7 @@ function attack(battle: Battle, student: Student, power: number, sugar: boolean,
   let target: Enemy | undefined;
   let to: Point | undefined;
   for (const enemy of battle.enemies) {
-    if (enemy.hp <= 0 || enemy.distance < 23 || (target && enemy.distance <= target.distance)) continue;
+    if (enemy.hp <= 0 || enemy.distance < 23 || (target && !prefersTarget(enemy, target, student.targetPriority))) continue;
     if (kind === 'sleepwalker' && isExam(enemy.kind)) continue;
     const at = pointOnPath(battle.chapter, enemy.distance);
     if (within(from, at, stats.range)) {
