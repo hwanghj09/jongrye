@@ -39,7 +39,7 @@
 #wave-names { overflow: hidden; text-overflow: ellipsis; }
 #wave-notice:empty { display: none; }
 .wave-preview.is-warning, .period-track i.is-warning { color: #8a2939; background: #ffe2e4; border-color: #a44a55; }
-.wave-preview.is-warning { animation: schedule-warning 850ms ease-in-out infinite alternate; }
+:root:not([data-reduced-motion]) .wave-preview.is-warning { animation: schedule-warning 850ms ease-in-out infinite alternate; }
 .school-event {
   grid-column: 1 / -1; justify-self: start; display: flex; flex-wrap: wrap; gap: 2px 8px;
   padding: 3px 7px; border: 1px solid #ac9d78; border-radius: 4px 3px;
@@ -58,9 +58,6 @@
 .break-option strong { font-size: 0.74rem; word-break: keep-all; }
 .break-option small { color: var(--muted); font-size: 0.64rem; word-break: keep-all; }
 @keyframes schedule-warning { to { background-color: #efb8bd; } }
-@media (prefers-reduced-motion: reduce) {
-  .wave-preview.is-warning { animation: none; }
-}
 .battle-clock .prep-countdown {
   min-height: 34px; padding: 4px 7px; gap: 4px;
   color: var(--deep-blue); font-size: 0.81rem; font-variant-numeric: tabular-nums; white-space: nowrap;

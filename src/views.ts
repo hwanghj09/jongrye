@@ -250,6 +250,14 @@ export function settingsFields(options: Options, scope: 'page' | 'drawer', captu
         <output for="${scope}-${id}">${options[id]}%</output>
       </div>`).join('')}
     </section>
+    <section class="settings-section" aria-labelledby="${scope}-display-title">
+      <div class="section-title"><h2 id="${scope}-display-title">화면</h2></div>
+      <label class="key-row motion-row">
+        <span>항상 움직임 줄이기</span>
+        <input type="checkbox" data-reduce-motion aria-describedby="${scope}-motion-note"${options.reduceMotion ? ' checked' : ''}>
+      </label>
+      <p class="motion-note" id="${scope}-motion-note">기기의 움직임 줄이기 설정도 적용됩니다.</p>
+    </section>
     <section class="settings-section" aria-label="단축키">
       <div class="section-title"><h2>단축키</h2><button type="button" class="text-button" data-action="reset-keys">기본값</button></div>
       ${shortcutIds.map((id) => `<div class="key-row">

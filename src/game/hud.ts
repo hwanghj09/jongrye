@@ -149,7 +149,7 @@ export class BattleHud {
   }
 
   private animatePaper(parent: HTMLElement, className: string) {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (document.documentElement.hasAttribute('data-reduced-motion')) return;
     parent.querySelector(`.${className}`)?.remove();
     const effect = document.createElement('span');
     effect.className = className;

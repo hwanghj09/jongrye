@@ -15,6 +15,7 @@ const MAX_SAVE_FILE_BYTES = 1_000_000;
 class GameApp {
   private save = loadSave();
   private readonly audio = new GameAudio(this.save.options);
+  private readonly motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly screenRoot: HTMLElement;
   private readonly dialog: HTMLDialogElement;
   private readonly announcement: HTMLElement;
@@ -42,14 +43,24 @@ class GameApp {
     this.screenRoot = root.querySelector('#screen')!;
     this.dialog = root.querySelector('#panel')!;
     this.announcement = root.querySelector('#announcement')!;
+    this.applyMotionPreference();
     this.renderScreen(false);
 
     root.addEventListener('click', (event) => this.onClick(event));
     root.addEventListener('input', (event) => this.onVolume(event));
     root.addEventListener('change', (event) => {
       const input = event.target;
-      if (input instanceof HTMLInputElement && input.id === 'save-file') void this.readSaveFile(input);
+      if (!(input instanceof HTMLInputElement)) return;
+      if (input.id === 'save-file') void this.readSaveFile(input);
+      if (input.hasAttribute('data-reduce-motion')) {
+        this.capture = null;
+        this.refreshBindings();
+        this.save.options.reduceMotion = input.checked;
+        this.applyMotionPreference();
+        this.persist();
+      }
     });
+    this.motionPreference.addEventListener('change', () => this.applyMotionPreference());
     root.addEventListener('pointerover', (event) => this.onHover(event));
     root.addEventListener('pointerout', (event) => this.onHover(event));
     root.addEventListener('focusin', (event) => this.onHover(event));
@@ -69,6 +80,10 @@ class GameApp {
     window.setInterval(() => {
       if (this.boardReady && this.isBattleActive() && !this.panel && !document.hidden) this.persist();
     }, 1250);
+  }
+
+  private applyMotionPreference() {
+    document.documentElement.toggleAttribute('data-reduced-motion', this.save.options.reduceMotion || this.motionPreference.matches);
   }
 
   private renderScreen(focus = true) {
@@ -165,6 +180,7 @@ class GameApp {
       this.disposeBoard = mountBattle(canvas, battle, {
         active: () => this.battle === battle && this.isBattleActive() && !this.panel && !document.hidden,
         speed: () => this.speed,
+        reducedMotion: () => document.documentElement.hasAttribute('data-reduced-motion'),
         highlight: () => this.highlight(),
         layout: (layout) => {
           if (this.battle === battle) this.hud?.resize(layout);
@@ -583,6 +599,7 @@ class GameApp {
     this.save = incoming;
     this.storageError = false;
     this.audio.apply(incoming.options);
+    this.applyMotionPreference();
     this.hidePanel();
     this.navigate('home');
     this.notify('저장 파일을 복원했습니다.');

@@ -269,6 +269,9 @@ img { display: block; max-width: 100%; }
 .key-row { grid-template-columns: 1fr auto; }
 .key-button { min-width: 77px; min-height: 34px; padding: 6px 10px; font-size: 0.82rem; }
 .key-button[aria-pressed='true'] { border-color: var(--blue); background: #e9edf7; }
+.motion-row { cursor: pointer; }
+.motion-row input { width: 18px; height: 18px; margin: 0; cursor: inherit; accent-color: var(--blue); }
+.motion-note { color: var(--muted); font-size: 0.8rem; line-height: 1.5; }
 
 .panel {
   padding: 20px clamp(18px, 4vw, 29px) 23px; border: 1.5px solid var(--deep-blue);
@@ -279,7 +282,7 @@ img { display: block; max-width: 100%; }
 .panel.victory-page {
   background: repeating-linear-gradient(transparent 0 26px, var(--grid) 26px 27px), var(--sheet);
 }
-.panel.victory-page[open]::before {
+:root:not([data-reduced-motion]) .panel.victory-page[open]::before {
   position: absolute; inset: 0; z-index: 1; pointer-events: none; content: '';
   border-radius: inherit; transform-origin: left center;
   background: linear-gradient(90deg, #6f526d35, transparent 12%, #76634c45 89%, #fff7e0),
@@ -351,7 +354,6 @@ img { display: block; max-width: 100%; }
   .page { padding-inline: 12px; }
   .codex-page .flip-card { min-height: 325px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
-  .panel.victory-page[open]::before { display: none; }
+:root[data-reduced-motion] *, :root[data-reduced-motion] *::before, :root[data-reduced-motion] *::after {
+  animation-duration: 0.01ms !important; transition: none !important;
 }

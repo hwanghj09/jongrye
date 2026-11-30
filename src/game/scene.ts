@@ -11,6 +11,7 @@ type ViewEvent = Extract<BattleEvent, { type: 'ink' | 'shot' | 'splash' }>;
 interface BattleView {
   active(): boolean;
   speed(): number;
+  reducedMotion(): boolean;
   highlight(): { point: Point; range: number } | null;
   layout(layout: BoardLayout): void;
   ready(): void;
@@ -202,7 +203,6 @@ function drawDesks(canvas: Phaser.GameObjects.Graphics, desks = [
 }
 
 export function mountBattle(element: HTMLElement, battle: Battle, view: BattleView): () => void {
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const step = 1 / 45;
   const { positions } = mapOfChapter(battle.chapter);
   const board = element.parentElement!;
@@ -269,7 +269,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       if (token.displayWidth !== width || token.displayHeight !== height) token.setDisplaySize(width, height);
     }
 
-    private drawSoldiers(rings: Phaser.GameObjects.Graphics) {
+    private drawSoldiers(rings: Phaser.GameObjects.Graphics, reducedMotion: boolean) {
       const active = new Set<number>();
       for (const soldier of battle.soldiers) {
         active.add(soldier.id);
@@ -325,11 +325,12 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         }
         if (events.length) view.events(events);
       }
-      this.drawBoard();
-      this.drawEffects(view.active() ? seconds : 0);
+      const reducedMotion = view.reducedMotion();
+      this.drawBoard(reducedMotion);
+      this.drawEffects(view.active() ? seconds : 0, reducedMotion);
     }
 
-    private drawBoard() {
+    private drawBoard(reducedMotion: boolean) {
       const rings = this.rings.clear();
       const notesSlot = battle.snacks.notesSlot;
       if (notesSlot !== undefined && battle.mode === 'wave') {
@@ -386,7 +387,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         }
       }
 
-      this.drawSoldiers(rings);
+      this.drawSoldiers(rings, reducedMotion);
       for (const trap of battle.traps) {
         const { x, y } = orientPoint(pointOnPath(battle.chapter, trap.distance), this.layout);
         rings.fillStyle(0xf4edd8, 0.94).fillCircle(x, y, 10);
@@ -448,7 +449,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       }
     }
 
-    private drawEffects(delta: number) {
+    private drawEffects(delta: number, reducedMotion: boolean) {
       const ink = this.effects.clear();
       for (const particle of this.particles) {
         particle.time += delta;

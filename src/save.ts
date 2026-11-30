@@ -16,7 +16,7 @@ export const SHORTCUTS = {
 
 export type Shortcut = keyof typeof SHORTCUTS;
 export type Volume = 'master' | 'music' | 'effects';
-export type Options = Record<Volume, number> & { muted: boolean; keys: Record<Shortcut, string> };
+export type Options = Record<Volume, number> & { muted: boolean; reduceMotion: boolean; keys: Record<Shortcut, string> };
 
 export interface ChapterRecord {
   morale: number;
@@ -61,7 +61,7 @@ function blank(): Save {
   return {
     version: 2, coins: STARTING_COINS, unlocked: BASE_STUDENT_IDS.filter((kind) => studentUnlocked(kind, [])), seen: [],
     cleared: 0, stars: CHAPTERS.map(() => 0), chapterRecords: CHAPTERS.map(() => null), midtermCleared: false, research: {}, resume: null,
-    options: { master: 85, music: 62, effects: 78, muted: false, keys: defaultKeys() },
+    options: { master: 85, music: 62, effects: 78, muted: false, reduceMotion: false, keys: defaultKeys() },
   };
 }
 
@@ -290,6 +290,7 @@ function decodeSave(source: Record<string, unknown> | undefined): Save | null {
     if (integer(options[kind], 0, 100)) result.options[kind] = options[kind];
   }
   if (typeof options.muted === 'boolean') result.options.muted = options.muted;
+  result.options.reduceMotion = options.reduceMotion === true;
   const keys = object(options.keys);
   if (keys) {
     const candidate = defaultKeys();
