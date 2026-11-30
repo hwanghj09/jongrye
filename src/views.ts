@@ -1,8 +1,8 @@
 import {
-  art, BASE_STUDENT_IDS, ENEMIES, ENEMY_IDS, enemyDefense, mapOfChapter, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, CHAPTERS,
-  STUDENTS, studentUnlocked, type EnemyId, type StudentId,
+  art, BASE_STUDENT_IDS, DAMAGE_LABELS, damageTypeOf, ENEMIES, ENEMY_IDS, enemyDefense, mapOfChapter, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, CHAPTERS,
+  STUDENTS, studentTexture, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
-import { deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, snackHeal, studentStats, type Battle } from './game/battle';
+import { BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, snackProfile, studentStats, type Battle } from './game/battle';
 import { availableCredits, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS } from './game/snack-skills';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
@@ -58,7 +58,7 @@ export function home(save: Save) {
           <button type="button" class="menu-button" data-action="chapters">${icon('book')}<span>챕터 선택</span>${icon('next', 'menu-end')}</button>
           <div class="menu-tabs">
             <button type="button" data-action="shop">${icon('cards')}<span>캐릭터 상점</span></button>
-            <button type="button" data-action="codex">${icon('book')}<span>도감</span></button>
+            <button type="button" data-action="student-codex">${icon('book')}<span>도감</span></button>
             <button type="button" data-action="research"><span aria-hidden="true">★</span><span>연구실</span></button>
             <button type="button" data-action="settings">${icon('settings')}<span>설정</span></button>
           </div>
@@ -119,6 +119,82 @@ export function researchPage(save: Save) {
 
 type Catalog = 'shop' | 'codex';
 
+interface CatalogEntry {
+  id: StudentId | EnemyId;
+  name: string;
+  status: string;
+  available: boolean;
+  stats: string;
+  texture?: string;
+  role?: string;
+  footer?: string;
+}
+
+function catalogCard({ id, name, status, available, stats, texture = id, role, footer = '' }: CatalogEntry, flipped: ReadonlySet<string>) {
+  const visible = flipped.has(id);
+  const top = `<span class="card-top"><span>${icon(available ? 'check' : 'lock')}${status}</span>${icon('flip')}</span>`;
+  return `<article class="catalog-item ${available ? '' : 'is-locked'}">
+    <span class="sr-only" id="status-${id}">${status}</span>
+    <button type="button" class="flip-card" data-action="flip" data-card="${id}" aria-label="${name} ${visible ? '앞면 보기' : '상세 보기'}" aria-pressed="${visible}" aria-describedby="status-${id}${visible ? ` stats-${id}` : ''}">
+      <span class="card-turn">
+        <span class="card-face card-front" aria-hidden="${visible}">
+          ${top}
+          <img class="catalog-art" src="${art(texture)}" alt="" loading="lazy">
+          <span class="card-name">${name}</span>${role ? `<span class="card-role">${role}</span>` : ''}
+        </span>
+        <span class="card-face card-back" aria-hidden="${!visible}">
+          ${top}
+          <span class="card-name">${name}</span>
+          <span class="card-stats" id="stats-${id}">${stats}</span>
+        </span>
+      </span>
+    </button>
+    ${footer}
+  </article>`;
+}
+
+function codexTabs(active: 'student-codex' | 'codex') {
+  return `<nav class="codex-tabs" aria-label="도감 종류">
+    <button type="button" class="button" data-action="student-codex"${active === 'student-codex' ? ' aria-current="page"' : ''}>학생 도감</button>
+    <button type="button" class="button" data-action="codex"${active === 'codex' ? ' aria-current="page"' : ''}>적 도감</button>
+  </nav>`;
+}
+
+export function studentCodex(save: Save, flipped: ReadonlySet<string>) {
+  const families = BASE_STUDENT_IDS.map((base) => {
+    const promotion = promotionFor(base);
+    const entries = [base, ...(promotion?.options ?? [])].map((id) => {
+      const evolved = id !== base;
+      const level = evolved ? MAX_UNIT_LEVEL : 1;
+      const { name, trait } = STUDENTS[id];
+      const { damage, range, interval } = studentStats({ kind: base, specialization: evolved ? id : undefined, level });
+      const lock = evolved ? promotionUnlockRequirement(id, save) : undefined;
+      const requirement = lock ?? (id === 'music' ? `반경 ${BROADCAST_RADIUS} 안에 다른 학생 배치` : '');
+      const cost = evolved ? promotion!.cost : deploymentPrice(id, save.research);
+      const summons = Boolean(snackProfile(id));
+      const status = lock ? '전직 잠김' : evolved ? `${level}단계 전직` : `${level}단계 배치`;
+      return catalogCard({ id, name, status, available: !lock, texture: studentTexture(id, level), stats: `
+        <span><small>${DAMAGE_LABELS[damageTypeOf(id)]}</small><strong>${damage}</strong></span>
+        <span><small>사거리</small><strong>${range}</strong></span>
+        <span><small>${summons ? '소환 간격' : '공격 간격'}</small><strong>${interval.toFixed(2)}초</strong></span>
+        <span><small>${evolved ? '전직 코인' : '배치 코인'}</small><strong>${cost}</strong></span>
+        <span class="card-trait">${trait}</span>
+        ${requirement ? `<span class="card-trait codex-requirement"><strong>조건</strong> ${requirement}</span>` : ''}
+      ` }, flipped);
+    }).join('');
+    return `<section class="student-family" aria-labelledby="family-${base}">
+      <h2 id="family-${base}">${STUDENTS[base].name} 계열</h2>
+      <div class="catalog-grid">${entries}</div>
+    </section>`;
+  }).join('');
+  return `<main class="page student-codex-page">
+    <div class="page-top">${back()}</div>
+    <h1 class="page-title" data-screen-title tabindex="-1">학생 도감</h1>
+    ${codexTabs('student-codex')}
+    ${families}
+  </main>`;
+}
+
 export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
   const shop = kind === 'shop';
   const ids = shop ? SHOP_STUDENT_IDS : ENEMY_IDS;
@@ -130,44 +206,28 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
     const secondary = stats?.range ?? ENEMIES[id as EnemyId].hp;
     const defense = shop ? null : enemyDefense(id as EnemyId);
     const unlocked = shop ? studentUnlocked(id as StudentId, save.unlocked) : save.seen.includes(id as EnemyId);
-    const visible = flipped.has(id);
     const available = baseTower || unlocked;
     const status = unlocked ? (shop ? '보유' : '발견') : baseTower ? '배치 가능' : '잠김';
     const purchase = shop ? STUDENTS[id as StudentId].unlock : 0;
-    return `<article class="catalog-item ${available ? '' : 'is-locked'}">
-      <span class="sr-only" id="status-${id}">${status}</span>
-      <button type="button" class="flip-card" data-action="flip" data-card="${id}" aria-label="${data.name} ${visible ? '앞면 보기' : '상세 보기'}" aria-pressed="${visible}" aria-describedby="status-${id}${visible ? ` stats-${id}` : ''}">
-        <span class="card-turn">
-          <span class="card-face card-front" aria-hidden="${visible}">
-            <span class="card-top"><span>${icon(available ? 'check' : 'lock')}${status}</span>${icon('flip')}</span>
-            <img class="catalog-art" src="${art(id)}" alt="">
-            <span class="card-name">${data.name}</span>${shop ? `<span class="card-role">${data.role}</span>` : ''}
-          </span>
-          <span class="card-face card-back" aria-hidden="${!visible}">
-            <span class="card-top"><span>${icon(available ? 'check' : 'lock')}${status}</span>${icon('flip')}</span>
-            <span class="card-name">${data.name}</span>
-            <span class="card-stats" id="stats-${id}">
-              <span><small>데미지</small><strong>${(stats?.damage ?? data.damage).toLocaleString('ko-KR')}</strong></span>
-              <span><small>${shop ? '사거리' : 'HP'}</small><strong>${secondary.toLocaleString('ko-KR')}</strong></span>
-              ${defense ? `<span><small>방어력</small><strong>${defense.armor}</strong></span>
-              <span><small>마법 저항</small><strong>${Math.round(defense.magicResistance * 100)}%</strong></span>` : ''}
-              <span class="card-trait"><small>특징</small>${data.trait}</span>
-            </span>
-          </span>
-        </span>
-      </button>
-      ${shop ? `<div class="card-footer">
+    const footer = shop ? `<div class="card-footer">
         <span class="owned-label">${base ? `${STUDENTS[base].name} ${MAX_UNIT_LEVEL}단계 전직` : '배치 가능'}</span>
         ${base && !unlocked ? `<span class="card-purchase"><span class="cost">${coin()} ${purchase}</span><button type="button" class="button buy-button" data-action="buy" data-card="${id}" aria-label="${data.name} 전직 해금"${save.coins >= purchase ? '' : ' disabled title="상점 코인 부족"'}>해금</button></span>` : ''}
-      </div>` : ''}
-    </article>`;
+      </div>` : '';
+    return catalogCard({ id, name: data.name, status, available, role: shop ? data.role : undefined, footer, stats: `
+      <span><small>데미지</small><strong>${(stats?.damage ?? data.damage).toLocaleString('ko-KR')}</strong></span>
+      <span><small>${shop ? '사거리' : 'HP'}</small><strong>${secondary.toLocaleString('ko-KR')}</strong></span>
+      ${defense ? `<span><small>방어력</small><strong>${defense.armor}</strong></span>
+      <span><small>마법 저항</small><strong>${Math.round(defense.magicResistance * 100)}%</strong></span>` : ''}
+      <span class="card-trait"><small>특징</small>${data.trait}</span>
+    ` }, flipped);
   }).join('');
   const summary = shop
     ? `<span class="wallet">${coin()} <span>상점 코인</span> <strong>${save.coins.toLocaleString('ko-KR')}</strong></span>`
     : `<span class="wallet">발견 <strong>${save.seen.length} / ${ENEMY_IDS.length}</strong></span>`;
   return `<main class="page ${shop ? 'shop-page' : 'codex-page'}">
     <div class="page-top">${back()}${summary}</div>
-    <h1 class="page-title" data-screen-title tabindex="-1">${shop ? '캐릭터 상점' : '도감'}</h1>
+    <h1 class="page-title" data-screen-title tabindex="-1">${shop ? '캐릭터 상점' : '적 도감'}</h1>
+    ${shop ? '' : codexTabs('codex')}
     <div class="catalog-grid">${entries}</div>
   </main>`;
 }

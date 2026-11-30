@@ -6,9 +6,9 @@ import { BattleHud, type SnackPanel } from './game/hud';
 import { availableCredits, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
-import { battlePage, catalog, chapterSelect, coin, home, icon, researchPage, settingsFields, settingsPage, stageStars } from './views';
+import { battlePage, catalog, chapterSelect, coin, home, icon, researchPage, settingsFields, settingsPage, stageStars, studentCodex } from './views';
 
-type Screen = 'home' | 'chapters' | 'shop' | 'codex' | 'research' | 'settings' | 'battle';
+type Screen = 'home' | 'chapters' | 'shop' | 'codex' | 'student-codex' | 'research' | 'settings' | 'battle';
 type Panel = 'pause' | 'settings' | 'restart' | 'result' | 'chapter';
 
 class GameApp {
@@ -69,6 +69,7 @@ class GameApp {
     if (this.screen === 'home') this.screenRoot.innerHTML = home(this.save);
     if (this.screen === 'chapters') this.screenRoot.innerHTML = chapterSelect(this.save);
     if (this.screen === 'shop' || this.screen === 'codex') this.screenRoot.innerHTML = catalog(this.screen, this.save, this.flipped);
+    if (this.screen === 'student-codex') this.screenRoot.innerHTML = studentCodex(this.save, this.flipped);
     if (this.screen === 'research') this.screenRoot.innerHTML = researchPage(this.save);
     if (this.screen === 'settings') this.screenRoot.innerHTML = settingsPage(this.save.options, this.capture);
     if (this.screen === 'battle' && this.battle) {
@@ -655,7 +656,7 @@ class GameApp {
           this.begin(this.save.resume.chapter, this.save.resume.battle);
         }
         break;
-      case 'home': case 'shop': case 'codex': case 'research': case 'settings':
+      case 'home': case 'shop': case 'codex': case 'student-codex': case 'research': case 'settings':
         this.audio.play('click');
         this.navigate(action);
         break;

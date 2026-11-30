@@ -405,7 +405,7 @@ export interface PromotionProgress {
   unlocked: readonly StudentId[];
 }
 
-const BROADCAST_RADIUS = 145;
+export const BROADCAST_RADIUS = 145;
 const midtermChapter = CHAPTERS.findIndex((chapter) => chapter.waves.some((wave) => wave.groups.some(([enemy]) => enemy === 'exam')));
 const midtermWave = CHAPTERS[midtermChapter].waves.findIndex((wave) => wave.groups.some(([enemy]) => enemy === 'exam'));
 
@@ -413,9 +413,14 @@ export function passedMidterm(battle: Battle): boolean {
   return battle.chapter === midtermChapter && (battle.wave > midtermWave || battle.mode === 'victory');
 }
 
-export function promotionRequirement(battle: Battle, slot: number, kind: StudentId, progress: PromotionProgress): string | undefined {
-  if (!studentUnlocked(kind, progress.unlocked)) return '캐릭터 상점에서 해금';
+export function promotionUnlockRequirement(kind: StudentId, progress: PromotionProgress): string | undefined {
+  if (!studentUnlocked(kind, progress.unlocked)) return '캐릭터 상점 또는 연구실에서 해금';
   if (kind === 'leader' && !progress.midtermCleared) return '중간고사 스테이지 클리어';
+}
+
+export function promotionRequirement(battle: Battle, slot: number, kind: StudentId, progress: PromotionProgress): string | undefined {
+  const unlock = promotionUnlockRequirement(kind, progress);
+  if (unlock) return unlock;
   if (kind === 'music') {
     const { positions } = mapOfChapter(battle.chapter);
     if (!battle.students.some((unit) => unit.slot !== slot && within(positions[slot], positions[unit.slot], BROADCAST_RADIUS))) {
