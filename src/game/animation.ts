@@ -3,7 +3,7 @@ import { ENEMIES, STUDENTS, type EnemyId, type Point, type SnackId, type Student
 import type { BattleEvent, Enemy, SnackSoldier } from './battle';
 import { orientPoint, type BoardLayout } from './layout';
 
-export type ActiveEffect = Extract<BattleEvent, { type: 'shot' | 'enemy-action' | 'snack-strike' | 'ink' }> & { started: number };
+export type ActiveEffect = Extract<BattleEvent, { type: 'shot' | 'enemy-action' | 'snack-strike' | 'ink' | 'splash' }> & { started: number };
 export type StudentShot = Extract<ActiveEffect, { type: 'shot' }>;
 export type EnemyAction = Extract<ActiveEffect, { type: 'enemy-action' }>;
 export type SnackStrike = Extract<ActiveEffect, { type: 'snack-strike' }>;
@@ -24,7 +24,7 @@ const still: Keyframe = [0, rest];
 const footOrigin = 0.88;
 const studentSize = 60;
 
-const studentAttacks: Record<StudentId, ShotMotion> = {
+const studentAttacks = {
   standard: { release: 0.10, flight: 0.15, frames: [
     still, [0.060, [-5, 1, -19, -0.05]], [0.10, [5, 3, 20, 0.08]], [0.31, rest],
   ] },
@@ -53,7 +53,19 @@ const studentAttacks: Record<StudentId, ShotMotion> = {
   snack: { release: 0.12, flight: 0.24, frames: [
     still, [0.076, [0, -2, -12, -0.09]], [0.12, [0, 8, 10, 0.12]], [0.25, [0, 0, -6, -0.05]], [0.38, rest],
   ] },
+} satisfies Partial<Record<StudentId, ShotMotion>>;
+
+const attackStyles: Partial<Record<StudentId, keyof typeof studentAttacks>> = {
+  specialist: 'honor', archiveExpert: 'leader', athletics: 'athletics', artsSpecialist: 'athletics',
+  infoSpecialist: 'ace', scienceSpecialist: 'honor', sleepKing: 'sleeper', yawnSpreader: 'sleeper',
+  sleepwalker: 'sleeper', snackSpender: 'snack', snackSupplier: 'snack', snackCourier: 'snack',
+  troublemaker: 'athletics', delinquent: 'athletics', alleyCaptain: 'athletics', prankMaster: 'art',
 };
+
+function attackStyle(kind: StudentId): keyof typeof studentAttacks {
+  if (kind in studentAttacks) return kind as keyof typeof studentAttacks;
+  return attackStyles[kind] ?? 'standard';
+}
 
 const enemyActions: Record<EnemyAction['kind'], ShotMotion> = {
   teacher: { release: 0.10, flight: 0.19, frames: [
@@ -75,7 +87,7 @@ type Gait = {
   lean?: number;
   footCut?: number;
 };
-const gaits: Record<EnemyId, Gait> = {
+const gaits: Partial<Record<EnemyId, Gait>> = {
   book:       { stride: 34, beats: 2, lift: 4.5, sway: 1.5, rock: 11, stretch: 0.11, footCut: 199 },
   intern:     { stride: 40, beats: 2, lift: 2.4, sway: 1.8, rock: 6,  stretch: 0.05, footCut: 216 },
   teacher:    { stride: 44, beats: 2, lift: 6.0, sway: 1.3, rock: 7,  stretch: 0.09, lean: 10 },
@@ -85,6 +97,7 @@ const gaits: Record<EnemyId, Gait> = {
   exam:       { stride: 47, beats: 1, lift: 6.4, sway: 2.3, rock: 6,  stretch: 0.11 },
   finalExam:  { stride: 57, beats: 2, lift: 5.2, sway: 1.5, rock: 4, stretch: 0.15, lean: 4 },
 };
+const paperGait: Gait = { stride: 39, beats: 2, lift: 3.7, sway: 1.6, rock: 8, stretch: 0.09 };
 
 const snackMotions: Record<SnackId, ShotMotion & { stride: number; lift: number; rock: number; color: number }> = {
   bread: { stride: 43, lift: 4.8, rock: 13, color: 0x496799, release: 0.09, flight: 0.17, frames: [
@@ -146,7 +159,7 @@ export function animateStudent(token: Phaser.GameObjects.Image, point: Point, ki
   const aim = shot ? direction(point, orientPoint(shot.to, layout)) : { x: 0, y: 0 };
   let pose = rest;
   if (!reducedMotion) {
-    const [advance, lift, tilt, stretch] = shot ? poseAt(studentAttacks[kind].frames, time - shot.started) : rest;
+    const [advance, lift, tilt, stretch] = shot ? poseAt(studentAttacks[attackStyle(kind)].frames, time - shot.started) : rest;
     const sleeper = kind === 'sleeper';
     const breath = Math.sin(time * (sleeper ? 2.5 : 4) + slot * 1.7);
     pose = [advance, lift + breath * (sleeper ? 1.3 : 0.65), tilt, stretch + breath * (sleeper ? 0.037 : 0.017)];
@@ -203,7 +216,7 @@ export interface EnemyToken {
 
 export function createEnemyToken(scene: Phaser.Scene, kind: EnemyId, skin: string, size: number, depth: number): EnemyToken {
   const body = scene.add.image(0, 0, skin).setDisplaySize(size, size).setOrigin(0.5, footOrigin);
-  const { footCut } = gaits[kind];
+  const { footCut } = gaits[kind] ?? paperGait;
   const feet: Phaser.GameObjects.Image[] = [];
   if (footCut !== undefined) {
     const halfWidth = body.width / 2;
@@ -223,7 +236,7 @@ export function animateEnemy(token: EnemyToken, enemy: Enemy, point: Point, ahea
   frame: MotionFrame, action?: EnemyAction) {
   const { aspect, layout, time, reducedMotion } = frame;
   const heading = direction(point, ahead);
-  const gait = gaits[enemy.kind];
+  const gait = gaits[enemy.kind] ?? paperGait;
   const phase = (enemy.distance / gait.stride) * Math.PI * 2 + enemy.id * 1.23;
   const step = reducedMotion ? 0 : Math.sin(phase);
   const bounce = reducedMotion ? 0 : (1 - Math.cos(phase * gait.beats)) * 0.5;
@@ -246,9 +259,9 @@ export function animateEnemy(token: EnemyToken, enemy: Enemy, point: Point, ahea
 
 function drawShot(ink: Phaser.GameObjects.Graphics, shot: StudentShot, age: number, frame: MotionFrame) {
   const { layout, reducedMotion } = frame;
-  const { kind } = shot;
+  const kind = attackStyle(shot.kind);
   const { release, flight } = studentAttacks[kind];
-  const color = STUDENTS[kind].color;
+  const color = STUDENTS[shot.kind].color;
   const impact = 0.16;
   if (age >= release + flight + impact) return false;
   if (age < release) return true;
@@ -412,14 +425,27 @@ export function drawBattleEffect(ink: Phaser.GameObjects.Graphics, effect: Activ
   if (effect.type === 'snack-strike') return drawSnackStrike(ink, effect, age, frame);
   const t = age / 0.25;
   if (t >= 1) return false;
-  if (!frame.reducedMotion) {
-    const size = 5 + 12 * t;
-    const { x, y } = orientPoint(effect.at, frame.layout);
-    ink.lineStyle(1.4, effect.color, (1 - t) * 0.8).strokeCircle(x, y, size * 0.72);
-    for (let i = 0; i < 6; i++) {
-      const angle = i * Math.PI / 3 + 0.35;
-      ink.lineBetween(x + Math.cos(angle) * size * 0.7, y + Math.sin(angle) * size * 0.7,
-        x + Math.cos(angle) * size * 1.25, y + Math.sin(angle) * size * 1.25);
+  const { x, y } = orientPoint(effect.at, frame.layout);
+  if (effect.type === 'splash') {
+    const radius = effect.radius * (frame.reducedMotion ? 0.7 : 1 - 0.75 * (1 - t) ** 2);
+    ink.fillStyle(effect.color, (1 - t) * 0.19).fillCircle(x, y, radius);
+    ink.lineStyle(1.45, effect.color, (1 - t) * 0.62).strokeCircle(x, y, radius);
+    return true;
+  }
+  if (frame.reducedMotion) return false;
+  const size = 5 + 12 * t;
+  ink.lineStyle(1.4, effect.color, (1 - t) * 0.8).strokeCircle(x, y, size * 0.72);
+  for (let i = 0; i < 6; i++) {
+    const angle = i * Math.PI / 3 + 0.35;
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    if (effect.paper) {
+      const px = x + dx * size * 1.25;
+      const py = y + dy * size * 1.25;
+      ink.fillStyle(0xf9efda, (1 - t) * 0.9).fillTriangle(px - 4, py + 2, px + 3, py + 5, px + dx * 4, py - 4);
+      ink.lineBetween(px - 4, py + 2, px + dx * 4, py - 4);
+    } else {
+      ink.lineBetween(x + dx * size * 0.7, y + dy * size * 0.7, x + dx * size * 1.25, y + dy * size * 1.25);
     }
   }
   return true;

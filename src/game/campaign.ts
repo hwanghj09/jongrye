@@ -1,10 +1,20 @@
-import type { BattleMap, Point, SpawnGroup, Stage } from '../data';
+import type { BattleMap, CampaignMission, EnemyId, Point, SpawnGroup } from '../data';
+import type { SchoolEventId } from './school-events';
 
 type Pair = readonly [number, number];
 
-function campusMap(name: string, path: readonly Pair[], positions: readonly Pair[]): BattleMap {
+export type EnemySwap = readonly [from: EnemyId, to: EnemyId, count: number];
+
+function campusMap(name: string, path: readonly Pair[], positions: readonly Pair[], layout: {
+  size?: Pair;
+  entries?: readonly { join: number; points: readonly Pair[] }[];
+} = {}): BattleMap {
   const points = (pairs: readonly Pair[]): Point[] => pairs.map(([x, y]) => ({ x, y }));
-  return { name, path: points(path), positions: points(positions) };
+  const mainPath = points(path);
+  return {
+    name, path: mainPath, positions: points(positions), width: layout.size?.[0], height: layout.size?.[1],
+    alternatePaths: layout.entries?.map((entry) => [...points(entry.points), ...mainPath.slice(entry.join)]),
+  };
 }
 
 export const CAMPUS_MAPS = {
@@ -18,8 +28,8 @@ export const CAMPUS_MAPS = {
     [-22, 150], [168, 150], [168, 384], [450, 384], [450, 231], [684, 231], [684, 362], [1024, 362],
   ], [
     [89, 226], [90, 335], [254, 311], [237, 197], [353, 318], [372, 455], [524, 309],
-    [529, 157], [600, 306], [615, 431], [754, 283], [782, 438], [859, 286], [924, 438],
-  ]),
+    [529, 157], [600, 306], [615, 431], [754, 283], [782, 438], [859, 286], [924, 438], [106, 471],
+  ], { entries: [{ join: 2, points: [[48, 562], [48, 384]] }] }),
   lab: campusMap('과학실', [
     [-22, 255], [216, 255], [216, 114], [442, 114], [442, 401], [746, 401], [746, 218], [1024, 218],
   ], [
@@ -27,12 +37,108 @@ export const CAMPUS_MAPS = {
     [518, 309], [519, 477], [668, 322], [671, 476], [828, 310], [831, 142], [933, 299],
   ]),
   examHall: campusMap('시험장', [
-    [-22, 145], [190, 145], [190, 405], [478, 405], [478, 133], [778, 133], [778, 353], [1024, 353],
+    [-22, 145], [190, 145], [190, 405], [478, 405], [478, 133], [778, 133], [778, 353], [988, 353], [988, 497], [1204, 497],
   ], [
     [101, 220], [112, 331], [263, 215], [264, 334], [348, 478], [401, 219], [402, 332],
     [554, 206], [553, 332], [647, 213], [671, 288], [851, 200], [854, 282], [928, 427],
+    [111, 521], [568, 70], [711, 65], [1058, 313], [1068, 427], [1083, 566], [1140, 440],
+  ], { size: [1180, 620], entries: [
+    { join: 2, points: [[-22, 505], [125, 505], [125, 405]] },
+    { join: 5, points: [[639, -22], [639, 133]] },
+  ] }),
+  computerLab: campusMap('컴퓨터실', [
+    [-22, 205], [148, 205], [148, 105], [402, 105], [402, 310], [679, 310], [679, 136], [846, 136], [846, 358], [1024, 358],
+  ], [
+    [74, 276], [226, 177], [299, 55], [324, 229], [332, 371], [474, 176], [480, 379],
+    [562, 236], [608, 385], [607, 151], [760, 208], [764, 331], [918, 232], [935, 425],
+  ]),
+  faculty: campusMap('교무실', [
+    [126, 562], [126, 362], [310, 362], [310, 163], [580, 163], [580, 380], [815, 380], [815, 201], [1024, 201],
+  ], [
+    [52, 428], [201, 430], [174, 290], [240, 225], [383, 302], [383, 93], [453, 238],
+    [511, 330], [516, 442], [650, 238], [666, 308], [742, 454], [741, 230], [901, 305],
+  ]),
+  field: campusMap('운동장', [
+    [137, -22], [137, 157], [352, 157], [352, 392], [660, 392], [660, 155], [854, 155], [854, 291], [1030, 291], [1030, 487], [1224, 487],
+  ], [
+    [65, 73], [210, 79], [220, 228], [277, 314], [426, 213], [425, 322], [429, 463],
+    [545, 318], [582, 458], [591, 224], [731, 225], [741, 325], [792, 83], [931, 224],
+    [180, 551], [393, 474], [541, 508], [962, 389], [1090, 365], [1096, 555], [1144, 421],
+  ], { size: [1200, 620], entries: [{ join: 4, points: [[225, 642], [225, 525], [470, 525], [470, 392]] }] }),
+  school: campusMap('학교 전체 배치도', [
+    [-22, 250], [140, 250], [140, 96], [354, 96], [354, 330], [538, 330], [538, 451],
+    [743, 451], [743, 188], [898, 188], [898, 333], [1024, 333],
+  ], [
+    [71, 175], [75, 320], [215, 167], [217, 291], [281, 239], [283, 385], [428, 168], [432, 259],
+    [463, 405], [610, 259], [610, 372], [660, 508], [673, 174], [820, 268], [826, 401], [963, 260],
   ]),
 };
+
+const fullDay = [1, 2, 3, 4, 5, 6, 7] as const;
+
+// Keep the source mission and period numbers stable for version 1 saves.
+export const CAMPAIGN_STEPS = [
+  {
+    title: '첫 방어 연습', map: 'classroom',
+    story: '첫 종이 울리자 교과서가 몰려온다. 교실에서 학생 배치와 강화를 익히고 세 스테이지를 방어하세요.',
+    rounds: [[1, [1, 2, 3]]],
+    startingCoins: 400,
+  },
+  {
+    title: '중간고사 전쟁', map: 'corridor',
+    story: '교실에서 빠져나간 종이 행렬이 복도에서 거대한 중간고사 시험지로 뭉쳤다. 도서관으로 가는 길을 열어야 한다.',
+    rounds: [[3, fullDay], [4, fullDay]],
+    startingCoins: 735, spawnSpacing: { 1: 1.15, 4: 1.12 },
+  },
+  {
+    title: '학교의 역습', map: 'library',
+    story: '선생님들이 책더미를 들고 도서관을 막았다. 책장 사이에 자리를 잡아 쏟아지는 과제를 막는다.',
+    rounds: [[5, [1, 3, 5, 7]], [6, [2, 4, 7]], [7, [1, 3, 7]], [8, [1, 3, 5, 7]]],
+    lateEnemyHealth: 1.16,
+    enemySwaps: { 3: ['book', 'answerStack', 2], 8: ['book', 'answerStack', 2] },
+  },
+  {
+    title: '점심시간 소동', map: 'canteen',
+    story: '급식실 문이 열리자 과제 더미가 식판 줄에 합류했다. 배식대 사이에 자리를 나누고 줄을 따라 들어오는 적을 막는다.',
+    rounds: [[9, [1, 3, 4, 7]], [10, [2, 4, 7]], [11, [1, 3, 7]], [12, [2, 4, 6, 7]]],
+    lateEnemyHealth: 1.18,
+    enemySwaps: { 3: ['book', 'answerStack', 2], 9: ['book', 'answerStack', 2] },
+  },
+  {
+    title: '모의고사 주간', map: 'lab',
+    story: '과학실의 실험 보고서에서 모의고사 시험지가 솟아올랐다. 실험대 사이를 지켜 다음 구역으로 가는 단서를 찾는다.',
+    rounds: [[13, [1, 2, 4, 7]], [14, [1, 4]], [15, [7]], [16, [1, 7]], [17, [5]], [18, [6]], [19, [5]], [20, [6, 7]]],
+    startingCoins: 1_020, spawnSpacing: { 1: 1.15 },
+    enemySwaps: { 2: ['armored', 'filmFolder', 2], 6: ['armored', 'filmFolder', 2] },
+  },
+  {
+    title: '기록되는 모든 순간', map: 'computerLab', vacation: true,
+    story: '모의고사가 끝나고 여름방학이 왔다. 새 학기를 준비한 뒤 컴퓨터실에서 다른 학생들과 다시 연락해야 한다.',
+    rounds: [[21, [1, 2, 3, 7]], [22, [4, 6]], [23, [2, 7]], [24, [1, 7]], [25, [1, 2, 6]], [26, [6]]],
+    lateEnemyHealth: 1.18,
+    enemySwaps: { 5: ['intern', 'chalkEraser', 2], 7: ['armored', 'filmFolder', 2], 12: ['intern', 'chalkEraser', 2] },
+  },
+  {
+    title: '무너진 시간표', map: 'field',
+    story: '떨어진 시간표를 따라 여러 적이 운동장으로 몰려왔다. 트랙을 건너는 동안 시험장으로 향하는 길을 지킨다.',
+    rounds: [[27, [1, 3]], [28, [1, 7]], [29, [3]], [30, [1, 4, 7]], [31, [6]], [32, [6, 7]], [33, [3]], [34, [5, 7]]],
+    startingCoins: 1_350, spawnSpacing: { 1: 1.12, 4: 1.5 }, lateEnemyHealth: 1.18,
+    enemySwaps: {
+      2: ['book', 'answerStack', 2], 5: ['intern', 'chalkEraser', 2],
+      9: ['armored', 'filmFolder', 2], 12: ['intern', 'chalkEraser', 2],
+    },
+  },
+  {
+    title: '최후의 종례', map: 'examHall',
+    story: '공책에 그려 놓은 모든 방어선이 시험장으로 이어졌다. 마지막 시험지를 막으면 한 학기를 끝내는 종이 울린다.',
+    rounds: [[35, [2, 6]], [36, [4, 7]], [37, [5]], [38, [3, 7]], [39, [4, 7]], [40, [1, 3, 5, 6, 7]]],
+    startingCoins: 1_410, spawnSpacing: { 2: 1.3, 14: 1.18 }, lateEnemyHealth: 1.16,
+    enemySwaps: {
+      3: ['book', 'answerStack', 3], 7: ['armored', 'filmFolder', 3],
+      8: ['intern', 'chalkEraser', 2], 12: ['intern', 'chalkEraser', 3], 13: ['armored', 'filmFolder', 2],
+    },
+  },
+] as const;
 
 const formations = {
   reading: [['book', 12, 0.72], ['intern', 5, 0.9]],
@@ -47,11 +153,29 @@ const formations = {
   siege: [['armored', 4, 1.5], ['scold', 2, 3.7], ['assignment', 7, 0.94]],
   mock: [['exam', 1, 0.8], ['assignment', 7, 1.05], ['teacher', 7, 0.64]],
   final: [['finalExam', 1, 1.2], ['assignment', 7, 1.0], ['armored', 3, 1.72]],
+  stacks: [['book', 14, 0.57], ['armored', 4, 1.45]],
+  pursuit: [['teacher', 11, 0.57], ['assignment', 8, 0.79]],
+  staff: [['scold', 2, 3.1], ['armored', 4, 1.6], ['intern', 8, 0.61]],
+  lastBell: [['finalExam', 1, 1.2], ['assignment', 9, 0.92], ['scold', 2, 3.6], ['armored', 4, 1.62]],
+  subjects: [['book', 4, 0.72], ['bookMath', 3, 0.72], ['bookEnglish', 2, 0.72], ['bookScience', 2, 0.72], ['bookSocial', 1, 0.72], ['intern', 5, 0.9]],
+  mathIntro: [['book', 7, 0.72], ['bookMath', 5, 0.72], ['intern', 5, 0.9]],
+  bookRush: [['teacher', 7, 0.75], ['bookEnglish', 5, 0.62], ['book', 4, 0.62]],
+  bookDefense: [['bookMath', 5, 0.57], ['bookScience', 5, 0.57], ['bookSocial', 4, 0.57], ['armored', 4, 1.45]],
+  briefing: [['brash', 1, 0.75], ['intern', 8, 0.75], ['teacher', 5, 0.98]],
+  supportRush: [['record', 1, 0.57], ['teacher', 10, 0.57], ['assignment', 8, 0.79]],
+  timetable: [['schedule', 1, 1.12], ['assignment', 4, 1.12], ['intern', 8, 0.66]],
+  deadlineCrowd: [['assignment', 8, 0.95], ['intern', 7, 0.66], ['scold', 1, 1.7]],
+  deadlineRush: [['assignment', 10, 0.79], ['teacher', 7, 0.57], ['bookEnglish', 2, 0.62]],
+  trackStart: [['teacher', 7, 0.75], ['bookEnglish', 9, 0.62]],
+  trackHush: [['scold', 1, 1.7], ['teacher', 7, 0.75], ['bookEnglish', 8, 0.62]],
+  trackFinal: [['teacher', 7, 0.64], ['bookEnglish', 7, 0.58]],
+  visitors: [['teacher', 7, 0.8], ['intern', 7, 0.65], ['armored', 4, 1.45]],
+  openLecture: [['scold', 1, 1.7], ['teacher', 8, 0.7], ['intern', 6, 0.66]],
 } satisfies Record<string, readonly SpawnGroup[]>;
 
 type Formation = keyof typeof formations;
 type Plan = readonly [Formation, Formation, Formation, Formation, Formation, Formation, Formation];
-type Mission = readonly [title: string, map: keyof typeof CAMPUS_MAPS, coins: number, health: number, plan: Plan];
+type Mission = readonly [title: string, map: keyof typeof CAMPUS_MAPS, coins: number, health: number, plan: Plan, schoolEvent?: SchoolEventId];
 
 const missions: readonly Mission[] = [
   ['도서관 입구', 'library', 850, 1.13, ['reading', 'lecture', 'armor', 'deadline', 'sprint', 'hush', 'paired']],
@@ -72,11 +196,34 @@ const missions: readonly Mission[] = [
   ['시험장 입구', 'examHall', 1_010, 1.24, ['reading', 'sprint', 'escort', 'deadline', 'hush', 'rush', 'paired']],
   ['마지막 자습', 'examHall', 1_045, 1.27, ['lecture', 'deadline', 'armor', 'hush', 'escort', 'paired', 'mock']],
   ['시험 전날', 'examHall', 1_080, 1.30, ['sprint', 'hush', 'escort', 'rush', 'paired', 'siege', 'mock']],
-  ['최후의 종례', 'examHall', 1_140, 1.32, ['lecture', 'escort', 'deadline', 'hush', 'paired', 'siege', 'final']],
+  ['모의 기말고사', 'examHall', 1_140, 1.32, ['lecture', 'escort', 'deadline', 'hush', 'paired', 'siege', 'final']],
+
+  ['컴퓨터실 접속', 'computerLab', 1_170, 1.30, ['mathIntro', 'bookRush', 'bookDefense', 'deadline', 'hush', 'escort', 'paired']],
+  ['파일 제출 마감', 'computerLab', 1_190, 1.32, ['lecture', 'deadline', 'rush', 'deadlineCrowd', 'bookDefense', 'deadlineRush', 'escort'], 'deadline'],
+  ['서버실 경보', 'computerLab', 1_210, 1.34, ['sprint', 'stacks', 'deadline', 'hush', 'pursuit', 'staff', 'paired'], 'groupProject'],
+  ['백업 완료', 'computerLab', 1_230, 1.35, ['reading', 'escort', 'rush', 'paired', 'stacks', 'staff', 'siege'], 'popQuiz'],
+  ['교무실 뒷문', 'faculty', 1_220, 1.34, ['briefing', 'visitors', 'deadline', 'hush', 'escort', 'openLecture', 'staff'], 'openClass'],
+  ['흩어진 출석부', 'faculty', 1_240, 1.36, ['subjects', 'hush', 'escort', 'stacks', 'paired', 'supportRush', 'siege']],
+  ['떨어진 시간표', 'faculty', 1_260, 1.37, ['timetable', 'rush', 'hush', 'bookDefense', 'staff', 'supportRush', 'paired']],
+  ['교무실 비상 통로', 'faculty', 1_280, 1.39, ['briefing', 'escort', 'supportRush', 'paired', 'stacks', 'staff', 'siege'], 'seatSwap'],
+
+  ['운동장 북문', 'field', 1_260, 1.37, ['reading', 'sprint', 'deadline', 'rush', 'escort', 'pursuit', 'paired']],
+  ['운동장 이어달리기', 'field', 1_280, 1.39, ['trackStart', 'deadline', 'pursuit', 'trackHush', 'rush', 'escort', 'trackFinal'], 'sportsDay'],
+  ['트랙 안쪽 방어선', 'field', 1_300, 1.40, ['lecture', 'stacks', 'rush', 'pursuit', 'paired', 'staff', 'siege']],
+  ['운동장 마지막 바퀴', 'field', 1_325, 1.42, ['sprint', 'rush', 'escort', 'pursuit', 'staff', 'siege', 'mock']],
+  ['본관으로 가는 길', 'school', 1_320, 1.41, ['briefing', 'bookDefense', 'timetable', 'pursuit', 'hush', 'paired', 'staff']],
+  ['교내 연결 통로', 'school', 1_340, 1.42, ['subjects', 'escort', 'rush', 'stacks', 'paired', 'supportRush', 'siege']],
+  ['학생 연합 집결', 'school', 1_360, 1.43, ['sprint', 'hush', 'escort', 'pursuit', 'stacks', 'staff', 'paired']],
+  ['시험장 진입로', 'school', 1_380, 1.44, ['lecture', 'pursuit', 'paired', 'stacks', 'staff', 'siege', 'mock']],
+  ['기말고사 입실', 'examHall', 1_360, 1.43, ['reading', 'deadline', 'stacks', 'hush', 'pursuit', 'staff', 'escort']],
+  ['시험지 배부', 'examHall', 1_390, 1.44, ['lecture', 'hush', 'pursuit', 'paired', 'stacks', 'staff', 'siege'], 'nightStudy'],
+  ['종례 직전', 'examHall', 1_420, 1.46, ['sprint', 'escort', 'staff', 'deadline', 'pursuit', 'siege', 'mock'], 'examSeason'],
+  ['최후의 종례', 'examHall', 1_460, 1.48, ['lecture', 'stacks', 'deadline', 'pursuit', 'staff', 'siege', 'lastBell']],
 ];
 
-export const CAMPAIGN_EXPANSION: readonly Stage[] = missions.map(([title, map, startingCoins, enemyHealth, plan], stage) => ({
-  title, map, startingCoins, enemyHealth,
+export const CAMPAIGN_EXPANSION: readonly CampaignMission[] = missions.map(([title, map, startingCoins, enemyHealth, plan, schoolEvent], stage) => ({
+  title, map, startingCoins, enemyHealth, schoolEvent,
+  finale: plan[6] === 'lastBell',
   reward: 280 + 15 * stage,
   waves: plan.map((formation, wave) => ({
     groups: formations[formation],

@@ -1,20 +1,22 @@
 import Phaser from 'phaser';
 import {
-  art, ENEMIES, ENEMY_IDS, isExam, mapOfStage, MAP_HEIGHT, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS, SNACK_IDS, STAGES,
-  STUDENT_IDS, studentTexture, type Point,
+  art, ENEMIES, ENEMY_IDS, enemyDefense, isExam, mapOfChapter, mapPaths, MAP_WIDTH, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, SNACK_IDS, CHAPTERS,
+  STUDENT_IDS, STUDENTS, studentTexture, type Point,
 } from '../data';
+import { ASSIGNMENT_URGENT_AGE, breadGuardPoint, breadGuardStats, MIDTERM_AURA, pointOnPath, routePoint, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent, type Student } from './battle';
 import {
   animateEnemy, animateSnack, animateStudent, createAllyToken, createEnemyToken, createSnackToken,
   drawBattleEffect, groundY, snackSize,
   type ActiveEffect, type EnemyAction, type EnemyToken, type MotionFrame, type SnackStrike, type SnackToken, type StudentShot,
 } from './animation';
-import { pathLength, pointOnPath, stepBattle, studentKind, type Battle, type BattleEvent, type Student } from './battle';
 import { BattleCamera } from './camera';
 import { boardLayout, orientPoint, type BoardLayout } from './layout';
+import { SNACK_SKILLS } from './snack-skills';
 
 interface BattleView {
   active(): boolean;
   speed(): number;
+  reducedMotion(): boolean;
   highlight(): { point: Point; range: number } | null;
   layout(layout: BoardLayout): void;
   ready(): void;
@@ -38,10 +40,8 @@ function edge(path: readonly Point[], side: 1 | -1): Point[] {
   });
 }
 
-function drawNotebook(canvas: Phaser.GameObjects.Graphics, stage: number) {
-  const { path } = mapOfStage(stage);
-  const map = STAGES[stage].map;
-  const random = new Phaser.Math.RandomDataGenerator([`${map}-1`]);
+function drawRoute(canvas: Phaser.GameObjects.Graphics, path: readonly Point[], chapter: number, lane: number) {
+  const random = new Phaser.Math.RandomDataGenerator([`${CHAPTERS[chapter].map}-${lane}`]);
   const a = edge(path, 1);
   const b = edge(path, -1);
   canvas.fillStyle(0xe1dfd5, 0.61).fillPoints([...a, ...b.slice().reverse()], true);
@@ -68,9 +68,10 @@ function drawNotebook(canvas: Phaser.GameObjects.Graphics, stage: number) {
     canvas.lineStyle(1.3, graphite, 0.69).strokePoints(hand);
   }
 
-  for (let distance = 165; distance < pathLength(stage) - 90; distance += 228) {
-    const p = pointOnPath(stage, distance);
-    const next = pointOnPath(stage, distance + 12);
+  const length = path.slice(1).reduce((total, point, index) => total + Math.hypot(point.x - path[index].x, point.y - path[index].y), 0);
+  for (let distance = 91; distance < length - 32; distance += 218) {
+    const p = pointOnPath(chapter, distance, lane);
+    const next = pointOnPath(chapter, distance + 12, lane);
     const x = (next.x - p.x) / 12;
     const y = (next.y - p.y) / 12;
     canvas.lineStyle(1.8, 0x8e3e40, 0.31);
@@ -80,7 +81,15 @@ function drawNotebook(canvas: Phaser.GameObjects.Graphics, stage: number) {
       { x: p.x - 5 * x - 5 * y, y: p.y - 5 * y + 5 * x },
     ]);
   }
+}
 
+function drawNotebook(canvas: Phaser.GameObjects.Graphics, chapter: number) {
+  const battlefield = mapOfChapter(chapter);
+  for (const [lane, path] of mapPaths(battlefield).entries()) {
+    const join = lane === 0 ? path.length - 1 : path.findIndex((point) => battlefield.path.includes(point));
+    drawRoute(canvas, path.slice(0, join + 1), chapter, lane);
+  }
+  const map = CHAPTERS[chapter].map;
   switch (map) {
     case 'corridor':
       drawLockers(canvas, 490, 27, 9);
@@ -108,15 +117,49 @@ function drawNotebook(canvas: Phaser.GameObjects.Graphics, stage: number) {
       drawDesks(canvas, [[100, 59], [195, 60], [290, 61], [397, 59], [530, 56], [627, 58],
         [885, 170], [892, 235], [101, 454], [207, 473], [882, 477]]);
       break;
+    case 'computerLab':
+      canvas.lineStyle(1.2, blue, 0.42);
+      for (const [x, y] of [[46, 61], [194, 389], [504, 54], [703, 461], [891, 50]]) {
+        canvas.strokeRect(x, y, 74, 33).strokeRect(x + 7, y + 5, 60, 20);
+        canvas.lineBetween(x + 37, y + 33, x + 37, y + 43).lineBetween(x + 23, y + 43, x + 51, y + 43);
+        canvas.strokeRect(x + 8, y + 49, 48, 12);
+        for (let key = 0; key < 6; key++) canvas.lineBetween(x + 12 + 7 * key, y + 53, x + 12 + 7 * key, y + 57);
+      }
+      break;
+    case 'faculty':
+      drawLockers(canvas, 453, 43, 6);
+      drawDesks(canvas, [[85, 174], [199, 84], [465, 470], [654, 83], [746, 97], [917, 440]]);
+      break;
+    case 'field':
+      canvas.lineStyle(1.3, 0x526c63, 0.36);
+      for (let lane = 0; lane < 3; lane++) {
+        canvas.strokeRoundedRect(379 + lane * 8, 183 + lane * 8, 254 - lane * 16, 185 - lane * 16, 42);
+      }
+      canvas.strokeRect(434, 226, 144, 99).strokeCircle(506, 275, 17);
+      canvas.lineBetween(506, 226, 506, 325);
+      canvas.strokeRect(434, 256, 15, 38).strokeRect(563, 256, 15, 38);
+      break;
+    case 'school':
+      canvas.lineStyle(1.25, blue, 0.4);
+      for (const [x, y, width, height] of [[180, 192, 108, 72], [408, 57, 155, 80], [574, 302, 132, 95], [785, 80, 152, 59]]) {
+        canvas.strokeRect(x, y, width, height);
+        canvas.lineBetween(x + 9, y + 22, x + width - 9, y + 22);
+        for (let rooms = 1; rooms <= 3; rooms++) {
+          const wall = x + width * rooms / 4;
+          canvas.lineBetween(wall, y + 22, wall, y + height);
+        }
+      }
+      break;
     default:
       drawDesks(canvas);
   }
 
-  const exit = path[path.length - 1];
+  const exit = battlefield.path.at(-1)!;
+  const boundary = (battlefield.width ?? MAP_WIDTH) - 35;
   canvas.lineStyle(1.4, blue, 0.47);
   for (let index = 0; index < 10; index++) {
     const y = exit.y - 24 + index * 5;
-    canvas.lineBetween(965, y, 973, y + 6);
+    canvas.lineBetween(boundary, y, boundary + 8, y + 6);
   }
 }
 
@@ -173,13 +216,12 @@ function drawDesks(canvas: Phaser.GameObjects.Graphics, desks = [
 }
 
 export function mountBattle(element: HTMLElement, battle: Battle, view: BattleView): () => void {
-  const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   const step = 1 / 45;
-  const { positions } = mapOfStage(battle.stage);
+  const battlefield = mapOfChapter(battle.chapter);
+  const { positions } = battlefield;
   const board = element.parentElement!;
   const topBar = board.querySelector<HTMLElement>('.battle-top')!;
-  const deck = board.querySelector<HTMLElement>('.battle-deck')!;
-  const camera = new BattleCamera(element, view.active);
+  const battleCamera = new BattleCamera(element, view.active);
 
   class Classroom extends Phaser.Scene {
     private map!: Phaser.GameObjects.Graphics;
@@ -193,12 +235,13 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
     private studentShots = new Map<Student, StudentShot>();
     private enemyActions = new Map<number, EnemyAction>();
     private particles: ActiveEffect[] = [];
+    private guards = new Map<number, Phaser.GameObjects.Image>();
     private accumulator = 0;
     private motionTime = 0;
 
     preload() {
-      const textures = [...STUDENT_IDS, ...ENEMY_IDS, 'exam-rage', ...SNACK_IDS.map((kind) => `snack-${kind}`)];
-      for (const kind of SHOP_STUDENT_IDS) {
+      const textures = [...STUDENT_IDS, ...ENEMY_IDS, 'exam-rage', 'assignment-urgent', ...SNACK_IDS.map((kind) => `snack-${kind}`)];
+      for (const kind of UPGRADEABLE_STUDENT_IDS) {
         for (let level = 2; level <= MAX_UNIT_LEVEL; level++) textures.push(studentTexture(kind, level));
       }
       for (const id of textures) this.load.image(id, art(id));
@@ -206,25 +249,33 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
 
     create() {
       this.map = this.add.graphics();
-      drawNotebook(this.map, battle.stage);
+      drawNotebook(this.map, battle.chapter);
       this.rings = this.add.graphics().setDepth(1);
       this.effects = this.add.graphics().setDepth(5);
       this.resizeBoard();
       this.scale.on(Phaser.Scale.Events.RESIZE, this.resizeBoard, this);
-      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-        this.scale.off(Phaser.Scale.Events.RESIZE, this.resizeBoard, this);
-      });
+      const headerResize = new ResizeObserver(() => this.resizeBoard());
+      headerResize.observe(topBar);
+      const stopResizing = () => {
+        this.scale?.off(Phaser.Scale.Events.RESIZE, this.resizeBoard, this);
+        headerResize.disconnect();
+      };
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, stopResizing);
+      this.events.once(Phaser.Scenes.Events.DESTROY, stopResizing);
       view.ready();
     }
 
     private resizeBoard() {
+      const camera = this.cameras?.main;
+      if (!element.isConnected || !camera) return;
       const bounds = element.getBoundingClientRect();
       const top = Math.ceil(topBar.getBoundingClientRect().bottom - bounds.top + 7);
-      const bottom = Math.ceil(bounds.bottom - deck.getBoundingClientRect().top + 7);
-      const layout = camera.resize(boardLayout(element.clientWidth, element.clientHeight, top, bottom));
-      this.cameras.main.setViewport(0, top, layout.width, layout.playHeight).setOrigin(0, 0);
-      this.map.setPosition(layout.portrait ? MAP_HEIGHT : 0, 0).setRotation(layout.portrait ? Math.PI / 2 : 0);
+      const bottom = Number.parseFloat(getComputedStyle(board).paddingBottom);
+      const layout = battleCamera.resize(boardLayout(element.clientWidth, element.clientHeight, top, bottom, battlefield));
+      camera.setViewport(0, top, layout.width, layout.playHeight).setOrigin(0, 0);
+      this.map.setPosition(layout.portrait ? layout.mapHeight : 0, 0).setRotation(layout.portrait ? Math.PI / 2 : 0);
       board.style.setProperty('--board-top', `${top}px`);
+      board.style.setProperty('--battle-top-end', `${top}px`);
       board.style.setProperty('--board-bottom', `${bottom}px`);
       this.projectBoard(layout);
     }
@@ -232,10 +283,18 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
     private projectBoard(layout: BoardLayout) {
       this.layout = layout;
       const { scaleX, scaleY, offsetX, offsetY, zoom, top } = layout;
-      this.cameras.main.setZoom(scaleX, scaleY).setScroll(-offsetX / scaleX, -offsetY / scaleY);
+      this.cameras.main.setZoom(scaleX, scaleY).setScroll(-offsetX / scaleX, (top - offsetY) / scaleY);
       board.style.backgroundSize = `${34 * zoom}px ${34 * zoom}px`;
-      board.style.backgroundPosition = `${offsetX}px ${offsetY + (1 - zoom) * top}px`;
+      board.style.backgroundPosition = `${offsetX}px ${offsetY - zoom * top}px`;
       view.layout(layout);
+    }
+
+    private sizeToken(token: Phaser.GameObjects.Image, size: number) {
+      const { scaleX, scaleY } = this.layout;
+      const diameter = size * Math.min(scaleX, scaleY);
+      const width = diameter / scaleX;
+      const height = diameter / scaleY;
+      if (token.displayWidth !== width || token.displayHeight !== height) token.setDisplaySize(width, height);
     }
 
     private drawSoldiers(rings: Phaser.GameObjects.Graphics, frame: MotionFrame) {
@@ -261,6 +320,34 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       }
     }
 
+    private drawGuards(rings: Phaser.GameObjects.Graphics) {
+      const active = new Set<number>();
+      for (const guard of battle.guards) {
+        const owner = battle.students.find((unit) => unit.slot === guard.slot);
+        const stats = owner && breadGuardStats(owner);
+        if (!stats) continue;
+        const id = guard.slot * MAX_UNIT_LEVEL + guard.post;
+        active.add(id);
+        const { x, y } = orientPoint(breadGuardPoint(battle.chapter, guard), this.layout);
+        let token = this.guards.get(id);
+        if (!token) {
+          token = this.add.image(x, y, 'snack-bread').setDepth(2);
+          this.guards.set(id, token);
+        }
+        this.sizeToken(token, 39);
+        token.setPosition(x, y - 4);
+        rings.lineStyle(1.3, blue, guard.enemyId === undefined ? 0.38 : 0.83).strokeEllipse(x, y + 10, 27, 11);
+        rings.fillStyle(0xbcaca0, 0.9).fillRect(x - 14, y + 15, 28, 4);
+        rings.fillStyle(0x416989).fillRect(x - 14, y + 15, 28 * guard.hp / stats.hp, 4);
+      }
+      for (const [id, token] of this.guards) {
+        if (!active.has(id)) {
+          token.destroy();
+          this.guards.delete(id);
+        }
+      }
+    }
+
     update(_time: number, delta: number) {
       if (!this.rings) return;
       const seconds = Math.min(delta, 80) / 1000;
@@ -279,7 +366,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         if (battle.mode !== mode) this.accumulator = 0;
         for (const event of events) {
           if (event.type === 'leak') damaged = true;
-          if (event.type !== 'shot' && event.type !== 'ink' && event.type !== 'enemy-action' && event.type !== 'snack-strike') continue;
+          if (event.type !== 'shot' && event.type !== 'ink' && event.type !== 'enemy-action' && event.type !== 'snack-strike' && event.type !== 'splash') continue;
           const effect: ActiveEffect = { ...event, started: this.motionTime };
           this.particles.push(effect);
           if (effect.type === 'shot') {
@@ -293,8 +380,8 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         }
         if (events.length) view.events(events);
       }
-      const reducedMotion = motionPreference.matches;
-      const layout = camera.update(delta / 1000, reducedMotion, damaged);
+      const reducedMotion = view.reducedMotion();
+      const layout = battleCamera.update(delta / 1000, reducedMotion, damaged);
       if (layout) this.projectBoard(layout);
       const { scaleX, scaleY } = this.layout;
       const scale = Math.min(scaleX, scaleY);
@@ -309,11 +396,31 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
 
     private drawBoard(frame: MotionFrame) {
       const rings = this.rings.clear();
+      const notesSlot = battle.snacks.notesSlot;
+      if (notesSlot !== undefined && battle.mode === 'wave') {
+        const { x, y } = orientPoint(positions[notesSlot], this.layout);
+        rings.fillStyle(0x39724f, 0.07).fillCircle(x, y, SNACK_SKILLS.notes.range);
+        rings.lineStyle(1.6, 0x39724f, 0.65).strokeCircle(x, y, SNACK_SKILLS.notes.range);
+      }
       const mark = view.highlight();
       if (mark) {
         const { x, y } = orientPoint(mark.point, this.layout);
         rings.fillStyle(blue, 0.055).fillCircle(x, y, mark.range);
         rings.lineStyle(1.4, blue, 0.31).strokeCircle(x, y, mark.range);
+      }
+      for (const link of synergyLinks(battle)) {
+        const from = orientPoint(positions[link.from], this.layout);
+        const to = orientPoint(positions[link.to], this.layout);
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        const dx = (to.x - from.x) / length;
+        const dy = (to.y - from.y) / length;
+        rings.lineStyle(2, SYNERGIES[link.id].color, 0.77);
+        for (let distance = 15; distance < length - 15; distance += 10) {
+          const end = Math.min(distance + 5, length - 15);
+          const nudge = Math.sin(distance * 0.57) * 1.4;
+          rings.lineBetween(from.x + dx * distance - dy * nudge, from.y + dy * distance + dx * nudge,
+            from.x + dx * end, from.y + dy * end);
+        }
       }
       const activeStudents = new Set<Student>();
       for (const unit of battle.students) {
@@ -348,24 +455,37 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       }
 
       this.drawSoldiers(rings, frame);
+      this.drawGuards(rings);
+      for (const trap of battle.traps) {
+        const { x, y } = orientPoint(routePoint(battle.chapter, trap), this.layout);
+        rings.fillStyle(0xf4edd8, 0.94).fillCircle(x, y, 10);
+        rings.lineStyle(1.6, STUDENTS.prankMaster.color, 0.86).strokeCircle(x, y, 10);
+        rings.lineBetween(x - 4, y - 4, x + 4, y + 4).lineBetween(x + 4, y - 4, x - 4, y + 4);
+      }
       const activeEnemies = new Set<number>();
       for (const enemy of battle.enemies) {
-        const point = orientPoint(pointOnPath(battle.stage, enemy.distance), this.layout);
-        const ahead = orientPoint(pointOnPath(battle.stage, enemy.distance + 1), this.layout);
+        const point = orientPoint(routePoint(battle.chapter, enemy), this.layout);
+        const ahead = orientPoint(pointOnPath(battle.chapter, enemy.distance + 1, enemy.lane), this.layout);
         const { x, y } = point;
         const boss = isExam(enemy.kind);
-        const skin = enemy.kind === 'exam' && enemy.phase > 1 ? 'exam-rage' : enemy.kind;
-        const elite = enemy.kind === 'armored' || enemy.kind === 'scold';
-        const size = boss ? 100 : elite ? 65 : 51;
+        const urgent = enemy.kind === 'assignment' && enemy.age >= ASSIGNMENT_URGENT_AGE;
+        const skin = urgent ? 'assignment-urgent' : enemy.kind === 'exam' && enemy.phase > 1 ? 'exam-rage' : enemy.kind;
+        const elite = enemy.kind === 'armored' || enemy.kind === 'scold' || enemy.kind === 'brash' || enemy.kind === 'record' || enemy.kind === 'schedule';
+        const size = boss ? 100 : elite ? 65 : enemy.kind === 'answerScrap' ? 32 : 51;
         rings.fillStyle(0x6e473e, 0.13).fillEllipse(
           x, groundY(y, size * frame.aspect.y), size * frame.aspect.x * 0.52, size * frame.aspect.y * 0.13,
         );
+        if (enemy.kind === 'exam' && enemy.phase === 2) {
+          rings.fillStyle(ENEMIES.exam.color, 0.045).fillCircle(x, y, MIDTERM_AURA.radius);
+          rings.lineStyle(1.4, ENEMIES.exam.color, 0.37).strokeCircle(x, y, MIDTERM_AURA.radius);
+        }
         if (enemy.kind === 'finalExam' && enemy.phase > 1) {
           rings.lineStyle(1.4, ENEMIES.finalExam.color, 0.41).strokeEllipse(x, y + 18, 73, 28);
-          if (enemy.phase === 3) rings.strokeEllipse(x, y + 18, 84, 34);
+          if (enemy.phase >= 3) rings.strokeEllipse(x, y + 18, 84, 34);
+          if (enemy.phase === 4) rings.lineStyle(2, ENEMIES.finalExam.color, 0.65).strokeEllipse(x, y + 18, 97, 42);
         }
-        if (enemy.kind === 'scold' && enemy.hp > 0) {
-          const { color, radius } = ENEMIES.scold;
+        if ((enemy.kind === 'scold' || enemy.kind === 'brash') && enemy.hp > 0) {
+          const { color, radius } = ENEMIES[enemy.kind];
           rings.fillStyle(color, 0.045).fillCircle(x, y, radius);
           rings.lineStyle(1.4, color, 0.37).strokeCircle(x, y, radius);
         }
@@ -377,7 +497,19 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         }
         if (token.body.texture.key !== skin) token.body.setTexture(skin).setDisplaySize(size, size);
         animateEnemy(token, enemy, point, ahead, size, frame, this.enemyActions.get(enemy.id));
-        if (enemy.slow > 0) rings.lineStyle(1.65, blue, 0.44).strokeEllipse(x, y + 12, 35, 13);
+        if (enemy.shield) rings.lineStyle(1.8, 0xa64d61, 0.78).strokeEllipse(x, y - 3, size * 0.74, size * 0.88);
+        if (enemy.kind === 'filmFolder') {
+          const { magicResistance } = enemyDefense(enemy.kind, enemy.hp / enemy.maxHp);
+          rings.lineStyle(2, magicResistance ? 0x684480 : 0x784730, 0.9).strokeEllipse(x, y + 15, 43, 17);
+          if (magicResistance) rings.strokeEllipse(x, y + 15, 52, 24);
+        }
+        if (enemy.slow > 0 || enemy.stopped || battle.snacks.active.extendedBreak || (!boss && battle.snacks.active.broadcast)) {
+          rings.lineStyle(1.65, blue, 0.44).strokeEllipse(x, y + 12, 35, 13);
+        }
+        if (enemy.mark) {
+          rings.lineStyle(1.55, STUDENTS.infoSpecialist.color, 0.9).strokeCircle(x + size * 0.29, y - size * 0.35, 5);
+        }
+        if (enemy.armorDown) rings.lineStyle(1.55, STUDENTS.delinquent.color, 0.75).lineBetween(x - 6, y + 14, x + 6, y + 14);
         if (enemy.hp < enemy.maxHp && !boss) {
           const width = 23;
           const barY = y - size / 2 - 4;
@@ -409,7 +541,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
     render: { antialias: true },
   });
   return () => {
-    camera.destroy();
+    battleCamera.destroy();
     game.destroy(true);
   };
 }

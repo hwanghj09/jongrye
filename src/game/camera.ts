@@ -16,6 +16,7 @@ interface Drag {
 
 const fit: CameraPose = { x: 0, y: 0, zoom: 1 };
 const shakeDuration = 0.18;
+const maxZoom = 2.5;
 
 function bound({ x, y, zoom }: CameraPose): CameraPose {
   const min = 1 - zoom;
@@ -36,10 +37,33 @@ export class BattleCamera {
   private drag?: Drag;
   private dragged = false;
   private shakeLeft = 0;
+  private readonly controls: HTMLButtonElement[];
 
   constructor(private readonly canvas: HTMLElement, private readonly active: () => boolean) {
     this.board = canvas.parentElement!;
     const { signal } = this.listeners;
+    const zoomControls = this.board.querySelector<HTMLElement>('.map-zoom')!;
+    this.controls = Array.from(zoomControls.querySelectorAll('button'));
+    zoomControls.addEventListener('click', (event) => {
+      if (!this.active() || !(event.target instanceof Element)) return;
+      const action = event.target.closest<HTMLElement>('[data-map-zoom]')?.dataset.mapZoom;
+      if (action === 'reset') this.target = fit;
+      else if (action === 'in' || action === 'out') {
+        this.setZoom(this.target.zoom + (action === 'in' ? 0.25 : -0.25), { x: 0.5, y: 0.5 });
+      }
+    }, { signal });
+    zoomControls.addEventListener('keydown', (event) => {
+      const directions: Readonly<Record<string, Point>> = {
+        ArrowLeft: { x: 45, y: 0 }, ArrowRight: { x: -45, y: 0 },
+        ArrowUp: { x: 0, y: 45 }, ArrowDown: { x: 0, y: -45 },
+      };
+      const direction = directions[event.key];
+      if (!direction || !this.active() || this.target.zoom === 1) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.pan(direction.x, direction.y);
+    }, { signal });
+    this.controls.forEach((button) => { button.disabled = false; });
     this.board.addEventListener('pointerdown', (event) => this.startDrag(event), { signal });
     this.canvas.addEventListener('pointermove', (event) => this.moveDrag(event), { signal });
     this.canvas.addEventListener('lostpointercapture', () => {
@@ -83,12 +107,19 @@ export class BattleCamera {
   private project(): BoardLayout {
     const base = this.base!;
     const { x, y, zoom } = this.pose;
+    const [out, reset, zoomIn] = this.controls;
+    const percent = `${Math.round(zoom * 100)}%`;
+    if (reset.textContent !== percent) reset.textContent = percent;
+    reset.setAttribute('aria-label', `지도 ${percent}, 전체 보기`);
+    out.setAttribute('aria-disabled', String(this.target.zoom === 1));
+    zoomIn.setAttribute('aria-disabled', String(this.target.zoom === maxZoom));
+    this.board.classList.toggle('map-pannable', this.target.zoom > 1);
     const elapsed = shakeDuration - this.shakeLeft;
     const strength = (this.shakeLeft / shakeDuration) ** 2;
     return {
       ...base, zoom, scaleX: base.scaleX * zoom, scaleY: base.scaleY * zoom,
       offsetX: x * base.width + 5 * strength * Math.sin(elapsed * 106),
-      offsetY: y * base.playHeight + 3 * strength * Math.sin(elapsed * 137),
+      offsetY: base.top + y * base.playHeight + 3 * strength * Math.sin(elapsed * 137),
     };
   }
 
@@ -106,21 +137,32 @@ export class BattleCamera {
   }
 
   private zoomBy(delta: number, anchor: Point) {
-    const zoom = Math.max(1, Math.min(2.5, this.target.zoom * Math.exp(delta)));
+    this.setZoom(this.target.zoom * Math.exp(delta), anchor);
+  }
+
+  private setZoom(value: number, anchor: Point) {
+    const zoom = Math.max(1, Math.min(maxZoom, value));
     const factor = zoom / this.target.zoom;
     this.target = bound({ zoom, x: anchor.x - (anchor.x - this.target.x) * factor, y: anchor.y - (anchor.y - this.target.y) * factor });
+  }
+
+  private pan(dx: number, dy: number) {
+    if (!this.base) return;
+    const { x, y, zoom } = this.target;
+    this.target = bound({ zoom, x: x + dx / this.base.width, y: y + dy / this.base.playHeight });
   }
 
   private startDrag(event: PointerEvent) {
     if (!event.isPrimary || this.drag) return;
     this.dragged = false;
     const { button, target } = event;
-    if (event.pointerType === 'touch' || button < 0 || button > 2 || !(target instanceof Element)) return;
+    if (button < 0 || button > 2 || !(target instanceof Element)) return;
+    if (event.pointerType === 'touch' && this.target.zoom === 1) return;
     if (button === 0 ? !this.canvas.contains(target) : !this.isMapTarget(target)) return;
     const anchor = this.pointerOnMap(event);
     if (!anchor) return;
 
-    const mode = button === 0 ? 'zoom' : 'pan';
+    const mode = button === 0 && this.target.zoom === 1 ? 'zoom' : 'pan';
     if (mode === 'pan') event.preventDefault();
     this.drag = { id: event.pointerId, mode, anchor, lastX: event.clientX, lastY: event.clientY };
     this.canvas.setPointerCapture(event.pointerId);
@@ -139,10 +181,7 @@ export class BattleCamera {
 
     if (drag.mode === 'zoom') {
       this.zoomBy(-dy * 0.007, drag.anchor);
-    } else {
-      const { x, y, zoom } = this.target;
-      this.target = bound({ zoom, x: x + dx / base.width, y: y + dy / base.playHeight });
-    }
+    } else this.pan(dx, dy);
   }
 
   private click(event: MouseEvent) {

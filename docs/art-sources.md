@@ -3,10 +3,25 @@
 표지와 전투 토큰은 OpenAI ImageGen으로 만든 프로젝트용 원본이다. 사용자가 제공한 참고 이미지에서 모눈종이, 파란 아군과 붉은 적, 볼펜 선과 빗금 표현을 참고했다. 표지는 WebP로 변환했고, 스프라이트 시트는 투명 여백과 바닥 기준점을 맞춰 개별 WebP로 내보냈다.
 
 - 표지 파일은 [title.webp](../public/art/title.webp)다.
-- 카드와 전투 토큰은 [public/art](../public/art)에 있다. 학생 9종, 학생 6종의 2·3레벨 외형, 간식 병사 3종, 적 8종, 중간고사의 강화 모습과 코인 그림을 사용한다.
+- 카드와 전투 토큰은 [public/art](../public/art)에 있다. 특기생과 말썽쟁이의 1·2·3레벨, 신규 전직 13종은 ImageGen으로 생성하고 투명 여백과 발 위치를 정리해 개별 WebP로 내보냈다. 방송부는 기존 음악부 토큰을 사용한다. [특기생](../public/art/specialist.webp) · [말썽쟁이](../public/art/troublemaker.webp) · [정보특기생](../public/art/infoSpecialist.webp) · [장난의 달인](../public/art/prankMaster.webp)
 - 제목 글꼴은 Noto Serif KR에서 사용하는 글자만 추출했다. [SIL Open Font License](../public/art/title-serif-OFL.txt)
+- 교과서 변종 4종과 젊꼰 선생님·생기부·시간표는 ImageGen으로 만든 원본을 개별 WebP로 잘라 발 위치를 맞췄다. 마감 임박 수행평가는 원본 수행평가의 붉은 잉크를 강화했다. [과학 교과서](../public/art/bookScience.webp) · [시간표](../public/art/schedule.webp) · [마감 임박 수행평가](../public/art/assignment-urgent.webp)
 
 ## ImageGen 프롬프트
+
+### 학교용품과 답안지
+
+내장 ImageGen으로 적 토큰을 만들고 투명 셀을 분리해 게임용 WebP로 저장했다. [답안지 뭉치](../public/art/answerStack.webp) · [답안지 조각](../public/art/answerScrap.webp) · [투명 파일](../public/art/filmFolder.webp) · [칠판 지우개](../public/art/chalkEraser.webp)
+
+Create a single 2x2 atlas of original enemy sprites for a Korean school-themed tower defense game. Transparent background, four isolated designs centered one per equally sized square quadrant. Every design stays in the central 68% of its cell with a lot of transparent padding. No divider or labels. Match hand-drawn notebook tokens: warm off-white paper fill, dark oxblood and dusty red ballpoint outlines, sparse neat cross-hatching, overhead three-quarter view, readable bold silhouette at 40px, optional tiny charcoal eyes, no photorealism or heavy shadows. Upper left: a bulky stack of graded answer sheets held together by bent paper bands, test marks and torn corners, slight snarling doodle. Upper right: a much simpler small triangular torn answer sheet sprite, jaunty sharp silhouette and a couple of red check marks. Lower left: a rectangular pale red translucent plastic school folder folded over paper, visible clear surface and two red tabs, distinct from a book, alive with a small dark rectangular face. Lower right: a rectangular wood-and-felt chalkboard eraser with clear striped felt ridges and a couple of subtle dusty chalk strokes attached inside its silhouette. No text, typography, numbers, faces of real people, walls, weapons, frames, or solid background. Output an alpha-transparent square sprite sheet.
+
+### 챕터 탐험 지도 배경
+
+사용자가 제공한 두 번째 참고 이미지의 오래된 종이와 세피아 잉크를 참고해 내장 ImageGen으로 제작했다. 확대 지도에는 아래 수정 프롬프트로 만든 테두리 없는 종이 질감을 좌우와 상하로 반사해 이어 붙인다. [chapter-exploration.webp](../public/art/chapter-exploration.webp)
+
+Create one original wide 3:2 full-bleed asset for the chapter-selection screen of a school tower-defense game, inspired by a subdued antique expedition chart. Flat overhead view of an aged parchment map sheet, muted sepia and brown-ink palette only, faint hand-drawn cartographic contours and survey grid, fibers and small natural stains, a thin engraved border, and one tasteful small etched compass rose near the lower-left corner. The rest is low-contrast aged tan paper with quiet, readable negative space, including the center vertical strip so a portrait crop also works. Tactile printed-paper realism, restrained and serious like an old navigation notebook, not cute, playful, colorful, or high-contrast. Very faint abstract terrain texture only; do not draw routes, a gameplay map, waypoint markers, cards, roads, signs, text, labels, numbers, flags, characters, logos, or watermarks. Leave the center and outer paths for live UI drawn in code.
+
+Turn the reference into a borderless square seamless material tile for an expandable antique exploration map. Retain its subdued aged tan parchment, fine fibers, low contrast warm sepia patina and understated engraved hand. Replace all of the framing, compass, strong terrain landmarks and distinct stains with uniform faint cartography-like traces, subtle paper mottling and a light irregular survey line texture. The four edges should be even in tone and transition into each other naturally; no vignette, border, frame, focal point, markings that read as a specific place or route, watermarks, text, names, letters, pins, symbols, or bright colors. Make the whole image consistently readable under brown UI labels and repeatable in both directions.
 
 ### 학생 강화와 전직
 
