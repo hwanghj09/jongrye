@@ -11,9 +11,11 @@
 
 ### 챕터 탐험 지도 배경
 
-사용자가 제공한 두 번째 참고 이미지의 오래된 종이와 세피아 잉크를 참고해 내장 ImageGen으로 제작했다. [chapter-exploration.webp](../public/art/chapter-exploration.webp)
+사용자가 제공한 두 번째 참고 이미지의 오래된 종이와 세피아 잉크를 참고해 내장 ImageGen으로 제작했다. 확대 지도에는 아래 수정 프롬프트로 만든 테두리 없는 종이 질감을 좌우와 상하로 반사해 이어 붙인다. [chapter-exploration.webp](../public/art/chapter-exploration.webp)
 
 Create one original wide 3:2 full-bleed asset for the chapter-selection screen of a school tower-defense game, inspired by a subdued antique expedition chart. Flat overhead view of an aged parchment map sheet, muted sepia and brown-ink palette only, faint hand-drawn cartographic contours and survey grid, fibers and small natural stains, a thin engraved border, and one tasteful small etched compass rose near the lower-left corner. The rest is low-contrast aged tan paper with quiet, readable negative space, including the center vertical strip so a portrait crop also works. Tactile printed-paper realism, restrained and serious like an old navigation notebook, not cute, playful, colorful, or high-contrast. Very faint abstract terrain texture only; do not draw routes, a gameplay map, waypoint markers, cards, roads, signs, text, labels, numbers, flags, characters, logos, or watermarks. Leave the center and outer paths for live UI drawn in code.
+
+Turn the reference into a borderless square seamless material tile for an expandable antique exploration map. Retain its subdued aged tan parchment, fine fibers, low contrast warm sepia patina and understated engraved hand. Replace all of the framing, compass, strong terrain landmarks and distinct stains with uniform faint cartography-like traces, subtle paper mottling and a light irregular survey line texture. The four edges should be even in tone and transition into each other naturally; no vignette, border, frame, focal point, markings that read as a specific place or route, watermarks, text, names, letters, pins, symbols, or bright colors. Make the whole image consistently readable under brown UI labels and repeatable in both directions.
 
 ### 학생 강화와 전직
 

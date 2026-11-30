@@ -82,11 +82,6 @@ export function chapterRecordStats({ morale, maxMorale, leaks }: ChapterRecord) 
   return `<span class="record-stats"><span>정신력 ${morale}/${maxMorale}</span><span>통과 ${leaks}기</span></span>`;
 }
 
-const CHAPTER_STOPS = [
-  [11, 64, 26, 7], [19, 31, 73, 18], [34, 22, 28, 29], [44, 46, 72, 40],
-  [57, 74, 26, 51], [65, 43, 73, 62], [80, 23, 28, 73], [88, 58, 70, 84],
-];
-
 export function chapterSelect(save: Save) {
   const chapters = CHAPTERS.map(({ title, waves }, index) => {
     const cleared = index < save.cleared;
@@ -94,10 +89,8 @@ export function chapterSelect(save: Save) {
     const resume = save.resume?.chapter === index ? save.resume.battle : null;
     const record = save.chapterRecords[index];
     const map = mapOfChapter(index);
-    const [x, y, mobileX, mobileY] = CHAPTER_STOPS[index];
     const status = locked ? '잠김' : resume ? `${resume.wave + 1}스테이지 이어하기` : cleared ? '재도전' : '시작';
     return `<button type="button" class="stage-cell${cleared ? ' is-cleared' : ''}" data-action="select-chapter" data-chapter="${index}"
-      style="--stop-x:${x}%;--stop-y:${y}%;--stop-mobile-x:${mobileX}%;--stop-mobile-y:${mobileY}%"
       title="${index + 1}챕터 ${title} · ${waves.length}스테이지 · ${status}"${locked ? ' disabled' : ''}>
       <span class="stage-pin" aria-hidden="true">${index + 1}${locked ? icon('lock') : cleared ? icon('check') : ''}</span>
       <span class="sr-only">${index + 1}챕터 ${title}, ${waves.length}스테이지, ${status}</span>
@@ -108,7 +101,15 @@ export function chapterSelect(save: Save) {
   }).join('');
   return `<main class="stages-page">
     <header class="chapter-top">${back()}<h1 class="page-title" data-screen-title tabindex="-1">챕터 선택</h1></header>
-    <section class="chapter-trail" aria-label="챕터 이동 경로"><canvas class="chapter-trail-route" aria-hidden="true"></canvas>${chapters}</section>
+    <div class="chapter-controls" role="group" aria-label="챕터 지도 조작" aria-describedby="chapter-controls-help">
+      <span class="sr-only" id="chapter-controls-help">드래그 또는 방향키로 이동하고 마우스 휠이나 버튼으로 확대하세요.</span>
+      <button type="button" class="button" data-chapter-map="out" aria-label="챕터 지도 축소">−</button>
+      <button type="button" class="button" data-chapter-map="reset" aria-label="현재 챕터로 이동">100%</button>
+      <button type="button" class="button" data-chapter-map="in" aria-label="챕터 지도 확대">+</button>
+    </div>
+    <section class="chapter-trail" aria-label="챕터 이동 경로" data-current-chapter="${Math.min(save.cleared, CHAPTERS.length - 1)}">
+      <canvas class="chapter-trail-route" aria-hidden="true"></canvas><div class="chapter-world">${chapters}</div>
+    </section>
   </main>`;
 }
 
