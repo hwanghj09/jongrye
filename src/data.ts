@@ -262,9 +262,10 @@ export const CHAPTERS: readonly Chapter[] = CAMPAIGN_STEPS.map((step) => {
     }));
   }).map((wave, index) => {
     const factor = spacing[index + 1];
-    if (factor === undefined) return wave;
-    const groups = wave.groups.map(([kind, count, delay]) => [kind, count, delay * factor] as const);
-    return { ...wave, groups };
+    const health = index >= 8 && 'lateEnemyHealth' in step ? step.lateEnemyHealth : 1;
+    const groups = factor === undefined ? wave.groups
+      : wave.groups.map(([kind, count, delay]) => [kind, count, delay * factor] as const);
+    return { ...wave, groups, enemyHealth: wave.enemyHealth * health };
   });
   return {
     title: step.title, story: step.story, map: step.map, waves,
