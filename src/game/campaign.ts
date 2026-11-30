@@ -65,9 +65,9 @@ const fullDay = [1, 2, 3, 4, 5, 6, 7] as const;
 // Keep the source mission and period numbers stable for version 1 saves.
 export const CAMPAIGN_STEPS = [
   {
-    title: '새로운 학기의 시작', map: 'classroom',
-    story: '첫 종이 울리자 공책 구석의 교과서가 일어섰다. 책상 사이에 방어선을 긋고 교실을 지킨다.',
-    rounds: [[1, fullDay], [2, fullDay]],
+    title: '첫 방어 연습', map: 'classroom',
+    story: '첫 종이 울리자 교과서가 몰려온다. 교실에서 학생 배치와 강화를 익히고 세 스테이지를 방어하세요.',
+    rounds: [[1, [1, 2, 3]]],
   },
   {
     title: '중간고사 전쟁', map: 'corridor',

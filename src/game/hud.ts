@@ -1,5 +1,5 @@
 import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfChapter, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
-import { currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, snackProfile, snackSkillUnavailable, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
+import { currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, snackProfile, snackSkillUnavailable, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
@@ -7,6 +7,12 @@ import { SCHOOL_EVENTS } from './school-events';
 import { TIMED_SNACK_SKILLS, type SnackSkillId } from './snack-skills';
 
 export type SnackPanel = 'open' | 'target' | null;
+
+const TUTORIAL_GUIDES = [
+  '빈 자리의 +를 눌러 학생을 배치하세요. 적이 사거리에 들어오면 자동으로 공격합니다.',
+  '배치한 학생을 눌러 사거리를 보고, 전투 코인으로 강화하세요.',
+  '학생을 더 배치하거나 강화해 마지막 무리를 막으세요.',
+];
 
 interface Controls {
   ready: boolean;
@@ -234,23 +240,25 @@ export class BattleHud {
       this.eventRule.textContent = SCHOOL_EVENTS[eventId].rule;
     }
     this.countdown.hidden = battle.mode !== 'ready';
-    this.countdown.disabled = !controls.ready || this.countdown.hidden;
-    if (!this.countdown.hidden) this.seconds.textContent = `${Math.ceil(battle.preparation)}초`;
+    const waiting = waitingForTutorialPlacement(battle);
+    this.countdown.disabled = !controls.ready || this.countdown.hidden || waiting;
+    if (!this.countdown.hidden) this.seconds.textContent = waiting ? '배치 대기' : `${Math.ceil(battle.preparation)}초`;
+    const tutorial = battle.chapter === 0 && battle.mode === 'ready' ? TUTORIAL_GUIDES[battle.wave] : undefined;
     const lunch = battle.mode === 'ready' && Boolean(battle.lunch);
     const menu = battle.lunch?.menu;
     const lunchEffect = battle.mode === 'wave' && (menu === 'chicken' || menu === 'curry' || menu === 'milk');
     const plan = battle.vacation;
     const vacation = isVacationStage(battle.chapter, battle.wave)
       && (battle.mode === 'ready' || (battle.mode === 'wave' && plan === 'rest'));
-    this.breakBox.hidden = !lunch && !lunchEffect && !vacation;
+    this.breakBox.hidden = !tutorial && !lunch && !lunchEffect && !vacation;
     this.lunchChoices.hidden = vacation || !lunch || Boolean(menu);
     this.vacationChoices.hidden = !vacation || battle.mode !== 'ready' || Boolean(plan);
     if (!this.breakBox.hidden) {
-      const title = vacation ? '여름방학' : lunch ? '점심시간' : '급식 효과';
+      const title = tutorial ? `튜토리얼 ${battle.wave + 1}/${total}` : vacation ? '여름방학' : lunch ? '점심시간' : '급식 효과';
       const lunchStatus = menu ? `${LUNCH_MENUS[menu].name} · ${LUNCH_MENUS[menu].effect}`
         : `정신력 +${LUNCH_BONUS.morale} · 코인 +${LUNCH_BONUS.coins} · 메뉴 선택`;
       const vacationStatus = plan ? `${VACATION_PLANS[plan].name} · ${VACATION_PLANS[plan].effect}` : '방학 계획 하나를 선택하세요.';
-      const status = vacation ? vacationStatus : lunchStatus;
+      const status = tutorial ?? (vacation ? vacationStatus : lunchStatus);
       if (this.breakTitle.textContent !== title) this.breakTitle.textContent = title;
       if (this.breakStatus.textContent !== status) this.breakStatus.textContent = status;
     }

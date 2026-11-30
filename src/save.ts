@@ -169,9 +169,21 @@ function parseResearch(value: unknown): Research {
   return research;
 }
 
+function restartWave(battle: Record<string, unknown>, wave: number): Record<string, unknown> {
+  return {
+    ...battle, wave, mode: 'ready', preparation: undefined, spawnIndex: 0, spawnTime: 0,
+    enemies: [], soldiers: [], traps: [],
+  };
+}
+
 function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Battle | null {
-  const battle = object(value);
-  if (!battle || battle.chapter !== chapter || !integer(battle.wave, 0, CHAPTERS[chapter].waves.length - 1)) return null;
+  let battle = object(value);
+  const lastWave = CHAPTERS[chapter].waves.length - 1;
+  if (chapter === 0 && battle?.chapter === chapter && (battle.mode === 'ready' || battle.mode === 'wave')
+    && integer(battle.wave, lastWave + 1, 13)) {
+    battle = restartWave({ ...battle, lunch: undefined }, lastWave);
+  }
+  if (!battle || battle.chapter !== chapter || !integer(battle.wave, 0, lastWave)) return null;
   const wave = battle.wave;
   const slots = mapOfChapter(chapter).positions.length;
   const length = pathLength(chapter);

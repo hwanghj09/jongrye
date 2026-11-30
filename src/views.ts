@@ -42,6 +42,7 @@ const muteButton = (options: Options) => `<button type="button" class="icon-butt
 
 export function home(save: Save) {
   const resume = save.resume;
+  const startLabel = save.cleared === 0 && !resume ? '튜토리얼 시작' : '새로 시작';
   const details = resume ? `<span class="resume-detail">${resume.chapter + 1}챕터 · ${mapOfChapter(resume.chapter).name} · ${(resume.battle?.wave ?? 0) + 1}스테이지</span>` : '';
   return `<div class="home">
     <header class="masthead">
@@ -53,7 +54,7 @@ export function home(save: Save) {
         <h1 data-screen-title tabindex="-1">학교 전선<span>최후의 종례</span></h1>
         <p class="cover-objective">마지막 종이 울릴 때까지 방어선을 지켜라.</p>
         <nav class="main-menu" aria-label="메인 메뉴">
-          <button type="button" class="menu-button primary" data-action="new">${icon('play')} <span>새로 시작</span>${icon('next', 'menu-end')}</button>
+          <button type="button" class="menu-button primary" data-action="new">${icon('play')} <span>${startLabel}</span>${icon('next', 'menu-end')}</button>
           <button type="button" class="menu-button" data-action="continue"${resume ? '' : ' disabled'}>${icon('resume')} <span>이어서 하기${details}</span>${icon('next', 'menu-end')}</button>
           <button type="button" class="menu-button" data-action="chapters">${icon('book')}<span>챕터 선택</span>${icon('next', 'menu-end')}</button>
           <div class="menu-tabs">

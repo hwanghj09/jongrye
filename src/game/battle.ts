@@ -199,6 +199,7 @@ export function isVacationStage(chapter: number, wave: number): boolean {
 export function preparationSeconds(chapter: number, wave: number, lunch = false): number {
   if (wave === 0) return isVacationStage(chapter, wave) ? VACATION_SECONDS : 18;
   if (lunch) return LUNCH_BONUS.seconds;
+  if (chapter === 0) return 12;
   return CHAPTERS[chapter].waves[wave].schoolEvent === 'examSeason' ? SCHOOL_EVENTS.examSeason.breakSeconds : 8;
 }
 
@@ -822,8 +823,13 @@ function triggerTraps(battle: Battle, seconds: number, events: BattleEvent[]) {
   });
 }
 
+export function waitingForTutorialPlacement(battle: Battle): boolean {
+  return battle.chapter === 0 && battle.wave === 0 && battle.students.length === 0
+    && battle.coins >= deploymentPrice('standard', battle.research);
+}
+
 export function startWave(battle: Battle): BattleEvent[] {
-  if (battle.mode !== 'ready') return [];
+  if (battle.mode !== 'ready' || waitingForTutorialPlacement(battle)) return [];
   battle.preparation = 0;
   battle.mode = 'wave';
   battle.spawnTime = 0.38;
@@ -832,6 +838,7 @@ export function startWave(battle: Battle): BattleEvent[] {
 
 export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   if (battle.mode === 'ready') {
+    if (waitingForTutorialPlacement(battle)) return [];
     const previous = Math.ceil(battle.preparation);
     battle.preparation = Math.max(0, battle.preparation - seconds);
     if (battle.preparation > 0) {
