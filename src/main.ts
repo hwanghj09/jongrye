@@ -1,5 +1,6 @@
 import './styles.css';
 import { GameAudio } from './audio';
+import { mountChapterRoute } from './chapter-route';
 import { BASE_STUDENT_IDS, ENEMIES, enemyDefense, isExam, mapOfChapter, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type StudentId } from './data';
 import { chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, newBattle, passedMidterm, promote, sell, setTargetPriority, snackProfile, snackSkillUnavailable, startWave, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type VacationPlanId } from './game/battle';
 import { BattleHud, type SnackPanel } from './game/hud';
@@ -27,6 +28,7 @@ class GameApp {
   private battle?: Battle;
   private hud?: BattleHud;
   private disposeBoard?: () => void;
+  private disposeChapterRoute?: () => void;
   private boardReady = false;
   private replaying = false;
   private speed = 1;
@@ -87,8 +89,13 @@ class GameApp {
   }
 
   private renderScreen(focus = true) {
+    this.disposeChapterRoute?.();
+    this.disposeChapterRoute = undefined;
     if (this.screen === 'home') this.screenRoot.innerHTML = home(this.save);
-    if (this.screen === 'chapters') this.screenRoot.innerHTML = chapterSelect(this.save);
+    if (this.screen === 'chapters') {
+      this.screenRoot.innerHTML = chapterSelect(this.save);
+      this.disposeChapterRoute = mountChapterRoute(this.screenRoot);
+    }
     if (this.screen === 'shop' || this.screen === 'codex') this.screenRoot.innerHTML = catalog(this.screen, this.save, this.flipped);
     if (this.screen === 'student-codex') this.screenRoot.innerHTML = studentCodex(this.save, this.flipped);
     if (this.screen === 'research') this.screenRoot.innerHTML = researchPage(this.save);

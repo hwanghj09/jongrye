@@ -9,6 +9,12 @@
 
 ## ImageGen 프롬프트
 
+### 챕터 탐험 지도 배경
+
+사용자가 제공한 두 번째 참고 이미지의 오래된 종이와 세피아 잉크를 참고해 내장 ImageGen으로 제작했다. [chapter-exploration.webp](../public/art/chapter-exploration.webp)
+
+Create one original wide 3:2 full-bleed asset for the chapter-selection screen of a school tower-defense game, inspired by a subdued antique expedition chart. Flat overhead view of an aged parchment map sheet, muted sepia and brown-ink palette only, faint hand-drawn cartographic contours and survey grid, fibers and small natural stains, a thin engraved border, and one tasteful small etched compass rose near the lower-left corner. The rest is low-contrast aged tan paper with quiet, readable negative space, including the center vertical strip so a portrait crop also works. Tactile printed-paper realism, restrained and serious like an old navigation notebook, not cute, playful, colorful, or high-contrast. Very faint abstract terrain texture only; do not draw routes, a gameplay map, waypoint markers, cards, roads, signs, text, labels, numbers, flags, characters, logos, or watermarks. Leave the center and outer paths for live UI drawn in code.
+
 ### 학생 강화와 전직
 
 다섯 학생의 2·3레벨 그림에 장비와 소품을 더해 단계가 보이게 했다. 기존 캐릭터 시트를 외형 참고로 사용했다.

@@ -1,6 +1,6 @@
 import {
   art, BASE_STUDENT_IDS, DAMAGE_LABELS, damageTypeOf, ENEMIES, ENEMY_IDS, enemyDefense, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, CHAPTERS,
-  MAP_HEIGHT, MAP_WIDTH, STUDENTS, studentTexture, studentUnlocked, type BattleMap, type EnemyId, type StudentId,
+  STUDENTS, studentTexture, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
 import { BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, snackProfile, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
 import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock } from './game/research';
@@ -82,31 +82,10 @@ export function chapterRecordStats({ morale, maxMorale, leaks }: ChapterRecord) 
   return `<span class="record-stats"><span>정신력 ${morale}/${maxMorale}</span><span>통과 ${leaks}기</span></span>`;
 }
 
-function chapterMapDrawing(map: BattleMap) {
-  const width = map.width ?? MAP_WIDTH;
-  const height = map.height ?? MAP_HEIGHT;
-  const paths = mapPaths(map).map((path) => path.map(({ x, y }) => ({
-    x: Math.max(24, Math.min(width - 24, x)), y: Math.max(24, Math.min(height - 24, y)),
-  })));
-  const location = (x: number, y: number) => `left:${x / width * 100}%;top:${y / height * 100}%`;
-  const lines = paths.map((path) => path.slice(1).map(({ x, y }, index) => {
-    const start = path[index];
-    const dx = x - start.x;
-    const dy = y - start.y;
-    return `<i class="map-line" style="${location(start.x, start.y)};width:${Math.hypot(dx, dy) / width * 100}%;transform:rotate(${Math.atan2(dy, dx)}rad)"></i>`;
-  }).join('')).join('');
-  const entries = paths.map(([start]) => `<i class="map-pin" style="${location(start.x, start.y)}"></i>`).join('');
-  const exit = paths[0].at(-1)!;
-  return `<span class="chapter-map-drawing" aria-hidden="true" style="aspect-ratio:${width}/${height}">${lines}${entries}<i class="map-pin map-pin-exit" style="${location(exit.x, exit.y)}"></i></span>`;
-}
-
-function chapterPosition(index: number, columns: number) {
-  const row = Math.floor(index / columns);
-  const reverse = row % 2 === 1;
-  const column = reverse ? columns - index % columns : index % columns + 1;
-  const link = index === CHAPTERS.length - 1 ? '' : (index + 1) % columns === 0 ? 'down' : reverse ? 'left' : 'right';
-  return { position: `${row + 1}/${column}`, link };
-}
+const CHAPTER_STOPS = [
+  [11, 64, 26, 7], [19, 31, 73, 18], [34, 22, 28, 29], [44, 46, 72, 40],
+  [57, 74, 26, 51], [65, 43, 73, 62], [80, 23, 28, 73], [88, 58, 70, 84],
+];
 
 export function chapterSelect(save: Save) {
   const chapters = CHAPTERS.map(({ title, waves }, index) => {
@@ -115,23 +94,22 @@ export function chapterSelect(save: Save) {
     const resume = save.resume?.chapter === index ? save.resume.battle : null;
     const record = save.chapterRecords[index];
     const map = mapOfChapter(index);
-    const wide = chapterPosition(index, 4);
-    const compact = chapterPosition(index, 2);
+    const [x, y, mobileX, mobileY] = CHAPTER_STOPS[index];
     const status = locked ? '잠김' : resume ? `${resume.wave + 1}스테이지 이어하기` : cleared ? '재도전' : '시작';
     return `<button type="button" class="stage-cell${cleared ? ' is-cleared' : ''}" data-action="select-chapter" data-chapter="${index}"
-      style="--chapter-wide:${wide.position};--chapter-compact:${compact.position}" data-wide-link="${wide.link}" data-compact-link="${compact.link}"${locked ? ' disabled' : ''}>
-      <span class="stage-cell-top"><span>${index + 1}챕터</span>${locked ? icon('lock') : cleared ? icon('check') : icon('play')}</span>
-      <strong>${title}</strong>
-      <span class="stage-map"><span>${map.name}</span> <span>${waves.length}스테이지</span></span>
-      ${chapterMapDrawing(map)}
-      <span class="stage-cell-bottom">${stageStars(chapterStars(save, index))}<span>${status}</span></span>
-      ${record ? `<span class="chapter-record"><b>최고 기록</b>${chapterRecordStats(record)}</span>` : ''}
+      style="--stop-x:${x}%;--stop-y:${y}%;--stop-mobile-x:${mobileX}%;--stop-mobile-y:${mobileY}%"
+      title="${index + 1}챕터 ${title} · ${waves.length}스테이지 · ${status}"${locked ? ' disabled' : ''}>
+      <span class="stage-pin" aria-hidden="true">${index + 1}${locked ? icon('lock') : cleared ? icon('check') : ''}</span>
+      <span class="sr-only">${index + 1}챕터 ${title}, ${waves.length}스테이지, ${status}</span>
+      <span class="stage-sign"><strong>${map.name}</strong>${stageStars(chapterStars(save, index))}</span>
+      ${record ? `<span class="chapter-record">${chapterRecordStats(record)}</span>` : ''}
+      ${resume ? `<span class="stage-resume">${status}</span>` : ''}
     </button>`;
   }).join('');
   return `<main class="page stages-page">
     <div class="page-top">${back()}</div>
     <h1 class="page-title" data-screen-title tabindex="-1">챕터 선택</h1>
-    <div class="chapter-paper stage-grid">${chapters}</div>
+    <section class="chapter-trail" aria-label="챕터 이동 경로"><canvas class="chapter-trail-route" aria-hidden="true"></canvas>${chapters}</section>
   </main>`;
 }
 
