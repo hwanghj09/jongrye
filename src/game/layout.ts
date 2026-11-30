@@ -15,8 +15,7 @@ export interface BoardLayout {
   zoom: number;
 }
 
-export function boardLayout(width: number, height: number, top: number, bottom: number, map: BattleMap,
-  view = { zoom: 1, x: 0.5, y: 0.5 }): BoardLayout {
+export function boardLayout(width: number, height: number, top: number, bottom: number, map: BattleMap): BoardLayout {
   const portrait = height > width;
   const mapWidth = map.width ?? MAP_WIDTH;
   const mapHeight = map.height ?? MAP_HEIGHT;
@@ -24,11 +23,10 @@ export function boardLayout(width: number, height: number, top: number, bottom: 
   const worldHeight = portrait ? mapWidth : mapHeight;
   const fieldHeight = Math.max(1, height - top - bottom);
   return {
-    width, height, top, bottom, playHeight: fieldHeight, portrait, mapHeight, zoom: view.zoom,
-    scaleX: Math.max(1, width) / worldWidth * view.zoom,
-    scaleY: fieldHeight / worldHeight * view.zoom,
-    offsetX: (1 - view.zoom) * width * view.x,
-    offsetY: top + (1 - view.zoom) * fieldHeight * view.y,
+    width, height, top, bottom, playHeight: fieldHeight, portrait, mapHeight, zoom: 1,
+    scaleX: Math.max(1, width) / worldWidth,
+    scaleY: fieldHeight / worldHeight,
+    offsetX: 0, offsetY: top,
   };
 }
 
@@ -42,9 +40,6 @@ export function screenPoint(point: Point, layout: BoardLayout): Point {
 }
 
 export function withinView(point: Point, layout: BoardLayout): boolean {
-  return isOnBoard(point.x, point.y, layout);
-}
-
-export function isOnBoard(x: number, y: number, layout: BoardLayout): boolean {
+  const { x, y } = point;
   return x >= 0 && x <= layout.width && y >= layout.top && y <= layout.top + layout.playHeight;
 }

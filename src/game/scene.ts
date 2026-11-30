@@ -275,7 +275,6 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       camera.setViewport(0, top, layout.width, layout.playHeight).setOrigin(0, 0);
       this.map.setPosition(layout.portrait ? layout.mapHeight : 0, 0).setRotation(layout.portrait ? Math.PI / 2 : 0);
       board.style.setProperty('--board-top', `${top}px`);
-      board.style.setProperty('--battle-top-end', `${top}px`);
       board.style.setProperty('--board-bottom', `${bottom}px`);
       this.projectBoard(layout);
     }

@@ -1,17 +1,19 @@
 import './styles.css';
 import { GameAudio } from './audio';
 import { mountChapterRoute } from './chapter-route';
-import { BASE_STUDENT_IDS, ENEMIES, enemyDefense, isExam, mapOfChapter, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type StudentId } from './data';
+import { BASE_STUDENT_IDS, isExam, mapOfChapter, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type StudentId } from './data';
 import { chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, newBattle, passedMidterm, promote, sell, setTargetPriority, snackProfile, snackSkillUnavailable, startWave, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type VacationPlanId } from './game/battle';
 import { BattleHud, type SnackPanel } from './game/hud';
 import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
-import { canBind, defaultKeys, keyLabel, loadSave, parseSaveBackup, SHORTCUTS, writeSave, type Save, type Shortcut, type Volume } from './save';
-import { battlePage, catalog, chapterRecordStats, chapterSelect, coin, home, icon, researchPage, saveRestorePanel, settingsFields, settingsPage, stageStars, studentCodex } from './views';
+import { canBind, clearSave, defaultKeys, keyLabel, loadSave, newSave, parseSaveBackup, SHORTCUTS, writeSave, type Save, type Shortcut, type Volume } from './save';
+import { battlePage, catalog, chapterSelect, researchPage, saveRestorePanel, settingsFields, settingsPage, stageStars, studentCodex } from './views';
+import { chapterArt, coin, icon, iconButton, type Icon } from './ui';
 
 type ScreenEntry = 'forward' | 'back' | 'battle';
-type Screen = 'home' | 'chapters' | 'shop' | 'codex' | 'student-codex' | 'research' | 'settings' | 'battle';
-type Panel = 'pause' | 'settings' | 'restart' | 'result' | 'chapter' | 'restore';
+type Screen = 'home' | 'shop' | 'codex' | 'student-codex' | 'research' | 'settings' | 'battle';
+type Panel = 'pause' | 'settings' | 'restart' | 'result' | 'chapter' | 'restore' | 'erase';
+type TowerPanel = 'target' | 'promotion' | null;
 const MAX_SAVE_FILE_BYTES = 1_000_000;
 
 class GameApp {
@@ -36,6 +38,7 @@ class GameApp {
   private placementSlot: number | null = null;
   private hoveredChoice: StudentId | null = null;
   private inspected: number | null = null;
+  private towerPanel: TowerPanel = null;
   private hovered: number | null = null;
   private snackPanel: SnackPanel = null;
   private toastTimer = 0;
@@ -92,17 +95,19 @@ class GameApp {
   private renderScreen(focus = true, entry?: ScreenEntry) {
     this.disposeChapterRoute?.();
     this.disposeChapterRoute = undefined;
-    if (this.screen === 'home') this.screenRoot.innerHTML = home(this.save);
-    if (this.screen === 'chapters') {
+    if (this.screen === 'home') {
       this.screenRoot.innerHTML = chapterSelect(this.save);
-      this.disposeChapterRoute = mountChapterRoute(this.screenRoot);
+      this.disposeChapterRoute = mountChapterRoute(this.screenRoot, () => {
+        delete this.save.revealChapter;
+        this.persist();
+      });
     }
     if (this.screen === 'shop' || this.screen === 'codex') this.screenRoot.innerHTML = catalog(this.screen, this.save, this.flipped);
     if (this.screen === 'student-codex') this.screenRoot.innerHTML = studentCodex(this.save, this.flipped);
     if (this.screen === 'research') this.screenRoot.innerHTML = researchPage(this.save);
     if (this.screen === 'settings') this.screenRoot.innerHTML = settingsPage(this.save.options, this.capture);
     if (this.screen === 'battle' && this.battle) {
-      this.screenRoot.innerHTML = battlePage(this.battle, this.save.options);
+      this.screenRoot.innerHTML = battlePage(this.battle);
       this.hud = new BattleHud(this.screenRoot, this.battle.chapter);
       this.updateHud();
     }
@@ -169,7 +174,7 @@ class GameApp {
     this.speed = 1;
     this.placementSlot = null;
     this.hoveredChoice = null;
-    this.inspected = null;
+    this.inspectSlot(null);
     this.hovered = null;
     this.snackPanel = null;
     this.screen = 'battle';
@@ -179,9 +184,9 @@ class GameApp {
     window.scrollTo(0, 0);
 
     if (!previous && !replaying) {
-      const entry = CHAPTERS[chapter];
-      this.showPanel('chapter', `${chapter + 1}챕터 · ${entry.title}`, `<p class="panel-note">${entry.story}</p>
-        <div class="panel-actions"><button type="button" class="button primary" data-action="resume">방어 시작</button></div>`);
+      this.showPanel('chapter', '방어 시작', `<div class="chapter-intro">${chapterArt(chapter)}
+        <p class="panel-note">${CHAPTERS[chapter].story}</p></div>
+        <div class="panel-actions">${iconButton('resume', 'play', '방어 시작', 'primary')}</div>`, false, 'map');
     }
 
     const canvas = this.screenRoot.querySelector<HTMLElement>('#game-canvas')!;
@@ -213,33 +218,33 @@ class GameApp {
   }
 
   private selectChapter(chapter: number) {
-    if (this.screen !== 'chapters' || this.panel || !Number.isInteger(chapter) || !CHAPTERS[chapter] || chapter > this.save.cleared) return;
+    if (this.screen !== 'home' || this.panel || !Number.isInteger(chapter) || !CHAPTERS[chapter] || chapter > this.save.cleared) return;
     if (this.save.resume?.chapter === chapter) {
       this.begin(chapter, this.save.resume.battle);
     } else if (chapter < this.save.cleared) {
       this.begin(chapter, undefined, true);
     } else if (this.save.resume?.battle) {
-      this.showPanel('restart', '이 챕터를 시작할까요?', `<p class="panel-note">이어하기에 저장된 전투를 새 챕터로 바꿉니다.</p>
-        <div class="panel-actions"><button type="button" class="button" data-action="panel-back">취소</button>
-        <button type="button" class="button primary" data-action="confirm-chapter" data-chapter="${chapter}">시작</button></div>`);
+      this.showPanel('restart', '이 챕터를 시작할까요?', `<p class="panel-note">저장된 전투가 새 챕터의 전투로 바뀝니다.</p>
+        <div class="panel-actions">${iconButton('panel-back', 'back', '취소')}
+        ${iconButton('confirm-chapter', 'play', '새 챕터 시작', 'primary', `data-chapter="${chapter}"`)}</div>`);
     } else {
       this.begin(chapter);
     }
   }
 
-  private exitBattle(toChapterList = false) {
+  private exitBattle() {
     if (this.isBattleActive()) this.persist();
     this.releaseBoard();
     this.hidePanel();
-    this.navigate(toChapterList ? 'chapters' : 'home');
+    this.navigate('home');
   }
 
   private updateHud() {
     if (!this.battle || !this.hud) return;
-    if (this.inspected !== null && !this.battle.students.some((unit) => unit.slot === this.inspected)) this.inspected = null;
+    if (this.inspected !== null && !this.battle.students.some((unit) => unit.slot === this.inspected)) this.inspectSlot(null);
     this.hud.update(this.battle, {
       ready: this.boardReady, placementSlot: this.placementSlot, inspected: this.inspected, snackPanel: this.snackPanel,
-      speed: this.speed, options: this.save.options, progress: this.save, seen: this.save.seen,
+      speed: this.speed, options: this.save.options, progress: this.save, towerPanel: this.towerPanel,
     });
   }
 
@@ -266,14 +271,15 @@ class GameApp {
     this.audio.setMusic(track, this.panel !== null);
   }
 
-  private showPanel(kind: Panel, title: string, content: string, drawer = false) {
+  private showPanel(kind: Panel, title: string, content: string, drawer = false, artwork?: Icon) {
     this.closePlacement();
     if (this.snackPanel) this.setSnackPanel(null);
     this.capture = null;
     this.panel = kind;
     this.dialog.className = drawer ? 'panel drawer' : 'panel sheet';
-    this.dialog.innerHTML = `<div class="panel-content"><div class="panel-top"><h2 id="dialog-title" tabindex="-1">${title}</h2>
-      <button type="button" class="icon-button" data-action="panel-back" aria-label="닫기">${icon('close')}</button></div>${content}<p class="panel-feedback" role="status" aria-live="polite"></p></div>`;
+    this.dialog.innerHTML = `<div class="panel-content"><div class="panel-top">${artwork ? icon(artwork, 'panel-art') : ''}
+      <h2 id="dialog-title" tabindex="-1"${artwork ? ' class="sr-only"' : ''}>${title}</h2>
+      ${iconButton('panel-back', 'close', '닫기')}</div>${content}<p class="panel-feedback" role="status" aria-live="polite"></p></div>`;
     if (!this.dialog.open) this.dialog.showModal();
     this.dialog.querySelector<HTMLElement>('#dialog-title')?.focus({ preventScroll: true });
     this.updateMusic();
@@ -291,29 +297,36 @@ class GameApp {
 
   private backPanel() {
     if (this.panel === 'settings') this.pause();
-    else if (this.panel === 'result') this.exitBattle(this.replaying);
+    else if (this.panel === 'result') this.exitBattle();
     else this.hidePanel();
   }
 
   private pause() {
     if (!this.isBattleActive()) return;
     this.persist();
-    const exitHint = this.replaying ? '재도전을 종료하고 메인 메뉴로 이동' : '전투를 저장하고 메인 메뉴로 이동';
+    const exitHint = this.replaying ? '재도전을 종료하고 챕터 지도로 이동' : '전투를 저장하고 챕터 지도로 이동';
     this.showPanel('pause', '일시정지', `<nav class="pause-menu" aria-label="일시정지 메뉴">
-      <button type="button" class="menu-button primary" data-action="resume">${icon('play')}<span>계속하기</span>${icon('next', 'menu-end')}</button>
-      <button type="button" class="menu-button" data-action="pause-settings">${icon('settings')}<span>설정</span>${icon('next', 'menu-end')}</button>
-      <button type="button" class="menu-button" data-action="exit" title="${exitHint}">${icon('exit')}<span>나가기</span>${icon('next', 'menu-end')}</button>
-    </nav>`, true);
+      ${iconButton('resume', 'play', '계속하기', 'primary')}
+      ${iconButton('pause-settings', 'settings', '설정')}
+      ${iconButton('exit', 'exit', exitHint)}
+    </nav>`, true, 'pause');
   }
 
-  private wantStart() {
-    if (!this.save.resume) {
-      this.begin(0);
+  private wantErase() {
+    if (this.screen !== 'settings' || this.panel) return;
+    this.showPanel('erase', '모든 데이터를 삭제할까요?', `<p class="panel-note">이 브라우저에 저장된 진행 기록, 해금, 연구와 설정이 모두 초기화됩니다.</p>
+      <div class="panel-actions">${iconButton('panel-back', 'back', '취소')}
+      <button type="button" class="button danger-button" data-action="erase-save">${icon('erase')} 모든 데이터 삭제</button></div>`);
+  }
+
+  private eraseProgress() {
+    if (this.screen !== 'settings' || this.panel !== 'erase') return;
+    if (!clearSave()) {
+      this.notify('이 브라우저에서 저장 데이터를 삭제할 수 없습니다.');
       return;
     }
-    this.showPanel('restart', '새로 시작할까요?', `<p class="panel-note">진행 중인 전투를 덮어씁니다. 구매한 학생과 도감은 유지됩니다.</p>
-      <div class="panel-actions"><button type="button" class="button" data-action="panel-back">취소</button>
-      <button type="button" class="button primary" data-action="start-fresh">새로 시작</button></div>`);
+    this.applySave(newSave());
+    this.notify('모든 데이터를 초기화했습니다.');
   }
 
   private toggleSpeed() {
@@ -321,6 +334,18 @@ class GameApp {
     this.speed = this.speed % 4 + 1;
     this.audio.play('click');
     this.updateHud();
+  }
+
+  private inspectSlot(slot: number | null) {
+    this.inspected = slot;
+    this.towerPanel = null;
+  }
+
+  private showTowerPanel(panel: TowerPanel, focus?: string) {
+    if (!this.isBattleActive() || this.inspected === null || this.panel) return;
+    this.towerPanel = panel;
+    this.updateHud();
+    this.hud?.focusTowerMenu(focus);
   }
 
   private chooseSlot(slot: number, keyboard: boolean) {
@@ -334,13 +359,13 @@ class GameApp {
     this.audio.play('click');
     if (used) {
       this.closePlacement();
-      this.inspected = this.inspected === slot ? null : slot;
+      this.inspectSlot(this.inspected === slot ? null : slot);
       this.updateHud();
       if (keyboard && this.inspected !== null) this.hud?.focusTowerMenu();
     } else if (this.placementSlot === slot) {
       this.closePlacement(true);
     } else {
-      this.inspected = null;
+      this.inspectSlot(null);
       this.placementSlot = slot;
       this.hoveredChoice = null;
       this.updateHud();
@@ -372,11 +397,14 @@ class GameApp {
     const change = action === 'promote' ? kind && promote(battle, this.inspected, kind, this.save)
       : (action === 'upgrade' ? upgrade : sell)(battle, this.inspected);
     if (!change) return;
-    if (action === 'sell') this.inspected = null;
-    else this.hud?.flashUpgrade(this.inspected);
+    const slot = this.inspected;
+    if (action === 'sell') this.inspectSlot(null);
+    else this.hud?.flashUpgrade(slot);
+    this.towerPanel = null;
     this.audio.play(action === 'sell' ? 'click' : 'upgrade');
     this.persist();
     this.updateHud();
+    if (action === 'sell') this.hud?.focusSlot(slot);
   }
 
   private setSnackPanel(panel: SnackPanel, focusToggle = false) {
@@ -389,7 +417,7 @@ class GameApp {
     if (!this.battle || this.panel || this.snackPanel !== 'open'
       || !SNACK_SKILL_IDS.includes(id) || snackSkillUnavailable(this.battle, id)) return;
     if (id === 'notes') {
-      this.inspected = null;
+      this.inspectSlot(null);
       this.setSnackPanel('target');
       this.hud?.focusSlot(this.battle.students[0].slot);
     } else {
@@ -415,14 +443,6 @@ class GameApp {
           if (!this.save.seen.includes(event.kind)) {
             this.save.seen.push(event.kind);
             discovery = true;
-            const { name, trait } = ENEMIES[event.kind];
-            const { armor, magicResistance } = enemyDefense(event.kind);
-            if (event.kind === 'brash' || event.kind === 'record' || event.kind === 'schedule'
-              || event.kind === 'answerStack' || event.kind === 'filmFolder' || event.kind === 'chalkEraser') {
-              this.notify(`${name} 등장 · ${trait}`);
-            } else if (armor || magicResistance) {
-              this.notify(`${name} 등장 · 방어력 ${armor} · 마법 저항 ${Math.round(magicResistance * 100)}%`);
-            }
           }
           if (isExam(event.kind)) {
             this.audio.play('paper-tear');
@@ -483,28 +503,29 @@ class GameApp {
         reward = chapter.reward;
         this.save.coins += reward;
         this.save.cleared = battle.chapter + 1;
+        if (next !== null) this.save.revealChapter = next;
       }
       this.save.resume = victory ? (next === null ? null : { chapter: next, battle: null }) : { chapter: battle.chapter, battle: null };
     }
     this.persist();
     if (victory) this.audio.play('page-turn');
     this.audio.play(victory ? 'win' : 'lose');
-    const canAdvance = !this.replaying && next !== null && this.save.resume?.chapter === next;
     const lastClear = victory && next === null && !this.replaying;
     const title = victory ? (lastClear ? '최후의 종례' : '종례가 울렸다') : '전투 패배';
     const note = victory
-      ? (lastClear ? '모든 챕터를 완료했습니다.' : `${chapter.title} 완료`)
+      ? (lastClear ? '모든 챕터를 완료했습니다.' : '')
       : battle.loss === 'boss' ? '시험지가 교실 끝에 도달했습니다.' : '정신력을 모두 잃었습니다.';
-    this.showPanel('result', title, `<p class="panel-note">${note}</p>
-      ${victory ? `<p class="result-stars">${stageStars(stars)}</p>
-        <div class="result-record"><strong>${recordImproved ? '개인 최고 기록' : '이번 방어 기록'}</strong>${chapterRecordStats(record)}</div>` : ''}
-      ${reward > 0 ? `<p class="result-reward">${coin()} 상점 코인 <strong>+${reward}</strong></p>` : ''}
-      ${credits > 0 ? `<p class="result-reward">학점 <strong>+${credits}</strong></p>` : ''}
+    this.showPanel('result', title, `<div class="result-summary">
+      ${note ? `<p class="panel-note">${note}</p>` : ''}
+      ${victory ? `<div class="result-stars">${stageStars(stars)}</div>` : ''}
+      <div class="result-rewards">
+        ${reward > 0 ? `<span class="result-reward" title="상점 코인">${coin()}<span class="sr-only">상점 코인 </span><strong>+${reward}</strong></span>` : ''}
+        ${credits > 0 ? `<span class="result-reward" title="학점">${icon('credit')}<span class="sr-only">학점 </span><strong>+${credits}</strong></span>` : ''}
+      </div></div>
       <div class="panel-actions">
-        ${this.replaying ? '<button type="button" class="button" data-action="exit-chapter-list">챕터 선택</button>' : '<button type="button" class="button" data-action="exit">메인 메뉴</button>'}
-        <button type="button" class="button${canAdvance ? '' : ' primary'}" data-action="retry">다시 도전</button>
-        ${canAdvance ? '<button type="button" class="button primary" data-action="next-chapter">다음 챕터</button>' : ''}
-      </div>`);
+        ${iconButton('exit', 'map', '챕터 지도', victory ? 'primary' : '')}
+        ${iconButton('retry', 'retry', '다시 도전', victory ? '' : 'primary')}
+      </div>`, false, victory ? 'victory' : 'defeat');
     if (victory) this.dialog.classList.add('victory-page');
   }
 
@@ -555,16 +576,12 @@ class GameApp {
     this.audio.apply(options);
     this.persist();
     const label = options.muted ? '음소거 해제' : '음소거';
-    const graphic = icon(options.muted ? 'mute' : 'sound');
+    const graphic = icon(options.muted ? 'mute' : 'volume');
     document.querySelectorAll<HTMLButtonElement>('[data-action="mute"]').forEach((button) => {
       button.setAttribute('aria-pressed', String(options.muted));
-      if (button.classList.contains('sound-toggle')) {
-        button.setAttribute('aria-label', label);
-        button.title = label;
-        button.innerHTML = graphic;
-      } else {
-        button.innerHTML = `${graphic}<span>${label}</span>`;
-      }
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.innerHTML = graphic;
     });
     if (!options.muted) this.audio.play('click');
   }
@@ -609,13 +626,17 @@ class GameApp {
       this.notify('복원할 수 없습니다. 현재 기록은 유지됩니다.');
       return;
     }
-    this.save = incoming;
+    this.applySave(incoming);
+    this.notify('저장 파일을 복원했습니다.');
+  }
+
+  private applySave(save: Save) {
+    this.save = save;
     this.storageError = false;
-    this.audio.apply(incoming.options);
+    this.audio.apply(save.options);
     this.applyMotionPreference();
     this.hidePanel();
     this.navigate('home');
-    this.notify('저장 파일을 복원했습니다.');
   }
 
   private onVolume(event: Event) {
@@ -672,6 +693,17 @@ class GameApp {
         return;
       }
     }
+    if (code === 'Escape' && this.inspected !== null && !this.panel) {
+      event.preventDefault();
+      if (this.towerPanel) this.showTowerPanel(null, this.towerPanel === 'target' ? 'open-target' : 'open-promotion');
+      else {
+        const slot = this.inspected;
+        this.inspectSlot(null);
+        this.updateHud();
+        this.hud?.focusSlot(slot);
+      }
+      return;
+    }
     if (this.capture) {
       if (code === 'Tab') {
         this.capture = null;
@@ -727,7 +759,7 @@ class GameApp {
     if (this.snackPanel === 'open' && !event.target.closest('.snack-tools')) this.setSnackPanel(null);
     if (!button) {
       if (this.inspected !== null && event.target.closest('#game-canvas')) {
-        this.inspected = null;
+        this.inspectSlot(null);
         this.updateHud();
       }
       return;
@@ -737,21 +769,12 @@ class GameApp {
     const action = button.dataset.action;
     const card = button.dataset.card!;
     switch (action) {
-      case 'new': this.audio.play('click'); this.wantStart(); break;
-      case 'chapters': this.audio.play('click'); this.navigate('chapters'); break;
       case 'select-chapter': this.audio.play('click'); this.selectChapter(Number(button.dataset.chapter)); break;
       case 'confirm-chapter': {
         const chapter = Number(button.dataset.chapter);
-        if (this.screen === 'chapters' && this.panel === 'restart' && chapter === this.save.cleared && CHAPTERS[chapter]) this.begin(chapter);
+        if (this.screen === 'home' && this.panel === 'restart' && chapter === this.save.cleared && CHAPTERS[chapter]) this.begin(chapter);
         break;
       }
-      case 'start-fresh': this.audio.play('click'); this.begin(0); break;
-      case 'continue':
-        if (this.save.resume) {
-          this.audio.play('click');
-          this.begin(this.save.resume.chapter, this.save.resume.battle);
-        }
-        break;
       case 'home': case 'shop': case 'codex': case 'student-codex': case 'research': case 'settings':
         this.audio.play('click');
         this.navigate(action);
@@ -769,6 +792,8 @@ class GameApp {
         }
         break;
       case 'restore-save': this.restoreSave(); break;
+      case 'confirm-erase': this.audio.play('click'); this.wantErase(); break;
+      case 'erase-save': this.eraseProgress(); break;
       case 'bind':
         this.capture = button.dataset.key as keyof typeof SHORTCUTS;
         this.refreshBindings();
@@ -786,18 +811,22 @@ class GameApp {
       case 'slot': this.chooseSlot(Number(button.dataset.slot), event.detail === 0); break;
       case 'upgrade': case 'sell': this.modifyUnit(action); break;
       case 'promote': this.modifyUnit(action, button.dataset.student as StudentId); break;
+      case 'open-target': this.audio.play('click'); this.showTowerPanel('target'); break;
+      case 'open-promotion': this.audio.play('click'); this.showTowerPanel('promotion'); break;
+      case 'tower-back':
+        this.audio.play('click');
+        this.showTowerPanel(null, this.towerPanel === 'target' ? 'open-target' : 'open-promotion');
+        break;
       case 'target-priority':
-        if (this.battle && this.inspected !== null && !this.panel
-          && setTargetPriority(this.battle, this.inspected, button.dataset.priority)) {
-          this.audio.play('click');
-          this.persist();
-          this.updateHud();
-        }
+        if (!this.battle || this.inspected === null || this.panel || this.towerPanel !== 'target' || !this.isBattleActive()) break;
+        this.audio.play('click');
+        if (setTargetPriority(this.battle, this.inspected, button.dataset.priority)) this.persist();
+        this.showTowerPanel(null, 'open-target');
         break;
       case 'snacks':
         if (this.isBattleActive() && !this.panel) {
           this.audio.play('click');
-          this.inspected = null;
+          this.inspectSlot(null);
           this.setSnackPanel(this.snackPanel ? null : 'open', true);
         }
         break;
@@ -831,12 +860,6 @@ class GameApp {
         this.showPanel('settings', '설정', settingsFields(this.save.options, 'drawer', null), true);
         break;
       case 'exit': this.audio.play('click'); this.exitBattle(); break;
-      case 'exit-chapter-list': this.audio.play('click'); this.exitBattle(true); break;
-      case 'next-chapter':
-        if (this.panel === 'result' && this.battle?.mode === 'victory' && this.save.resume?.chapter === this.battle.chapter + 1) {
-          this.begin(this.save.resume.chapter, this.save.resume.battle);
-        }
-        break;
       case 'retry':
         if (this.panel === 'result' && this.battle) {
           const replaying = this.replaying || this.battle.mode === 'victory';

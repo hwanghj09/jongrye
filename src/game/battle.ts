@@ -284,13 +284,6 @@ export function currentWave(battle: Pick<Battle, 'chapter' | 'wave'>) {
   return CHAPTERS[battle.chapter].waves[battle.wave];
 }
 
-export function waveIntel(battle: Battle) {
-  const plan = currentPlan(battle);
-  const secret = currentWave(battle).schoolEvent === 'popQuiz' ? plan.at(-1)?.kind : undefined;
-  const hidden = secret && !plan.slice(0, battle.spawnIndex).some((entry) => entry.kind === secret) ? secret : undefined;
-  return { kinds: [...new Set(plan.map((entry) => entry.kind))].filter((kind) => kind !== hidden), hidden: Boolean(hidden) };
-}
-
 export function hasScheduleWarning(battle: Battle): boolean {
   return battle.mode === 'wave' && battle.spawnIndex < currentPlan(battle).length
     && battle.enemies.some((enemy) => enemy.kind === 'schedule' && enemy.hp > 0 && enemy.distance >= 75

@@ -1,5 +1,5 @@
 import { type Point } from '../data';
-import { isOnBoard, type BoardLayout } from './layout';
+import { withinView, type BoardLayout } from './layout';
 
 // Pan offsets are fractions of the playable viewport, so resizing keeps the same framing.
 interface CameraPose extends Point {
@@ -109,8 +109,8 @@ export class BattleCamera {
     const { x, y, zoom } = this.pose;
     const [out, reset, zoomIn] = this.controls;
     const percent = `${Math.round(zoom * 100)}%`;
-    if (reset.textContent !== percent) reset.textContent = percent;
     reset.setAttribute('aria-label', `지도 ${percent}, 전체 보기`);
+    reset.title = `지도 ${percent}, 전체 보기`;
     out.setAttribute('aria-disabled', String(this.target.zoom === 1));
     zoomIn.setAttribute('aria-disabled', String(this.target.zoom === maxZoom));
     this.board.classList.toggle('map-pannable', this.target.zoom > 1);
@@ -133,7 +133,7 @@ export class BattleCamera {
     const { left, top } = this.canvas.getBoundingClientRect();
     const x = event.clientX - left;
     const y = event.clientY - top;
-    if (isOnBoard(x, y, base)) return { x: x / base.width, y: (y - base.top) / base.playHeight };
+    if (withinView({ x, y }, base)) return { x: x / base.width, y: (y - base.top) / base.playHeight };
   }
 
   private zoomBy(delta: number, anchor: Point) {

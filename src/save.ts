@@ -30,6 +30,7 @@ export interface Save {
   unlocked: StudentId[];
   seen: EnemyId[];
   cleared: number;
+  revealChapter?: number;
   stars: number[];
   chapterRecords: (ChapterRecord | null)[];
   midtermCleared: boolean;
@@ -57,7 +58,7 @@ export function canBind(code: string): boolean {
   return /^(Key[A-Z]|Digit[0-9]|Space|Enter|Arrow(Left|Right|Up|Down))$/.test(code);
 }
 
-function blank(): Save {
+export function newSave(): Save {
   return {
     version: 2, coins: STARTING_COINS, unlocked: BASE_STUDENT_IDS.filter((kind) => studentUnlocked(kind, [])), seen: [],
     cleared: 0, stars: CHAPTERS.map(() => 0), chapterRecords: CHAPTERS.map(() => null), midtermCleared: false, research: {}, resume: null,
@@ -295,11 +296,14 @@ function migrateResume(resume: Record<string, unknown> | undefined, cleared: num
 
 function decodeSave(source: Record<string, unknown> | undefined): Save | null {
   if (!source || (source.version !== 1 && source.version !== 2)) return null;
-  const result = blank();
+  const result = newSave();
   const legacy = source.version === 1;
   if (integer(source.coins, 0, 100_000)) result.coins = source.coins;
   const recordedClears = integer(source.cleared, 0, legacy ? LEGACY_MISSIONS.length : CHAPTERS.length) ? source.cleared : 0;
   result.cleared = legacy ? CHAPTERS.filter((chapter) => chapter.waves.at(-1)!.legacyMission < recordedClears).length : recordedClears;
+  if (source.revealChapter === result.cleared && integer(source.revealChapter, 1, CHAPTERS.length - 1)) {
+    result.revealChapter = source.revealChapter;
+  }
   result.midtermCleared = legacy ? recordedClears >= 3 : source.midtermCleared === true;
   const stars = Array.isArray(source.stars) ? source.stars : [];
   const records = !legacy && Array.isArray(source.chapterRecords) ? source.chapterRecords : [];
@@ -348,9 +352,9 @@ function decodeSave(source: Record<string, unknown> | undefined): Save | null {
 
 export function loadSave(): Save {
   try {
-    return decodeSave(object(JSON.parse(localStorage.getItem(KEY) ?? 'null'))) ?? blank();
+    return decodeSave(object(JSON.parse(localStorage.getItem(KEY) ?? 'null'))) ?? newSave();
   } catch {
-    return blank();
+    return newSave();
   }
 }
 
@@ -387,6 +391,15 @@ export function parseSaveBackup(text: string): Save | null {
 export function writeSave(save: Save): boolean {
   try {
     localStorage.setItem(KEY, JSON.stringify(save));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearSave(): boolean {
+  try {
+    localStorage.removeItem(KEY);
     return true;
   } catch {
     return false;
