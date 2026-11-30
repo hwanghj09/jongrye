@@ -1,5 +1,5 @@
 import {
-  BASE_STUDENT_IDS, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, isTextbook, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, SNACK_IDS, SNACKS, CHAPTERS, STUDENTS, studentUnlocked,
+  BASE_STUDENT_IDS, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, isTextbook, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, SNACKS, CHAPTERS, STUDENTS, studentUnlocked,
   type DamageType, type EnemyId, type Point, type SnackId, type StudentId,
 } from '../data';
 import { SCHOOL_EVENTS } from './school-events';
@@ -18,6 +18,7 @@ export interface Student {
   kind: StudentId;
   specialization?: StudentId;
   snackCursor?: number;
+  guardRespawn?: number;
   level: number;
   cooldown: number;
   stunned: number;
@@ -31,6 +32,14 @@ export interface SnackSoldier extends Point {
   damage: number;
   lifetime: number;
   cooldown: number;
+}
+
+export interface BreadGuard {
+  slot: number;
+  post: number;
+  hp: number;
+  cooldown: number;
+  enemyId?: number;
 }
 
 export interface Enemy {
@@ -79,6 +88,7 @@ export interface Battle {
   students: Student[];
   enemies: Enemy[];
   soldiers: SnackSoldier[];
+  guards: BreadGuard[];
   traps: Trap[];
   nextSoldier: number;
   defeated: number;
@@ -196,6 +206,27 @@ export function routePoint(chapter: number, entry: { distance: number; lane?: nu
   return pointOnPath(chapter, entry.distance, entry.lane);
 }
 
+const guardPosts = routes.map((paths, chapter) => mapOfChapter(chapter).positions.map((position) => {
+  let nearest = { lane: 0, distance: 0, gap: Infinity };
+  for (const [lane, path] of paths.entries()) {
+    let distance = 0;
+    for (const { start, end, length } of path.segments) {
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const ratio = Math.max(0, Math.min(1, ((position.x - start.x) * dx + (position.y - start.y) * dy) / length ** 2));
+      const gap = Math.hypot(position.x - start.x - dx * ratio, position.y - start.y - dy * ratio);
+      if (gap < nearest.gap) nearest = { lane, distance: distance + ratio * length, gap };
+      distance += length;
+    }
+  }
+  const front = Math.max(35, Math.min(nearest.distance, pathLength(chapter, nearest.lane) - 88));
+  return Array.from({ length: MAX_UNIT_LEVEL }, (_, post) => pointOnPath(chapter, front + post * 27, nearest.lane));
+}));
+
+export function breadGuardPoint(chapter: number, guard: Pick<BreadGuard, 'slot' | 'post'>): Point {
+  return guardPosts[chapter][guard.slot][guard.post];
+}
+
 function within(from: Point, to: Point, range: number): boolean {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2 <= range ** 2;
 }
@@ -241,7 +272,7 @@ export function newBattle(chapter = 0, wave = 0, research: Research = {}): Battl
     coins: CHAPTERS[chapter].startingCoins + 200 * wave + (research.preparation ?? 0) * RESEARCH.preparation.coins + (lunch ? LUNCH_BONUS.coins : 0),
     lunch: lunch ? {} : undefined, research: { ...research }, snacks: newSnackSkills(),
     spawnIndex: 0, spawnTime: 0, preparation: preparationSeconds(chapter, wave, lunch), nextEnemy: 1, students: [], enemies: [],
-    soldiers: [], traps: [], nextSoldier: 1, defeated: 0, leaks: 0, loss: null,
+    soldiers: [], guards: [], traps: [], nextSoldier: 1, defeated: 0, leaks: 0, loss: null,
   };
 }
 
@@ -366,12 +397,46 @@ export function snackHeal(research: Research): number {
   return SNACK_SKILLS.snackTime.heal + (research.recovery ?? 0) * RESEARCH.recovery.heal;
 }
 
+export const BREAD_GUARDS = { respawn: 9, interval: 0.85, reach: 22 } as const;
+
+export function breadGuardStats(student: Student) {
+  const kind = studentKind(student);
+  const profile = snackProfile(kind);
+  if (!profile) return undefined;
+  return {
+    count: student.level,
+    hp: [68, 104, 148][student.level - 1] + (kind === 'snackSupplier' ? 24 : 0),
+    damage: Math.round(studentStats(student).damage * 0.9 * profile.attack),
+  };
+}
+
+export function recruitBreadGuards(battle: Battle, student: Student, seconds = 0) {
+  const stats = breadGuardStats(student);
+  if (!stats) return;
+  if (student.guardRespawn) {
+    student.guardRespawn = Math.max(0, student.guardRespawn - seconds);
+    if (student.guardRespawn > 0) return;
+    delete student.guardRespawn;
+  }
+  for (let post = 0; post < stats.count; post++) {
+    if (!battle.guards.some((guard) => guard.slot === student.slot && guard.post === post)) {
+      battle.guards.push({ slot: student.slot, post, hp: stats.hp, cooldown: 0 });
+    }
+  }
+}
+
+function woundedBreadGuard(battle: Battle, guard: BreadGuard) {
+  const owner = battle.students.find((student) => student.slot === guard.slot);
+  const stats = owner && breadGuardStats(owner);
+  return Boolean(stats && guard.hp < stats.hp);
+}
+
 export function snackSkillUnavailable(battle: Battle, id: SnackSkillId): string | undefined {
   const cooldown = battle.snacks.cooldowns[id];
   if (cooldown) return `대기 ${Math.ceil(cooldown)}초`;
   if (!isActive(battle) || (id !== 'snackTime' && battle.mode !== 'wave')) return '전투 중 사용';
   if (battle.snacks.count < SNACK_SKILLS[id].cost) return '간식 부족';
-  if (id === 'snackTime' && battle.hp === maxMorale(battle.research)) return '정신력이 가득 참';
+  if (id === 'snackTime' && battle.hp === maxMorale(battle.research) && !battle.guards.some((guard) => woundedBreadGuard(battle, guard))) return '회복할 체력이 없음';
   if (id === 'notes' && !battle.students.length) return '배치한 학생 필요';
   if (id === 'deadline' && !battle.enemies.some((enemy) => enemy.kind === 'assignment' && enemy.hp > 0)) return '수행평가 등장 후 사용';
 }
@@ -381,7 +446,13 @@ export function useSnackSkill(battle: Battle, id: SnackSkillId, slot?: number): 
   if (id === 'notes' && !battle.students.some((unit) => unit.slot === slot)) return false;
   const { snacks } = battle;
   if (id === 'snackTime') {
-    battle.hp = Math.min(maxMorale(battle.research), battle.hp + snackHeal(battle.research));
+    const heal = snackHeal(battle.research);
+    battle.hp = Math.min(maxMorale(battle.research), battle.hp + heal);
+    for (const guard of battle.guards) {
+      const owner = battle.students.find((student) => student.slot === guard.slot);
+      const stats = owner && breadGuardStats(owner);
+      if (stats) guard.hp = Math.min(stats.hp, guard.hp + heal);
+    }
   } else if (id === 'deadline') {
     for (const enemy of battle.enemies) if (enemy.kind === 'assignment') enemy.age = 0;
   } else {
@@ -424,7 +495,9 @@ export function deploy(battle: Battle, kind: StudentId, slot: number): boolean {
   const price = deploymentPrice(kind, battle.research);
   if (battle.coins < price) return false;
   battle.coins -= price;
-  battle.students.push({ slot, kind, level: 1, cooldown: 0, stunned: 0, targetPriority: 'front' });
+  const student: Student = { slot, kind, level: 1, cooldown: 0, stunned: 0, targetPriority: 'front' };
+  battle.students.push(student);
+  recruitBreadGuards(battle, student);
   return true;
 }
 
@@ -446,6 +519,7 @@ export function upgrade(battle: Battle, slot: number): boolean {
   if (!isActive(battle) || !student || student.level >= MAX_UNIT_LEVEL || battle.coins < upgradeCost(student)) return false;
   battle.coins -= upgradeCost(student);
   student.level += 1;
+  recruitBreadGuards(battle, student);
   return true;
 }
 
@@ -496,6 +570,7 @@ export function sell(battle: Battle, slot: number): boolean {
   battle.coins += sellValue(battle.students[index], battle.research);
   battle.students.splice(index, 1);
   battle.soldiers = battle.soldiers.filter((soldier) => soldier.slot !== slot);
+  battle.guards = battle.guards.filter((guard) => guard.slot !== slot);
   battle.traps = battle.traps.filter((trap) => trap.slot !== slot);
   return true;
 }
@@ -761,9 +836,8 @@ function applyPromotionEffects(battle: Battle, slot: number, kind: StudentId, ta
 
 function summonSnack(battle: Battle, student: Student, from: Point, damage: number, profile: typeof BASE_SNACK_PROFILE): boolean {
   if (battle.soldiers.filter((soldier) => soldier.slot === student.slot).length >= 3) return false;
-  const cursor = student.snackCursor ?? 0;
-  const kind = SNACK_IDS[cursor];
-  student.snackCursor = (cursor + 1) % SNACK_IDS.length;
+  const kind = (student.snackCursor ?? 0) % 2 === 0 ? 'juice' : 'milk';
+  student.snackCursor = kind === 'juice' ? 1 : 0;
   battle.soldiers.push({
     ...from, id: battle.nextSoldier++, kind, slot: student.slot,
     damage: Math.round(damage * SNACKS[kind].damage * (kind === 'milk' ? 1 : profile.attack)),
@@ -815,12 +889,32 @@ function moveSnacks(battle: Battle, seconds: number, links: readonly SynergyLink
   battle.soldiers = battle.soldiers.filter((soldier) => soldier.lifetime > 0);
 }
 
+function blockWithBreadGuard(battle: Battle, enemy: Enemy, nextDistance: number, enemySeconds: number, events: BattleEvent[]): boolean {
+  if (!battle.guards.length || enemy.distance < 23) return false;
+  const point = pointOnPath(battle.chapter, nextDistance, enemy.lane);
+  const near = battle.guards.filter((guard) => guard.hp > 0
+    && within(point, breadGuardPoint(battle.chapter, guard), BREAD_GUARDS.reach));
+  const guard = battle.guards.find((entry) => entry.hp > 0 && entry.enemyId === enemy.id)
+    ?? near.find((entry) => entry.enemyId === undefined);
+  if (!guard) return near.length > 0;
+  guard.enemyId = enemy.id;
+  if (guard.cooldown > 0) return true;
+  const owner = battle.students.find((student) => student.slot === guard.slot)!;
+  const stats = breadGuardStats(owner)!;
+  damageEnemy(battle, enemy, stats.damage, events, guard.slot, 'snack');
+  if (enemySeconds > 0) guard.hp = Math.max(0, guard.hp - Math.max(8, ENEMIES[enemy.kind].damage * 3));
+  guard.cooldown = BREAD_GUARDS.interval;
+  if (guard.hp === 0) owner.guardRespawn = BREAD_GUARDS.respawn;
+  events.push({ type: 'ink', at: breadGuardPoint(battle.chapter, guard), color: STUDENTS.snack.color });
+  return true;
+}
+
 function triggerTraps(battle: Battle, seconds: number, events: BattleEvent[]) {
   battle.traps = battle.traps.filter((trap) => {
     trap.remaining -= seconds;
     if (trap.remaining <= 0) return false;
-    if (!battle.enemies.some((enemy) => enemy.hp > 0 && Math.abs(enemy.distance - trap.distance) <= PROMOTION_EFFECTS.trapTrigger)) return true;
     const at = routePoint(battle.chapter, trap);
+    if (!battle.enemies.some((enemy) => enemy.hp > 0 && within(at, routePoint(battle.chapter, enemy), PROMOTION_EFFECTS.trapTrigger))) return true;
     for (const enemy of battle.enemies) {
       if (enemy.hp > 0 && within(at, routePoint(battle.chapter, enemy), PROMOTION_EFFECTS.trapRadius)) {
         damageEnemy(battle, enemy, trap.damage, events, trap.slot, 'prankMaster');
@@ -845,6 +939,13 @@ export function startWave(battle: Battle): BattleEvent[] {
 }
 
 export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
+  if (!isActive(battle)) return [];
+  for (const student of battle.students) recruitBreadGuards(battle, student, seconds);
+  for (const guard of battle.guards) {
+    guard.cooldown = Math.max(0, guard.cooldown - seconds);
+    const target = battle.enemies.find((enemy) => enemy.id === guard.enemyId && enemy.hp > 0);
+    if (!target || !within(routePoint(battle.chapter, target), breadGuardPoint(battle.chapter, guard), BREAD_GUARDS.reach + 8)) delete guard.enemyId;
+  }
   if (battle.mode === 'ready') {
     if (waitingForTutorialPlacement(battle)) return [];
     const previous = Math.ceil(battle.preparation);
@@ -854,7 +955,6 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
     }
     return startWave(battle);
   }
-  if (battle.mode !== 'wave') return [];
   const events: BattleEvent[] = [];
   const enemySeconds = Math.max(0, seconds - (battle.snacks.active.extendedBreak ?? 0));
   const warned = hasScheduleWarning(battle);
@@ -875,6 +975,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   const moving = battle.enemies.length;
   for (let index = 0; index < moving; index++) {
     const enemy = battle.enemies[index];
+    if (enemy.hp <= 0) continue;
     enemy.age += enemySeconds;
     const boosted = auraCenter && !isExam(enemy.kind)
       && within(auraCenter, routePoint(battle.chapter, enemy), MIDTERM_AURA.radius);
@@ -882,7 +983,8 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       && within(at, routePoint(battle.chapter, enemy), ENEMIES.brash.radius));
     const speedBoost = Math.max(boosted ? MIDTERM_AURA.speedMultiplier : 1, urged ? ENEMIES.brash.speedMultiplier : 1);
     const movingTime = Math.max(0, Math.min(enemySeconds, seconds - (enemy.stopped ?? 0)));
-    enemy.distance += speed(enemy, battle) * movingTime * speedBoost;
+    const nextDistance = enemy.distance + speed(enemy, battle) * movingTime * speedBoost;
+    if (!blockWithBreadGuard(battle, enemy, nextDistance, enemySeconds, events)) enemy.distance = nextDistance;
     enemy.slow = Math.max(0, enemy.slow - seconds);
     if (enemy.stopped) enemy.stopped = Math.max(0, enemy.stopped - seconds);
     if (enemy.armorDown) enemy.armorDown = Math.max(0, enemy.armorDown - seconds);
@@ -890,6 +992,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       enemy.mark.remaining -= seconds;
       if (enemy.mark.remaining <= 0) delete enemy.mark;
     }
+    if (enemy.hp <= 0) continue;
     if (enemy.distance >= pathLength(battle.chapter, enemy.lane)) {
       const boss = isExam(enemy.kind);
       const damage = ENEMIES[enemy.kind].damage;
@@ -912,6 +1015,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
     }
   }
 
+  battle.guards = battle.guards.filter((guard) => guard.hp > 0);
   battle.enemies = battle.enemies.filter((enemy) => enemy.distance < pathLength(battle.chapter, enemy.lane));
   if (battle.traps.length) triggerTraps(battle, seconds, events);
   const { positions } = mapOfChapter(battle.chapter);
@@ -953,6 +1057,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
 
   if (battle.spawnIndex === plan.length && battle.enemies.length === 0) {
     battle.soldiers = [];
+    for (const guard of battle.guards) delete guard.enemyId;
     battle.traps = [];
     const chapter = CHAPTERS[battle.chapter];
     if (battle.wave === chapter.waves.length - 1) {

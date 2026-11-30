@@ -11,7 +11,7 @@ export const STUDENTS = {
   music: { name: '방송부', price: 0, unlock: 0, damage: 20, range: 157, interval: 1.09, role: '공격 속도 지원', trait: '음파로 범위 피해를 주고 가까운 학생의 공격 속도를 높입니다.', color: 0x4c69a6 },
   leader: { name: '반장', price: 0, unlock: 0, damage: 32, range: 171, interval: 1.05, role: '공격력 지원', trait: '가까운 학생들의 공격 피해를 높입니다.', color: 0x315992 },
   ace: { name: '전교 1등', price: 0, unlock: 0, damage: 47, range: 207, interval: 1.08, role: '보스 대응', trait: '먼 거리에서 한 적을 공격하고 시험 보스에게 추가 피해를 줍니다.', color: 0x445e9d },
-  snack: { name: '매점 단골', price: 225, unlock: 205, damage: 22, range: 245, interval: 2.65, role: '병사 소환', trait: '빵, 주스, 우유 병사를 차례로 소환합니다. 간식 병사는 적에게 다가가 일정 시간 싸웁니다.', color: 0x3878a5 },
+  snack: { name: '매점 단골', price: 225, unlock: 205, damage: 22, range: 245, interval: 2.65, role: '병사 소환', trait: '가까운 길에 빵 전사를 세워 적과 한 기씩 싸우게 합니다. 주스와 우유 병사는 적에게 다가가 싸웁니다.', color: 0x3878a5 },
   troublemaker: { name: '말썽쟁이', price: 175, unlock: 0, damage: 58, range: 101, interval: 1.52, role: '근거리 강타', trait: '가까운 적 하나에게 구겨진 공책을 던져 큰 피해를 줍니다.', color: 0x3f58a5 },
   archiveExpert: { name: '족보 전문가', price: 0, unlock: 0, damage: 32, range: 178, interval: 1.1, role: '교과서·수행평가 추가 피해', trait: '교과서와 수행평가에 추가 피해를 줍니다.', color: 0x4b659d },
   artsSpecialist: { name: '예체능특기생', price: 0, unlock: 0, damage: 39, range: 224, interval: 1.32, role: '빠른 적 추가 피해·넉백', trait: '젊은 선생님과 수행평가에 추가 피해를 주고 일반 적을 가끔 밀어냅니다.', color: 0x3b6b9b },

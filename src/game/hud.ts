@@ -1,5 +1,5 @@
 import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
-import { currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, sellValue, snackProfile, snackSkillUnavailable, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
+import { breadGuardStats, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, sellValue, snackProfile, snackSkillUnavailable, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, withinView, type BoardLayout } from './layout';
@@ -34,13 +34,18 @@ const placementDirections: Readonly<Record<string, readonly number[]>> = {
 
 function towerStats(unit: Student, canUpgrade: boolean) {
   const current = studentStats(unit);
-  const next = canUpgrade ? studentStats({ ...unit, level: unit.level + 1 }) : undefined;
+  const upgraded = canUpgrade ? { ...unit, level: unit.level + 1 } : undefined;
+  const next = upgraded && studentStats(upgraded);
+  const guards = breadGuardStats(unit);
+  const nextGuards = upgraded && breadGuardStats(upgraded);
   const attacksPerSecond = (interval: number) => `${(1 / interval).toFixed(2)}회/초`;
   const rows = [
-    ['공격력', current.damage, next?.damage],
+    [guards ? '병사 공격력' : '공격력', current.damage, next?.damage],
     ['사거리', current.range, next?.range],
     ['공격 속도', attacksPerSecond(current.interval), next && attacksPerSecond(next.interval)],
   ];
+  if (guards) rows.push(['빵 전사 최대 수', guards.count, nextGuards?.count], ['빵 전사 최대 체력', guards.hp, nextGuards?.hp],
+    ['빵 전사 공격력', guards.damage, nextGuards?.damage]);
   return `<table class="tower-stats">
     <caption class="sr-only">공격 능력치</caption>
     ${next ? '<thead><tr><td></td><th scope="col">현재</th><th scope="col">강화 후</th></tr></thead>' : ''}

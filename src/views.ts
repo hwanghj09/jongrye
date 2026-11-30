@@ -368,7 +368,7 @@ export function battlePage(battle: Battle, options: Options) {
         <div class="snack-options" id="snack-options" role="group" aria-label="간식 스킬" hidden>
           ${SNACK_SKILL_IDS.map((id) => {
             const skill = SNACK_SKILLS[id];
-            const effect = id === 'snackTime' ? `정신력을 ${snackHeal(battle.research)} 회복합니다.` : skill.effect;
+            const effect = id === 'snackTime' ? `정신력과 빵 전사 체력을 ${snackHeal(battle.research)}씩 회복합니다.` : skill.effect;
             return `<button type="button" class="button snack-skill" data-action="snack-skill" data-skill="${id}" aria-labelledby="skill-${id}" aria-describedby="skill-info-${id} skill-state-${id}">
               <strong id="skill-${id}">${skill.name}</strong>
               <span id="skill-info-${id}">${effect}<small>간식 ${skill.cost} · 재사용 ${skill.cooldown}초</small></span>

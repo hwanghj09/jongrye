@@ -2,7 +2,7 @@ import {
   BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, isFinaleBoss, LEGACY_MISSIONS, MAP_HEIGHT, MAP_WIDTH, mapOfChapter, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
   SNACK_IDS, CHAPTERS, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type BattleMap, type EnemyId, type StudentId,
 } from './data';
-import { BATTLE_LAYOUT_VERSION, currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, isTargetPriority, isVacationStage, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, VACATION_PLAN_IDS, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
+import { BATTLE_LAYOUT_VERSION, BREAD_GUARDS, breadGuardStats, currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, isTargetPriority, isVacationStage, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, recruitBreadGuards, snackProfile, studentKind, VACATION_PLAN_IDS, type Battle, type BreadGuard, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
 import { maxMorale, RESEARCH, RESEARCH_IDS, researchUnlock, type Research } from './game/research';
 import { newSnackSkills, SNACK_SKILL_IDS, SNACK_SKILLS, SNACK_SUPPLY, TIMED_SNACK_SKILLS } from './game/snack-skills';
 
@@ -89,7 +89,7 @@ function validId<T extends string>(value: unknown, list: readonly T[]): value is
   return typeof value === 'string' && list.includes(value as T);
 }
 
-type SavedStudent = Omit<Student, 'targetPriority'> & { targetPriority?: unknown };
+type SavedStudent = Omit<Student, 'targetPriority' | 'guardRespawn'> & { targetPriority?: unknown; guardRespawn?: unknown };
 
 function validStudent(value: unknown, slots: number): value is SavedStudent {
   const unit = object(value);
@@ -108,10 +108,29 @@ function validSoldier(value: unknown, students: Student[], map: BattleMap): valu
   if (!troop) return false;
   const owner = students.find((unit) => unit.slot === troop.slot);
   const profile = owner && snackProfile(studentKind(owner));
-  return !!profile && integer(troop.id, 1, 10_000) && validId(troop.kind, SNACK_IDS)
+  return !!profile && integer(troop.id, 1, 10_000) && validId(troop.kind, SNACK_IDS) && troop.kind !== 'bread'
     && number(troop.x, -30, (map.width ?? MAP_WIDTH) + 30) && number(troop.y, -30, (map.height ?? MAP_HEIGHT) + 30)
     && integer(troop.damage, 1, 120) && number(troop.lifetime, Number.MIN_VALUE, profile.lifetime)
     && number(troop.cooldown, 0, 1);
+}
+
+function parseGuards(value: unknown, students: Student[], enemies: Enemy[]): BreadGuard[] {
+  const guards: BreadGuard[] = [];
+  const engaged = new Set<number>();
+  if (!Array.isArray(value)) return guards;
+  for (const candidate of value) {
+    const guard = object(candidate);
+    if (!guard || !integer(guard.slot, 0, 100)) continue;
+    const owner = students.find((student) => student.slot === guard.slot);
+    const stats = owner && breadGuardStats(owner);
+    if (!stats || !integer(guard.post, 0, stats.count - 1) || !integer(guard.hp, 1, stats.hp)
+      || !number(guard.cooldown, 0, BREAD_GUARDS.interval) || guards.some((entry) => entry.slot === guard.slot && entry.post === guard.post)) continue;
+    const enemyId = integer(guard.enemyId, 1, 10_000) && !engaged.has(guard.enemyId)
+      && enemies.some(({ id }) => id === guard.enemyId) ? guard.enemyId : undefined;
+    if (enemyId !== undefined) engaged.add(enemyId);
+    guards.push({ slot: guard.slot, post: guard.post, hp: guard.hp, cooldown: guard.cooldown, enemyId });
+  }
+  return guards;
 }
 
 function validEnemy(value: unknown, slots: number, chapter: number, wave: number): value is Enemy {
@@ -214,10 +233,11 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
   const vacation = isVacationStage(chapter, wave) && validId(battle.vacation, VACATION_PLAN_IDS) ? battle.vacation : undefined;
   const limit = preparationSeconds(chapter, wave, Boolean(lunch));
   const preparation = battle.mode === 'ready' ? (number(battle.preparation, 0, limit) ? battle.preparation : limit) : 0;
-  const students: Student[] = battle.students.map(({ slot, kind, level, cooldown, stunned, specialization, snackCursor, targetPriority }) => ({
+  const students: Student[] = battle.students.map(({ slot, kind, level, cooldown, stunned, specialization, snackCursor, targetPriority, guardRespawn }) => ({
     slot, kind, level, cooldown, stunned, targetPriority: isTargetPriority(targetPriority) ? targetPriority : 'front',
     ...(specialization ? { specialization } : {}),
     ...(snackCursor === undefined ? {} : { snackCursor }),
+    ...(snackProfile(specialization ?? kind) && number(guardRespawn, Number.MIN_VALUE, BREAD_GUARDS.respawn) ? { guardRespawn } : {}),
   }));
   const soldiers: SnackSoldier[] = [];
   const seen = new Set<number>();
@@ -244,10 +264,12 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
     return phase === enemy.phase ? enemy : { ...enemy, phase, ability: FINAL_EXAM_TRANSITION };
   });
   const restored: Battle = {
-    chapter, layoutVersion: BATTLE_LAYOUT_VERSION, wave, preparation, lunch, vacation, research, snacks: parseSnacks(battle.snacks, slots), students, soldiers, traps, nextSoldier, enemies, loss: null,
+    chapter, layoutVersion: BATTLE_LAYOUT_VERSION, wave, preparation, lunch, vacation, research, snacks: parseSnacks(battle.snacks, slots),
+    students, soldiers, guards: parseGuards(battle.guards, students, enemies), traps, nextSoldier, enemies, loss: null,
     mode: battle.mode, hp: battle.hp, coins: battle.coins, spawnIndex: battle.spawnIndex, spawnTime: battle.spawnTime,
     nextEnemy: battle.nextEnemy, defeated: battle.defeated, leaks: battle.leaks,
   };
+  if (!Array.isArray(battle.guards)) for (const student of students) recruitBreadGuards(restored, student);
   return restored.spawnIndex <= plan.length ? restored : null;
 }
 

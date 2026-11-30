@@ -3,7 +3,7 @@ import {
   art, ENEMIES, ENEMY_IDS, isExam, mapOfChapter, mapPaths, MAP_WIDTH, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, SNACK_IDS, CHAPTERS,
   STUDENT_IDS, STUDENTS, studentTexture, type Point,
 } from '../data';
-import { ASSIGNMENT_URGENT_AGE, MIDTERM_AURA, pointOnPath, routePoint, snackProfile, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent } from './battle';
+import { ASSIGNMENT_URGENT_AGE, breadGuardPoint, breadGuardStats, MIDTERM_AURA, pointOnPath, routePoint, snackProfile, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent } from './battle';
 import { boardLayout, orientPoint, type BoardLayout } from './layout';
 import { SNACK_SKILLS } from './snack-skills';
 
@@ -229,6 +229,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
     private students = new Map<number, Phaser.GameObjects.Image>();
     private enemies = new Map<number, Phaser.GameObjects.Image>();
     private soldiers = new Map<number, Phaser.GameObjects.Image>();
+    private guards = new Map<number, Phaser.GameObjects.Image>();
     private snackHits = new Map<number, { to: Point; at: number }>();
     private particles: { event: ViewEvent; time: number }[] = [];
     private accumulator = 0;
@@ -374,6 +375,34 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       }
     }
 
+    private drawGuards(rings: Phaser.GameObjects.Graphics) {
+      const active = new Set<number>();
+      for (const guard of battle.guards) {
+        const owner = battle.students.find((unit) => unit.slot === guard.slot);
+        const stats = owner && breadGuardStats(owner);
+        if (!stats) continue;
+        const id = guard.slot * MAX_UNIT_LEVEL + guard.post;
+        active.add(id);
+        const { x, y } = orientPoint(breadGuardPoint(battle.chapter, guard), this.layout);
+        let token = this.guards.get(id);
+        if (!token) {
+          token = this.add.image(x, y, 'snack-bread').setDepth(2);
+          this.guards.set(id, token);
+        }
+        this.sizeToken(token, 39);
+        token.setPosition(x, y - 4);
+        rings.lineStyle(1.3, blue, guard.enemyId === undefined ? 0.38 : 0.83).strokeEllipse(x, y + 10, 27, 11);
+        rings.fillStyle(0xbcaca0, 0.9).fillRect(x - 14, y + 15, 28, 4);
+        rings.fillStyle(0x416989).fillRect(x - 14, y + 15, 28 * guard.hp / stats.hp, 4);
+      }
+      for (const [id, token] of this.guards) {
+        if (!active.has(id)) {
+          token.destroy();
+          this.guards.delete(id);
+        }
+      }
+    }
+
     update(_time: number, delta: number) {
       if (!this.rings) return;
       const seconds = Math.min(delta, 80) / 1000;
@@ -456,6 +485,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       }
 
       this.drawSoldiers(rings, reducedMotion);
+      this.drawGuards(rings);
       for (const trap of battle.traps) {
         const { x, y } = orientPoint(routePoint(battle.chapter, trap), this.layout);
         rings.fillStyle(0xf4edd8, 0.94).fillCircle(x, y, 10);
