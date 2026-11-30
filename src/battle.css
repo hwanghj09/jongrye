@@ -75,6 +75,13 @@
 }
 #game-canvas { position: absolute; inset: 0; }
 #game-canvas canvas { display: block; width: 100% !important; height: 100% !important; }
+.map-markers { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
+.map-marker {
+  position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%);
+  padding: 2px 5px; border: 1px solid var(--red); border-radius: 4px; color: var(--red); background: var(--sheet);
+  white-space: nowrap; font-size: 0.67rem; font-weight: 750;
+}
+.map-exit { color: var(--deep-blue); border-color: var(--deep-blue); }
 .boss-paper-tear {
   --tear: 51% 0, 47% 12%, 53% 24%, 44% 38%, 50% 49%, 45% 61%, 54% 72%, 48% 87%, 53% 100%;
   position: absolute; inset: 0; z-index: 1; pointer-events: none;

@@ -1,5 +1,5 @@
-import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfChapter, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
-import { currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, snackProfile, snackSkillUnavailable, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
+import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
+import { currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, sellValue, snackProfile, snackSkillUnavailable, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
@@ -85,13 +85,19 @@ export class BattleHud {
   private readonly bossHealth: HTMLProgressElement;
   private readonly bossName: HTMLElement;
   private readonly positions: readonly Point[];
+  private readonly mapMarkers: { element: HTMLElement; point: Point }[];
   private placementSlot: number | null = null;
   private detailSlot: number | null = null;
   private detailKey = '';
   private layout?: BoardLayout;
 
   constructor(root: HTMLElement, chapter: number) {
-    this.positions = mapOfChapter(chapter).positions;
+    const map = mapOfChapter(chapter);
+    this.positions = map.positions;
+    const markerPoints = mapPaths(map).map((_, lane) => pointOnPath(chapter, 67, lane));
+    markerPoints.push(pointOnPath(chapter, pathLength(chapter) - 71));
+    this.mapMarkers = [...root.querySelectorAll<HTMLElement>('[data-map-marker]')]
+      .map((element, index) => ({ element, point: markerPoints[index] }));
     const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
     this.board = find('.board');
     this.morale = find('#morale');
@@ -130,6 +136,14 @@ export class BattleHud {
 
   resize(layout: BoardLayout) {
     this.layout = layout;
+    for (const { element, point } of this.mapMarkers) {
+      const screen = screenPoint(point, layout);
+      element.hidden = false;
+      const half = element.offsetWidth / 2 + 5;
+      const x = Math.max(half, Math.min(screen.x, layout.width - half));
+      element.style.setProperty('--x', `${x}px`);
+      element.style.setProperty('--y', `${screen.y}px`);
+    }
     const diameter = 60 * Math.min(layout.scaleX, layout.scaleY);
     this.slots.forEach((slot, index) => {
       const point = screenPoint(this.positions[index], layout);

@@ -129,6 +129,9 @@ export interface BattleMap {
   name: string;
   path: readonly Point[];
   positions: readonly Point[];
+  width?: number;
+  height?: number;
+  alternatePaths?: readonly (readonly Point[])[];
 }
 
 const MAPS = {
@@ -273,6 +276,10 @@ export const CHAPTERS: readonly Chapter[] = CAMPAIGN_STEPS.map((step) => {
 
 export function mapOfChapter(chapter: number): BattleMap {
   return MAPS[CHAPTERS[chapter].map];
+}
+
+export function mapPaths(map: BattleMap): readonly (readonly Point[])[] {
+  return [map.path, ...(map.alternatePaths ?? [])];
 }
 
 export function isFinaleBoss(chapter: number, wave: number, kind: EnemyId): boolean {

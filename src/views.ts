@@ -1,5 +1,5 @@
 import {
-  art, BASE_STUDENT_IDS, DAMAGE_LABELS, damageTypeOf, ENEMIES, ENEMY_IDS, enemyDefense, mapOfChapter, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, CHAPTERS,
+  art, BASE_STUDENT_IDS, DAMAGE_LABELS, damageTypeOf, ENEMIES, ENEMY_IDS, enemyDefense, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, CHAPTERS,
   STUDENTS, studentTexture, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
 import { BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, snackProfile, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
@@ -310,6 +310,7 @@ export function saveRestorePanel(current: Save, incoming: Save) {
 
 export function battlePage(battle: Battle, options: Options) {
   const map = mapOfChapter(battle.chapter);
+  const paths = mapPaths(map);
   return `<main class="battle">
     <h1 class="sr-only" data-screen-title tabindex="-1">전투</h1>
     <section class="board" aria-label="${battle.chapter + 1}챕터 ${map.name} 배치 지도">
@@ -340,6 +341,10 @@ export function battlePage(battle: Battle, options: Options) {
           </div>
         </section>
       </header>
+      <div class="map-markers" role="group" aria-label="적의 이동 경로">
+        ${paths.map((_, lane) => `<span class="map-marker" data-map-marker hidden>적 입구${paths.length > 1 ? ` ${String.fromCharCode(65 + lane)}` : ''}</span>`).join('')}
+        <span class="map-marker map-exit" data-map-marker hidden>방어선</span>
+      </div>
       <div class="board-slots">${map.positions.map((_, index) => `<button type="button" data-action="slot" data-slot="${index}" class="board-slot" disabled aria-label="배치 지점 ${index + 1}">${icon('plus')}</button>`).join('')}</div>
       <section class="snack-tools" aria-label="간식">
         <button type="button" class="button snack-toggle" id="snack-toggle" data-action="snacks" aria-expanded="false" aria-controls="snack-options" disabled>

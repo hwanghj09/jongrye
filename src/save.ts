@@ -1,8 +1,8 @@
 import {
   BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, isFinaleBoss, LEGACY_MISSIONS, MAP_HEIGHT, MAP_WIDTH, mapOfChapter, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
-  SNACK_IDS, CHAPTERS, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
+  SNACK_IDS, CHAPTERS, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type BattleMap, type EnemyId, type StudentId,
 } from './data';
-import { currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, isTargetPriority, isVacationStage, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, VACATION_PLAN_IDS, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
+import { BATTLE_LAYOUT_VERSION, currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, isTargetPriority, isVacationStage, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, VACATION_PLAN_IDS, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
 import { maxMorale, RESEARCH, RESEARCH_IDS, researchUnlock, type Research } from './game/research';
 import { newSnackSkills, SNACK_SKILL_IDS, SNACK_SKILLS, SNACK_SUPPLY, TIMED_SNACK_SKILLS } from './game/snack-skills';
 
@@ -103,25 +103,27 @@ function validStudent(value: unknown, slots: number): value is SavedStudent {
     && integer(unit.snackCursor, 0, SNACK_IDS.length - 1));
 }
 
-function validSoldier(value: unknown, students: Student[]): value is SnackSoldier {
+function validSoldier(value: unknown, students: Student[], map: BattleMap): value is SnackSoldier {
   const troop = object(value);
   if (!troop) return false;
   const owner = students.find((unit) => unit.slot === troop.slot);
   const profile = owner && snackProfile(studentKind(owner));
   return !!profile && integer(troop.id, 1, 10_000) && validId(troop.kind, SNACK_IDS)
-    && number(troop.x, -30, MAP_WIDTH + 30) && number(troop.y, 0, MAP_HEIGHT)
+    && number(troop.x, -30, (map.width ?? MAP_WIDTH) + 30) && number(troop.y, -30, (map.height ?? MAP_HEIGHT) + 30)
     && integer(troop.damage, 1, 120) && number(troop.lifetime, Number.MIN_VALUE, profile.lifetime)
     && number(troop.cooldown, 0, 1);
 }
 
-function validEnemy(value: unknown, length: number, slots: number, chapter: number, wave: number): value is Enemy {
+function validEnemy(value: unknown, slots: number, chapter: number, wave: number): value is Enemy {
   const enemy = object(value);
   if (!enemy || !validId(enemy.kind, ENEMY_IDS)) return false;
   const finale = isFinaleBoss(chapter, wave, enemy.kind);
   const mark = object(enemy.mark);
+  const lane = enemy.lane === undefined ? 0 : enemy.lane;
   return integer(enemy.id, 1, 10_000)
     && number(enemy.maxHp, 1, 100_000) && number(enemy.hp, 1, enemy.maxHp)
-    && number(enemy.distance, 0, length) && number(enemy.age, 0, 1000)
+    && integer(lane, 0, mapOfChapter(chapter).alternatePaths?.length ?? 0)
+    && number(enemy.distance, 0, pathLength(chapter, lane)) && number(enemy.age, 0, 1000)
     && number(enemy.slow, 0, 5) && number(enemy.ability, -1000, 30) && integer(enemy.phase, 1, finale ? 4 : 3)
     && (enemy.mark === undefined || (!!mark && integer(mark.slot, 0, slots - 1) && number(mark.remaining, Number.MIN_VALUE, PROMOTION_EFFECTS.markTime)))
     && (enemy.armorDown === undefined || number(enemy.armorDown, 0, PROMOTION_EFFECTS.armorTime))
@@ -130,10 +132,12 @@ function validEnemy(value: unknown, length: number, slots: number, chapter: numb
     && (enemy.supportTarget === undefined || (enemy.kind === 'record' && integer(enemy.supportTarget, 1, 10_000)));
 }
 
-function validTrap(value: unknown, students: Student[], length: number): value is Trap {
+function validTrap(value: unknown, students: Student[], chapter: number): value is Trap {
   const trap = object(value);
+  const lane = trap?.lane === undefined ? 0 : trap.lane;
   return !!trap && students.some((unit) => unit.slot === trap.slot && studentKind(unit) === 'prankMaster')
-    && number(trap.distance, 0, length) && integer(trap.damage, 1, 200)
+    && integer(lane, 0, mapOfChapter(chapter).alternatePaths?.length ?? 0)
+    && number(trap.distance, 0, pathLength(chapter, lane)) && integer(trap.damage, 1, 200)
     && number(trap.remaining, Number.MIN_VALUE, PROMOTION_EFFECTS.trapLifetime);
 }
 
@@ -185,8 +189,10 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
   }
   if (!battle || battle.chapter !== chapter || !integer(battle.wave, 0, lastWave)) return null;
   const wave = battle.wave;
-  const slots = mapOfChapter(chapter).positions.length;
-  const length = pathLength(chapter);
+  const map = mapOfChapter(chapter);
+  if (battle.layoutVersion !== undefined && battle.layoutVersion !== BATTLE_LAYOUT_VERSION) return null;
+  if (map.alternatePaths && battle.layoutVersion === undefined) battle = restartWave(battle, wave);
+  const slots = map.positions.length;
   const plan = currentPlan({ chapter, wave });
   const maxSpawnTime = Math.max(4, ...plan.map(({ delay }) => delay));
   const research = parseResearch(battle.research);
@@ -195,7 +201,7 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
     || !integer(battle.spawnIndex, 0, 100) || !number(battle.spawnTime, -1000, maxSpawnTime)
     || !integer(battle.nextEnemy, 1, 10_001) || !integer(battle.defeated, 0, 10_000) || !integer(battle.leaks, 0, 10_000)
     || !Array.isArray(battle.students) || battle.students.length > slots || !battle.students.every((unit): unit is SavedStudent => validStudent(unit, slots))
-    || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every((enemy): enemy is Enemy => validEnemy(enemy, length, slots, chapter, wave))) return null;
+    || !Array.isArray(battle.enemies) || battle.enemies.length > 120 || !battle.enemies.every((enemy): enemy is Enemy => validEnemy(enemy, slots, chapter, wave))) return null;
 
   if (new Set(battle.students.map((unit) => unit.slot)).size !== battle.students.length
     || battle.students.some((unit) => !BASE_STUDENT_IDS.includes(unit.kind) && !unlocked.includes(unit.kind))
@@ -217,7 +223,7 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
   const seen = new Set<number>();
   if (battle.mode === 'wave' && Array.isArray(battle.soldiers)) {
     for (const troop of battle.soldiers) {
-      if (validSoldier(troop, students) && !seen.has(troop.id)
+      if (validSoldier(troop, students, map) && !seen.has(troop.id)
         && soldiers.filter((soldier) => soldier.slot === troop.slot).length < 3) {
         soldiers.push(troop);
         seen.add(troop.id);
@@ -229,7 +235,7 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
   const traps: Trap[] = [];
   if (battle.mode === 'wave' && Array.isArray(battle.traps)) {
     for (const trap of battle.traps) {
-      if (validTrap(trap, students, length) && !traps.some((entry) => entry.slot === trap.slot)) traps.push(trap);
+      if (validTrap(trap, students, chapter) && !traps.some((entry) => entry.slot === trap.slot)) traps.push(trap);
     }
   }
   const enemies = battle.enemies.map((enemy) => {
@@ -238,7 +244,7 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
     return phase === enemy.phase ? enemy : { ...enemy, phase, ability: FINAL_EXAM_TRANSITION };
   });
   const restored: Battle = {
-    chapter, wave, preparation, lunch, vacation, research, snacks: parseSnacks(battle.snacks, slots), students, soldiers, traps, nextSoldier, enemies, loss: null,
+    chapter, layoutVersion: BATTLE_LAYOUT_VERSION, wave, preparation, lunch, vacation, research, snacks: parseSnacks(battle.snacks, slots), students, soldiers, traps, nextSoldier, enemies, loss: null,
     mode: battle.mode, hp: battle.hp, coins: battle.coins, spawnIndex: battle.spawnIndex, spawnTime: battle.spawnTime,
     nextEnemy: battle.nextEnemy, defeated: battle.defeated, leaks: battle.leaks,
   };
