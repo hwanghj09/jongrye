@@ -1,8 +1,9 @@
 import {
-  art, BASE_STUDENT_IDS, ENEMIES, ENEMY_IDS, enemyDefense, mapOfChapter, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, CHAPTERS,
+  art, BASE_STUDENT_IDS, ENEMIES, ENEMY_IDS, enemyDefense, mapOfChapter, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, CHAPTERS,
   STUDENTS, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
-import { LUNCH_MENU_IDS, LUNCH_MENUS, studentStats, type Battle } from './game/battle';
+import { deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, snackHeal, studentStats, type Battle } from './game/battle';
+import { availableCredits, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS } from './game/snack-skills';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
 
@@ -58,6 +59,7 @@ export function home(save: Save) {
           <div class="menu-tabs">
             <button type="button" data-action="shop">${icon('cards')}<span>캐릭터 상점</span></button>
             <button type="button" data-action="codex">${icon('book')}<span>도감</span></button>
+            <button type="button" data-action="research"><span aria-hidden="true">★</span><span>연구실</span></button>
             <button type="button" data-action="settings">${icon('settings')}<span>설정</span></button>
           </div>
         </nav>
@@ -87,6 +89,31 @@ export function chapterSelect(save: Save) {
     <div class="page-top">${back()}</div>
     <h1 class="page-title" data-screen-title tabindex="-1">챕터 선택</h1>
     <div class="chapter-paper stage-grid">${chapters}</div>
+  </main>`;
+}
+
+export function researchPage(save: Save) {
+  const credits = availableCredits(save.stars, save.research);
+  const projects = RESEARCH_IDS.map((id) => {
+    const item = RESEARCH[id];
+    const rank = save.research[id] ?? 0;
+    const cost = nextResearchCost(id, save.research, save.unlocked);
+    const unlock = researchUnlock(id);
+    const status = unlock ? (cost === undefined ? '해금 완료' : '') : `${rank} / ${item.costs.length}단계`;
+    return `<article class="research-card" aria-labelledby="research-${id}">
+      <div class="research-card-heading">
+        <h2 id="research-${id}" tabindex="-1">${item.name}</h2>${status ? `<span>${status}</span>` : ''}
+      </div>
+      <p>${item.description}</p>
+      ${cost === undefined ? '' : `<button type="button" class="button" data-action="learn" data-research="${id}"
+        aria-label="${item.name} 연구, 학점 ${cost}점"${cost > credits ? ' disabled' : ''}>연구 · ${cost}학점</button>`}
+    </article>`;
+  }).join('');
+  return `<main class="page research-page">
+    <div class="page-top">${back()}<span class="wallet">보유 학점 <strong id="research-credits">${credits}</strong></span></div>
+    <h1 class="page-title" data-screen-title tabindex="-1">연구실</h1>
+    <p class="research-note">챕터 최고 별 1개마다 학점 1점을 받습니다. 전투 보너스는 새 판부터 적용됩니다.</p>
+    <div class="research-grid">${projects}</div>
   </main>`;
 }
 
@@ -190,7 +217,7 @@ export function battlePage(battle: Battle, options: Options) {
         </div>
         <div class="battle-hud">
           <button type="button" class="button speed-button" data-action="speed" id="speed-button" aria-label="배속 변경">${icon('speed')}<span>1×</span></button>
-          <span class="hud-value" title="남은 체력">${icon('heart', 'morale-icon')}<span class="sr-only">남은 체력 </span><strong id="morale">${battle.hp}</strong><small>/ ${MAX_MORALE}</small></span>
+          <span class="hud-value" title="정신력">${icon('heart', 'morale-icon')}<span class="sr-only">정신력 </span><strong id="morale">${battle.hp}</strong><small>/ ${maxMorale(battle.research)}</small></span>
           <span class="hud-value" title="전투 코인">${coin()}<span class="sr-only">코인 </span><strong id="field-coins">${battle.coins}</strong></span>
           <button type="button" class="icon-button pause-button" data-action="pause" aria-label="일시정지" title="일시정지 · Esc">${icon('pause')}<kbd>${keyLabel(options.keys.pause)}</kbd></button>
         </div>
@@ -211,9 +238,10 @@ export function battlePage(battle: Battle, options: Options) {
         <div class="snack-options" id="snack-options" role="group" aria-label="간식 스킬" hidden>
           ${SNACK_SKILL_IDS.map((id) => {
             const skill = SNACK_SKILLS[id];
+            const effect = id === 'snackTime' ? `정신력을 ${snackHeal(battle.research)} 회복합니다.` : skill.effect;
             return `<button type="button" class="button snack-skill" data-action="snack-skill" data-skill="${id}" aria-labelledby="skill-${id}" aria-describedby="skill-info-${id} skill-state-${id}">
               <strong id="skill-${id}">${skill.name}</strong>
-              <span id="skill-info-${id}">${skill.effect}<small>간식 ${skill.cost} · 재사용 ${skill.cooldown}초</small></span>
+              <span id="skill-info-${id}">${effect}<small>간식 ${skill.cost} · 재사용 ${skill.cooldown}초</small></span>
               <small class="snack-skill-state" id="skill-state-${id}"></small>
             </button>`;
           }).join('')}
@@ -224,9 +252,12 @@ export function battlePage(battle: Battle, options: Options) {
       <div class="board-loading" id="board-loading" role="status">공책을 펼치는 중…</div>
       <div class="boss-meter" id="boss-meter" hidden><span role="status"></span><progress max="1" value="1" aria-label="보스 체력"></progress></div>
       <div class="placement-menu" id="placement-menu" role="group" aria-label="배치할 타워 선택" hidden>
-        ${BASE_STUDENT_IDS.map((id, index) => `<button type="button" class="placement-option" tabindex="-1" data-action="place" data-student="${id}" style="--angle: ${index * 60 - 90}deg" aria-label="${STUDENTS[id].name}, 전투 코인 ${STUDENTS[id].price}">
-          <img src="${art(id)}" alt=""><span>${STUDENTS[id].name}</span><small>${coin()} ${STUDENTS[id].price}</small>
-        </button>`).join('')}
+        ${BASE_STUDENT_IDS.map((id, index) => {
+          const price = deploymentPrice(id, battle.research);
+          return `<button type="button" class="placement-option" tabindex="-1" data-action="place" data-student="${id}" style="--angle: ${index * 60 - 90}deg" aria-label="${STUDENTS[id].name}, 전투 코인 ${price}">
+            <img src="${art(id)}" alt=""><span>${STUDENTS[id].name}</span><small>${coin()} ${price}</small>
+          </button>`;
+        }).join('')}
         <button type="button" class="icon-button placement-cancel" data-action="cancel-placement" tabindex="-1" aria-label="배치 취소">${icon('close')}</button>
       </div>
     </section>

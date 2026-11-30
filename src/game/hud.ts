@@ -1,5 +1,5 @@
 import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfChapter, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
-import { currentWave, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, snackSkillUnavailable, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, upgradeCost, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
+import { currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, snackSkillUnavailable, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, upgradeCost, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
@@ -266,7 +266,7 @@ export class BattleHud {
     if (this.placementSlot !== null) {
       for (const button of this.options) {
         const kind = button.dataset.student as StudentId;
-        const unaffordable = battle.coins < STUDENTS[kind].price;
+        const unaffordable = battle.coins < deploymentPrice(kind, battle.research);
         button.setAttribute('aria-disabled', String(unaffordable));
         button.title = unaffordable ? '전투 코인 부족' : '';
       }
@@ -334,7 +334,7 @@ export class BattleHud {
         ${towerStats(unit, canUpgrade)}
         ${effects.map((id) => `<p class="tower-synergy"><strong>${SYNERGIES[id].name}</strong> · ${SYNERGIES[id].effect} +${synergyBonus(id, battle)}%</p>`).join('')}
         ${promotionActions ? `<div class="tower-promotions">${promotionActions}</div>` : ''}
-        <div class="tower-actions">${upgradeAction}<button type="button" class="text-button" data-action="sell">판매 +${sellValue(unit)}</button></div>`;
+        <div class="tower-actions">${upgradeAction}<button type="button" class="text-button" data-action="sell">판매 +${sellValue(unit, battle.research)}</button></div>`;
     }
     let requirementsChanged = false;
     if (cost !== undefined) {

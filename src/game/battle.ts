@@ -1,8 +1,9 @@
 import {
-  BASE_STUDENT_IDS, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, isTextbook, mapOfChapter, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, SNACK_IDS, SNACKS, CHAPTERS, STUDENTS, studentUnlocked,
+  BASE_STUDENT_IDS, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, isTextbook, mapOfChapter, MAX_UNIT_LEVEL, promotionFor, SNACK_IDS, SNACKS, CHAPTERS, STUDENTS, studentUnlocked,
   type DamageType, type EnemyId, type Point, type SnackId, type StudentId,
 } from '../data';
 import { SCHOOL_EVENTS } from './school-events';
+import { maxMorale, RESEARCH, type Research } from './research';
 import { newSnackSkills, SNACK_SKILLS, SNACK_SKILL_IDS, SNACK_SUPPLY, TIMED_SNACK_SKILLS, type SnackSkillId, type SnackSkills } from './snack-skills';
 
 export interface Student {
@@ -58,6 +59,7 @@ export interface Battle {
   spawnTime: number;
   preparation: number;
   lunch?: { menu?: LunchMenuId };
+  research: Research;
   snacks: SnackSkills;
   nextEnemy: number;
   students: Student[];
@@ -182,7 +184,7 @@ export function chooseLunch(battle: Battle, menu: LunchMenuId): boolean {
     || !LUNCH_MENU_IDS.includes(menu)) return false;
   battle.lunch.menu = menu;
   if (menu === 'porkCutlet') battle.coins += LUNCH_MENUS.porkCutlet.coins;
-  if (menu === 'iceCream') battle.hp = Math.min(MAX_MORALE, battle.hp + LUNCH_MENUS.iceCream.morale);
+  if (menu === 'iceCream') battle.hp = Math.min(maxMorale(battle.research), battle.hp + LUNCH_MENUS.iceCream.morale);
   return true;
 }
 
@@ -191,12 +193,12 @@ function applyStun(battle: Battle, student: Student, duration: number) {
   student.stunned = Math.max(student.stunned, duration * factor);
 }
 
-export function newBattle(chapter = 0, wave = 0): Battle {
+export function newBattle(chapter = 0, wave = 0, research: Research = {}): Battle {
   const lunch = wave === LUNCH_WAVE;
   return {
-    chapter, wave, mode: 'ready', hp: MAX_MORALE,
-    coins: CHAPTERS[chapter].startingCoins + 200 * wave + (lunch ? LUNCH_BONUS.coins : 0),
-    lunch: lunch ? {} : undefined, snacks: newSnackSkills(),
+    chapter, wave, mode: 'ready', hp: maxMorale(research),
+    coins: CHAPTERS[chapter].startingCoins + 200 * wave + (research.preparation ?? 0) * RESEARCH.preparation.coins + (lunch ? LUNCH_BONUS.coins : 0),
+    lunch: lunch ? {} : undefined, research: { ...research }, snacks: newSnackSkills(),
     spawnIndex: 0, spawnTime: 0, preparation: preparationSeconds(chapter, wave, lunch), nextEnemy: 1, students: [], enemies: [],
     soldiers: [], traps: [], nextSoldier: 1, defeated: 0, leaks: 0, loss: null,
   };
@@ -303,8 +305,13 @@ export function upgradeCost(student: Student): number {
   return Math.round(STUDENTS[student.kind].price * (student.level === 1 ? 0.65 : 1.05));
 }
 
-export function sellValue(student: Student): number {
-  const paid = STUDENTS[student.kind].price + (student.level > 1 ? upgradeCost({ ...student, level: 1 }) : 0)
+export function deploymentPrice(kind: StudentId, research: Research): number {
+  const discount = (research.placement ?? 0) * RESEARCH.placement.discount;
+  return Math.round(STUDENTS[kind].price * (100 - discount) / 100);
+}
+
+export function sellValue(student: Student, research: Research): number {
+  const paid = deploymentPrice(student.kind, research) + (student.level > 1 ? upgradeCost({ ...student, level: 1 }) : 0)
     + (student.level > 2 ? upgradeCost({ ...student, level: 2 }) : 0)
     + (student.specialization ? promotionFor(student.kind)?.cost ?? 0 : 0);
   return Math.floor(paid * 0.55);
@@ -314,12 +321,16 @@ function isActive(battle: Battle): boolean {
   return battle.mode === 'ready' || battle.mode === 'wave';
 }
 
+export function snackHeal(research: Research): number {
+  return SNACK_SKILLS.snackTime.heal + (research.recovery ?? 0) * RESEARCH.recovery.heal;
+}
+
 export function snackSkillUnavailable(battle: Battle, id: SnackSkillId): string | undefined {
   const cooldown = battle.snacks.cooldowns[id];
   if (cooldown) return `대기 ${Math.ceil(cooldown)}초`;
   if (!isActive(battle) || (id !== 'snackTime' && battle.mode !== 'wave')) return '전투 중 사용';
   if (battle.snacks.count < SNACK_SKILLS[id].cost) return '간식 부족';
-  if (id === 'snackTime' && battle.hp === MAX_MORALE) return '정신력이 가득 참';
+  if (id === 'snackTime' && battle.hp === maxMorale(battle.research)) return '정신력이 가득 참';
   if (id === 'notes' && !battle.students.length) return '배치한 학생 필요';
   if (id === 'deadline' && !battle.enemies.some((enemy) => enemy.kind === 'assignment' && enemy.hp > 0)) return '수행평가 등장 후 사용';
 }
@@ -329,7 +340,7 @@ export function useSnackSkill(battle: Battle, id: SnackSkillId, slot?: number): 
   if (id === 'notes' && !battle.students.some((unit) => unit.slot === slot)) return false;
   const { snacks } = battle;
   if (id === 'snackTime') {
-    battle.hp = Math.min(MAX_MORALE, battle.hp + SNACK_SKILLS.snackTime.heal);
+    battle.hp = Math.min(maxMorale(battle.research), battle.hp + snackHeal(battle.research));
   } else if (id === 'deadline') {
     for (const enemy of battle.enemies) if (enemy.kind === 'assignment') enemy.age = 0;
   } else {
@@ -367,10 +378,11 @@ function tickSnackSkills(battle: Battle, seconds: number, events: BattleEvent[])
 }
 
 export function deploy(battle: Battle, kind: StudentId, slot: number): boolean {
-  const data = STUDENTS[kind];
-  if (!isActive(battle) || !BASE_STUDENT_IDS.includes(kind) || !deploymentSlotAllowed(battle, slot) || battle.coins < data.price
+  if (!isActive(battle) || !BASE_STUDENT_IDS.includes(kind) || !deploymentSlotAllowed(battle, slot)
     || battle.students.some((student) => student.slot === slot)) return false;
-  battle.coins -= data.price;
+  const price = deploymentPrice(kind, battle.research);
+  if (battle.coins < price) return false;
+  battle.coins -= price;
   battle.students.push({ slot, kind, level: 1, cooldown: 0, stunned: 0 });
   return true;
 }
@@ -427,7 +439,7 @@ export function promote(battle: Battle, slot: number, kind: StudentId, progress:
 export function sell(battle: Battle, slot: number): boolean {
   const index = battle.students.findIndex((entry) => entry.slot === slot);
   if (!isActive(battle) || index === -1) return false;
-  battle.coins += sellValue(battle.students[index]);
+  battle.coins += sellValue(battle.students[index], battle.research);
   battle.students.splice(index, 1);
   battle.soldiers = battle.soldiers.filter((soldier) => soldier.slot !== slot);
   battle.traps = battle.traps.filter((trap) => trap.slot !== slot);
@@ -878,17 +890,20 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
     } else {
       const bonus = chapter.waves[battle.wave].bonus;
       battle.coins += classCoins(battle, bonus);
-      battle.hp = Math.min(MAX_MORALE, battle.hp + 5);
+      const moraleCap = maxMorale(battle.research);
+      battle.hp = Math.min(moraleCap, battle.hp + 5);
       for (const student of battle.students) student.stunned = 0;
       battle.wave += 1;
       const vendor = battle.students.some((unit) => snackProfile(studentKind(unit)));
-      const snackReward = SNACK_SUPPLY.stage + (vendor ? SNACK_SUPPLY.vendor : 0) + (battle.wave === LUNCH_WAVE ? SNACK_SUPPLY.lunch : 0);
+      const researchBonus = battle.wave % 3 === 0 ? battle.research.supply ?? 0 : 0;
+      const snackReward = SNACK_SUPPLY.stage + (vendor ? SNACK_SUPPLY.vendor : 0)
+        + (battle.wave === LUNCH_WAVE ? SNACK_SUPPLY.lunch : 0) + researchBonus;
       battle.snacks.count = Math.min(SNACK_SUPPLY.capacity, battle.snacks.count + snackReward);
       if (battle.wave === LUNCH_WAVE) {
         battle.lunch = {};
         battle.coins += LUNCH_BONUS.coins;
         const supplier = battle.students.some((unit) => studentKind(unit) === 'snackSupplier');
-        battle.hp = Math.min(MAX_MORALE, battle.hp + LUNCH_BONUS.morale + (supplier ? LUNCH_BONUS.supplierMorale : 0));
+        battle.hp = Math.min(moraleCap, battle.hp + LUNCH_BONUS.morale + (supplier ? LUNCH_BONUS.supplierMorale : 0));
       } else {
         delete battle.lunch;
       }

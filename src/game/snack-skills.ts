@@ -4,7 +4,7 @@ export const SNACK_SKILLS = {
   extendedBreak: { name: '쉬는 시간 연장', effect: '모든 적이 3초 동안 멈춥니다.', cost: 4, cooldown: 40, duration: 3 },
   focus: { name: '집중 모드', effect: '8초 동안 학생 공격속도 +35%.', cost: 3, cooldown: 28, duration: 8, rate: 1.35 },
   notes: { name: '필기 공유', effect: '선택한 학생 주변의 공격력 +30% · 8초.', cost: 3, cooldown: 26, duration: 8, range: 145, power: 1.3 },
-  snackTime: { name: '간식 타임', effect: '정신력을 18 회복합니다.', cost: 2, cooldown: 28, heal: 18 },
+  snackTime: { name: '간식 타임', effect: '정신력을 회복합니다.', cost: 2, cooldown: 28, heal: 18 },
   deadline: { name: '제출 기한 연장', effect: '등장한 수행평가의 가속을 초기화합니다.', cost: 2, cooldown: 24 },
   study: { name: '자습 시간', effect: '10초 동안 2초마다 전투 코인 +8.', cost: 3, cooldown: 32, duration: 10, interval: 2, coins: 8 },
   broadcast: { name: '종례 방송', effect: '6초 동안 일반 적의 이동속도 −65%.', cost: 4, cooldown: 36, duration: 6, speed: 0.35 },

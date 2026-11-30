@@ -1,9 +1,10 @@
 import {
-  BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, isFinaleBoss, LEGACY_MISSIONS, MAP_HEIGHT, MAP_WIDTH, mapOfChapter, MAX_MORALE, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
+  BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, isFinaleBoss, LEGACY_MISSIONS, MAP_HEIGHT, MAP_WIDTH, mapOfChapter, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
   SNACK_IDS, CHAPTERS, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
 } from './data';
 import { currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
 import { SCHOOL_EVENTS } from './game/school-events';
+import { maxMorale, RESEARCH, RESEARCH_IDS, researchUnlock, type Research } from './game/research';
 import { newSnackSkills, SNACK_SKILL_IDS, SNACK_SKILLS, SNACK_SUPPLY, TIMED_SNACK_SKILLS } from './game/snack-skills';
 
 const KEY = 'jongrye.save.v1';
@@ -26,6 +27,7 @@ export interface Save {
   cleared: number;
   stars: number[];
   midtermCleared: boolean;
+  research: Research;
   resume: { chapter: number; battle: Battle | null } | null;
   options: Options;
 }
@@ -52,7 +54,7 @@ export function canBind(code: string): boolean {
 function blank(): Save {
   return {
     version: 2, coins: STARTING_COINS, unlocked: BASE_STUDENT_IDS.filter((kind) => studentUnlocked(kind, [])), seen: [],
-    cleared: 0, stars: CHAPTERS.map(() => 0), midtermCleared: false, resume: null,
+    cleared: 0, stars: CHAPTERS.map(() => 0), midtermCleared: false, research: {}, resume: null,
     options: { master: 85, music: 62, effects: 78, muted: false, keys: defaultKeys() },
   };
 }
@@ -140,6 +142,18 @@ function parseSnacks(value: unknown, slots: number) {
   return state;
 }
 
+function parseResearch(value: unknown): Research {
+  const source = object(value);
+  const research: Research = {};
+  if (source) {
+    for (const id of RESEARCH_IDS) {
+      const rank = source[id];
+      if (integer(rank, 1, RESEARCH[id].costs.length)) research[id] = rank;
+    }
+  }
+  return research;
+}
+
 function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Battle | null {
   const battle = object(value);
   if (!battle || battle.chapter !== chapter || !integer(battle.wave, 0, CHAPTERS[chapter].waves.length - 1)) return null;
@@ -147,8 +161,9 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
   const slots = mapOfChapter(chapter).positions.length;
   const length = pathLength(chapter);
   const maxSpawnTime = CHAPTERS[chapter].waves[wave].schoolEvent === 'nightStudy' ? 4 * SCHOOL_EVENTS.nightStudy.spawnDelay : 4;
+  const research = parseResearch(battle.research);
   if ((battle.mode !== 'ready' && battle.mode !== 'wave') || battle.loss !== null
-    || !integer(battle.hp, 1, MAX_MORALE) || !integer(battle.coins, 0, 100_000)
+    || !integer(battle.hp, 1, maxMorale(research)) || !integer(battle.coins, 0, 100_000)
     || !integer(battle.spawnIndex, 0, 100) || !number(battle.spawnTime, -1000, maxSpawnTime)
     || !integer(battle.nextEnemy, 1, 10_001) || !integer(battle.defeated, 0, 10_000) || !integer(battle.leaks, 0, 10_000)
     || !Array.isArray(battle.students) || battle.students.length > slots || !battle.students.every((unit): unit is Student => validStudent(unit, slots))
@@ -193,7 +208,7 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
     return phase === enemy.phase ? enemy : { ...enemy, phase, ability: FINAL_EXAM_TRANSITION };
   });
   const restored: Battle = {
-    chapter, wave, preparation, lunch, snacks: parseSnacks(battle.snacks, slots), students, soldiers, traps, nextSoldier, enemies, loss: null,
+    chapter, wave, preparation, lunch, research, snacks: parseSnacks(battle.snacks, slots), students, soldiers, traps, nextSoldier, enemies, loss: null,
     mode: battle.mode, hp: battle.hp, coins: battle.coins, spawnIndex: battle.spawnIndex, spawnTime: battle.spawnTime,
     nextEnemy: battle.nextEnemy, defeated: battle.defeated, leaks: battle.leaks,
   };
@@ -240,6 +255,11 @@ export function loadSave(): Save {
       if (unlocked.has('sleeper')) unlocked.add('yawnSpreader');
       if (unlocked.has('snack')) unlocked.add('snackSupplier');
       result.unlocked = [...unlocked];
+    }
+    result.research = parseResearch(source.research);
+    for (const id of RESEARCH_IDS) {
+      const student = result.research[id] ? researchUnlock(id) : undefined;
+      if (student && !result.unlocked.includes(student)) result.unlocked.push(student);
     }
     if (Array.isArray(source.seen)) result.seen = [...new Set(source.seen.filter((id) => validId(id, ENEMY_IDS)))];
     const resume = object(source.resume);

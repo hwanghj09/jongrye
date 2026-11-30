@@ -1,13 +1,14 @@
 import './styles.css';
 import { GameAudio } from './audio';
-import { BASE_STUDENT_IDS, ENEMIES, enemyDefense, isExam, mapOfChapter, MAX_MORALE, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type StudentId } from './data';
+import { BASE_STUDENT_IDS, ENEMIES, enemyDefense, isExam, mapOfChapter, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type StudentId } from './data';
 import { chooseLunch, deploy, deploymentSlotAllowed, newBattle, passedMidterm, promote, sell, snackProfile, snackSkillUnavailable, startWave, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId } from './game/battle';
 import { BattleHud, type SnackPanel } from './game/hud';
+import { availableCredits, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
 import { canBind, defaultKeys, keyLabel, loadSave, SHORTCUTS, writeSave, type Shortcut, type Volume } from './save';
-import { battlePage, catalog, chapterSelect, coin, home, icon, settingsFields, settingsPage, stageStars } from './views';
+import { battlePage, catalog, chapterSelect, coin, home, icon, researchPage, settingsFields, settingsPage, stageStars } from './views';
 
-type Screen = 'home' | 'chapters' | 'shop' | 'codex' | 'settings' | 'battle';
+type Screen = 'home' | 'chapters' | 'shop' | 'codex' | 'research' | 'settings' | 'battle';
 type Panel = 'pause' | 'settings' | 'restart' | 'result' | 'chapter';
 
 class GameApp {
@@ -68,6 +69,7 @@ class GameApp {
     if (this.screen === 'home') this.screenRoot.innerHTML = home(this.save);
     if (this.screen === 'chapters') this.screenRoot.innerHTML = chapterSelect(this.save);
     if (this.screen === 'shop' || this.screen === 'codex') this.screenRoot.innerHTML = catalog(this.screen, this.save, this.flipped);
+    if (this.screen === 'research') this.screenRoot.innerHTML = researchPage(this.save);
     if (this.screen === 'settings') this.screenRoot.innerHTML = settingsPage(this.save.options, this.capture);
     if (this.screen === 'battle' && this.battle) {
       this.screenRoot.innerHTML = battlePage(this.battle, this.save.options);
@@ -128,7 +130,7 @@ class GameApp {
   private begin(chapter: number, previous?: Battle | null, replaying = false) {
     this.releaseBoard();
     this.hidePanel();
-    const battle = previous ?? newBattle(chapter);
+    const battle = previous ?? newBattle(chapter, 0, this.save.research);
     this.battle = battle;
     this.replaying = replaying;
     if (!replaying) this.save.resume = { chapter, battle };
@@ -425,9 +427,11 @@ class GameApp {
     const battle = this.battle!;
     const chapter = CHAPTERS[battle.chapter];
     const next = victory && battle.chapter + 1 < CHAPTERS.length ? battle.chapter + 1 : null;
-    const moraleRatio = battle.hp / MAX_MORALE;
+    const moraleRatio = battle.hp / maxMorale(battle.research);
     const stars = victory ? (moraleRatio >= 0.9 ? 3 : moraleRatio >= 0.5 ? 2 : 1) : 0;
-    if (victory) this.save.stars[battle.chapter] = Math.max(stars, this.save.stars[battle.chapter]);
+    const previousStars = this.save.stars[battle.chapter];
+    const credits = Math.max(0, stars - previousStars);
+    if (victory) this.save.stars[battle.chapter] = previousStars + credits;
     let reward = 0;
     if (!this.replaying) {
       if (victory && this.save.cleared <= battle.chapter) {
@@ -448,6 +452,7 @@ class GameApp {
     this.showPanel('result', title, `<p class="panel-note">${note}</p>
       ${victory ? `<p class="result-stars">${stageStars(stars)}</p>` : ''}
       ${reward > 0 ? `<p class="result-reward">${coin()} 상점 코인 <strong>+${reward}</strong></p>` : ''}
+      ${credits > 0 ? `<p class="result-reward">학점 <strong>+${credits}</strong></p>` : ''}
       <div class="panel-actions">
         ${this.replaying ? '<button type="button" class="button" data-action="exit-chapter-list">챕터 선택</button>' : '<button type="button" class="button" data-action="exit">메인 메뉴</button>'}
         <button type="button" class="button${canAdvance ? '' : ' primary'}" data-action="retry">다시 도전</button>
@@ -479,6 +484,21 @@ class GameApp {
     this.renderScreen(false);
     this.screenRoot.querySelector<HTMLElement>(`[data-action="flip"][data-card="${kind}"]`)?.focus({ preventScroll: true });
     this.notify(`${item.name} 전직이 해금됐습니다.`);
+  }
+
+  private learn(id: ResearchId) {
+    if (this.screen !== 'research' || !RESEARCH_IDS.includes(id)) return;
+    const { research, stars, unlocked } = this.save;
+    const cost = nextResearchCost(id, research, unlocked);
+    if (cost === undefined || cost > availableCredits(stars, research)) return;
+    research[id] = (research[id] ?? 0) + 1;
+    const student = researchUnlock(id);
+    if (student) unlocked.push(student);
+    this.persist();
+    this.audio.play('purchase');
+    this.renderScreen(false);
+    this.screenRoot.querySelector<HTMLElement>(`#research-${id}`)?.focus({ preventScroll: true });
+    this.notify(`${RESEARCH[id].name} 완료`);
   }
 
   private toggleMute() {
@@ -635,12 +655,13 @@ class GameApp {
           this.begin(this.save.resume.chapter, this.save.resume.battle);
         }
         break;
-      case 'home': case 'shop': case 'codex': case 'settings':
+      case 'home': case 'shop': case 'codex': case 'research': case 'settings':
         this.audio.play('click');
         this.navigate(action);
         break;
       case 'flip': this.toggleCard(button, card); break;
       case 'buy': this.purchase(card as StudentId); break;
+      case 'learn': this.learn(button.dataset.research as ResearchId); break;
       case 'mute': this.toggleMute(); break;
       case 'bind':
         this.capture = button.dataset.key as keyof typeof SHORTCUTS;

@@ -112,7 +112,7 @@ img { display: block; max-width: 100%; }
 }
 .menu-end { justify-self: end; font-size: 0.85rem; opacity: 0.75; }
 .resume-detail { display: block; font-size: 0.73rem; font-weight: 600; letter-spacing: -0.025em; margin-top: 4px; }
-.menu-tabs { margin-top: 9px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.menu-tabs { margin-top: 9px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .menu-tabs button {
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px;
   min-height: 47px; padding: 6px 5px; font-size: 0.83rem; white-space: nowrap;
@@ -160,8 +160,21 @@ img { display: block; max-width: 100%; }
 .stage-stars { color: #8b561f; letter-spacing: 0.045em; white-space: nowrap; }
 .stage-stars .empty-stars { color: #747887; }
 .result-stars { margin-top: 9px; font-size: 1.35rem; }
+.research-page { max-width: 950px; }
+.research-note { margin-bottom: 17px; color: var(--muted); font-size: 0.88rem; line-height: 1.5; word-break: keep-all; }
+.research-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.research-card {
+  display: grid; grid-template-rows: auto 1fr auto; gap: 9px; padding: 13px;
+  border: 1px solid #9baacf; border-left: 3px double #a85958; border-radius: 4px 6px 6px 4px;
+  background: repeating-linear-gradient(transparent 0 27px, #657ca71b 27px 28px), var(--sheet);
+}
+.research-card-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 3px 8px; }
+.research-card h2 { color: var(--deep-blue); font-size: 1.02rem; }
+.research-card-heading > span, .research-card p { color: var(--muted); font-size: 0.8rem; }
+.research-card p { line-height: 1.45; word-break: keep-all; }
+.research-card .button { justify-self: start; text-align: left; font-size: 0.78rem; }
 @media (max-width: 600px) {
-  .stage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .menu-tabs, .stage-grid, .research-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .catalog-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
