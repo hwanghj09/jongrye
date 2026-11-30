@@ -45,6 +45,7 @@ function towerStats(unit: Student, canUpgrade: boolean) {
 }
 
 export class BattleHud {
+  private readonly board: HTMLElement;
   private readonly morale: HTMLElement;
   private readonly coins: HTMLElement;
   private readonly period: HTMLElement;
@@ -85,6 +86,7 @@ export class BattleHud {
   constructor(root: HTMLElement, chapter: number) {
     this.positions = mapOfChapter(chapter).positions;
     const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
+    this.board = find('.board');
     this.morale = find('#morale');
     this.coins = find('#field-coins');
     this.period = find('#period-number');
@@ -134,6 +136,24 @@ export class BattleHud {
 
   focusSlot(slot: number) {
     this.slots[slot].focus({ preventScroll: true });
+  }
+
+  showBossEntrance() {
+    this.animatePaper(this.board, 'boss-paper-tear');
+  }
+
+  flashUpgrade(slot: number) {
+    this.animatePaper(this.slots[slot], 'upgrade-ink');
+  }
+
+  private animatePaper(parent: HTMLElement, className: string) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    parent.querySelector(`.${className}`)?.remove();
+    const effect = document.createElement('span');
+    effect.className = className;
+    effect.setAttribute('aria-hidden', 'true');
+    effect.addEventListener('animationend', () => effect.remove(), { once: true });
+    parent.append(effect);
   }
 
   focusPlacement() {

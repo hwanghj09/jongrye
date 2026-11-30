@@ -1,25 +1,24 @@
+import { instruments, scores, type Instrument, type Music } from './audio-score';
 import type { Options } from './save';
 
-export type Music = 'title' | 'ready' | 'battle' | 'boss';
-export type Sound = 'click' | 'flip' | 'purchase' | 'place' | 'upgrade' | 'bell' | 'summon' | 'hit' | 'leak' | 'boss' | 'clear' | 'win' | 'lose';
+type Sound = 'click' | 'flip' | 'purchase' | 'place' | 'upgrade' | 'bell' | 'summon' | 'hit' | 'leak' | 'boss'
+  | 'paper-tear' | 'page-turn' | 'clear' | 'win' | 'lose';
 
-const PROGRESSION = [
-  [50, 57, 62, 65], [46, 53, 58, 62], [48, 55, 60, 64], [45, 52, 57, 61],
-];
-const TEMPO: Record<Music, number> = { title: 76, ready: 84, battle: 112, boss: 132 };
 const frequency = (note: number) => 440 * 2 ** ((note - 69) / 12);
 
 export class GameAudio {
   private context?: AudioContext;
   private master?: GainNode;
   private music?: GainNode;
+  private musicDuck?: GainNode;
   private effects?: GainNode;
   private score?: GainNode;
   private noiseBuffer?: AudioBuffer;
-  private track: Music = 'title';
+  private readonly waveforms = new Map<Instrument, PeriodicWave>();
+  private track: Music | null = 'title';
   private ducked = false;
-  private beat = 0;
-  private nextBeat = 0;
+  private step = 0;
+  private nextNoteAt = 0;
   private lastHit = -1;
 
   constructor(private options: Options) {}
@@ -37,8 +36,14 @@ export class GameAudio {
       compressor.threshold.value = -17;
       compressor.ratio.value = 4;
       this.master = context.createGain();
+      this.master.gain.value = this.options.muted ? 0 : (this.options.master / 100) ** 2;
       this.music = context.createGain();
+      this.music.gain.value = (this.options.music / 100) ** 2;
+      this.musicDuck = context.createGain();
+      this.musicDuck.gain.value = this.ducked ? 0.32 : 1;
       this.effects = context.createGain();
+      this.effects.gain.value = (this.options.effects / 100) ** 2;
+      this.musicDuck.connect(this.music);
       this.music.connect(this.master);
       this.effects.connect(this.master);
       this.master.connect(compressor);
@@ -59,18 +64,18 @@ export class GameAudio {
     if (!this.context || !this.master || !this.music || !this.effects) return;
     const now = this.context.currentTime;
     this.master.gain.setTargetAtTime(options.muted ? 0 : (options.master / 100) ** 2, now, 0.018);
-    this.music.gain.setTargetAtTime((options.music / 100) ** 2 * (this.ducked ? 0.32 : 1), now, 0.04);
+    this.music.gain.setTargetAtTime((options.music / 100) ** 2, now, 0.04);
     this.effects.gain.setTargetAtTime((options.effects / 100) ** 2, now, 0.018);
   }
 
-  setMusic(track: Music, ducked = false) {
+  setMusic(track: Music | null, ducked = false) {
     if (this.track !== track) {
       this.track = track;
       this.restartScore();
     }
     if (this.ducked !== ducked) {
       this.ducked = ducked;
-      this.apply(this.options);
+      if (this.context) this.musicDuck?.gain.setTargetAtTime(ducked ? 0.32 : 1, this.context.currentTime, 0.12);
     }
   }
 
@@ -81,62 +86,76 @@ export class GameAudio {
   }
 
   private restartScore() {
-    if (!this.context || !this.music) return;
+    if (!this.context || !this.musicDuck) return;
+    const now = this.context.currentTime;
     const previous = this.score;
     if (previous) {
-      previous.gain.setTargetAtTime(0, this.context.currentTime, 0.075);
-      window.setTimeout(() => previous.disconnect(), 650);
+      previous.gain.setTargetAtTime(0, now, 0.095);
+      window.setTimeout(() => previous.disconnect(), 750);
     }
+    this.score = undefined;
+    if (!this.track) return;
     this.score = this.context.createGain();
-    this.score.connect(this.music);
-    this.beat = 0;
-    this.nextBeat = this.context.currentTime + 0.05;
+    this.score.gain.setValueAtTime(0, now);
+    this.score.gain.setTargetAtTime(1, now, 0.075);
+    this.score.connect(this.musicDuck);
+    this.step = 0;
+    this.nextNoteAt = now + 0.04;
     this.schedule();
   }
 
   private schedule() {
     const ctx = this.context;
     const score = this.score;
-    if (!ctx || !score || ctx.state !== 'running') return;
-    const pulse = 60 / TEMPO[this.track];
-    if (this.nextBeat < ctx.currentTime - pulse) this.nextBeat = ctx.currentTime + 0.04;
+    if (!ctx || !score || !this.track || ctx.state !== 'running') return;
+    const { bpm, steps } = scores[this.track];
+    const pulse = 60 / bpm;
+    if (this.nextNoteAt < ctx.currentTime) this.nextNoteAt = ctx.currentTime + 0.04;
 
-    while (this.nextBeat < ctx.currentTime + 0.28) {
-      const step = this.beat % 4;
-      const chord = PROGRESSION[Math.floor(this.beat / 4) % PROGRESSION.length];
-      const at = this.nextBeat;
-      if (step === 0) {
-        chord.forEach((note, index) => {
-          this.tone(score, frequency(note), at + index * 0.035, pulse * 3.8, index === 0 ? 0.13 : 0.057, 'triangle', 0.18);
-        });
+    while (this.nextNoteAt < ctx.currentTime + 0.25) {
+      const at = this.nextNoteAt;
+      for (const { voice, pitch, beats, gain } of steps[this.step]) {
+        const length = beats * pulse;
+        if (voice === 'snare') this.noise(score, at, length, gain, 1250);
+        else if (voice === 'timpani') {
+          const hz = frequency(pitch);
+          this.tone(score, hz * 1.33, at, length, gain, 'sine', 0.012, hz * 0.77);
+          this.noise(score, at, length * 0.6, gain * 0.26, 270);
+        } else this.instrument(score, voice, pitch, at, length, gain);
       }
-      if (this.track === 'title' || this.track === 'ready') {
-        const note = chord[[0, 2, 1, 3][step]] + 12;
-        this.tone(score, frequency(note), at, 0.64, 0.085, 'sine', 0.023);
-        if (this.track === 'ready' && step === 3) this.noise(score, at, 0.13, 0.034, 780);
-      } else {
-        this.tone(score, frequency(chord[0] - 12), at, pulse * 0.59, 0.17, 'triangle', 0.055);
-        this.tone(score, frequency(chord[step] + (this.track === 'boss' ? 12 : 0)), at + pulse / 2, pulse * 0.42, 0.065, 'triangle');
-        if (step === 0 || this.track === 'boss' || step === 2) {
-          this.tone(score, step % 2 ? 82 : 112, at, 0.19, 0.18, 'sine', 0.009, 39);
-          this.noise(score, at, 0.19, 0.055, 300);
-        }
-      }
-      this.beat++;
-      this.nextBeat += pulse;
+      this.step = (this.step + 1) % steps.length;
+      this.nextNoteAt += pulse / 2;
+    }
+  }
+
+  private instrument(bus: GainNode, voice: Instrument, pitch: number, at: number, length: number, gain: number) {
+    const { harmonics, attack, sustain } = instruments[voice];
+    let wave = this.waveforms.get(voice);
+    if (!wave) {
+      wave = this.context!.createPeriodicWave(new Float32Array(harmonics.length), Float32Array.from(harmonics));
+      this.waveforms.set(voice, wave);
+    }
+    const hz = frequency(pitch);
+    if (voice === 'choir') {
+      this.tone(bus, hz * 0.9965, at, length, gain * 0.58, wave, attack, undefined, sustain);
+      this.tone(bus, hz * 1.0035, at, length, gain * 0.48, wave, attack, undefined, sustain);
+    } else {
+      this.tone(bus, hz, at, length, gain, wave, attack, undefined, sustain);
     }
   }
 
   private tone(bus: GainNode, hz: number, at: number, length: number, volume: number,
-    shape: OscillatorType = 'sine', attack = 0.014, endHz = hz) {
+    shape: OscillatorType | PeriodicWave = 'sine', attack = 0.014, endHz = hz, sustain = 0) {
     const ctx = this.context!;
     const oscillator = ctx.createOscillator();
     const envelope = ctx.createGain();
-    oscillator.type = shape;
+    if (typeof shape === 'string') oscillator.type = shape as OscillatorType;
+    else oscillator.setPeriodicWave(shape);
     oscillator.frequency.setValueAtTime(hz, at);
     if (endHz !== hz) oscillator.frequency.exponentialRampToValueAtTime(endHz, at + length);
     envelope.gain.setValueAtTime(0.0001, at);
     envelope.gain.exponentialRampToValueAtTime(volume, at + Math.min(attack, length * 0.55));
+    if (sustain) envelope.gain.exponentialRampToValueAtTime(volume * sustain, at + length * 0.77);
     envelope.gain.exponentialRampToValueAtTime(0.0001, at + length);
     oscillator.connect(envelope);
     envelope.connect(bus);
@@ -170,6 +189,12 @@ export class GameAudio {
     source.stop(at + length);
   }
 
+  private chime(bus: GainNode, hz: number, at: number, length: number, gain: number) {
+    for (const [index, ratio] of [1, 1.51, 2, 2.97].entries()) {
+      this.tone(bus, hz * ratio, at + index * 0.006, length * (1 - index * 0.14), gain / (index + 1));
+    }
+  }
+
   play(sound: Sound) {
     const ctx = this.context;
     const bus = this.effects;
@@ -197,10 +222,8 @@ export class GameAudio {
         notes([60, 65, 69], 0.066, 0.26, 0.12, 'triangle');
         break;
       case 'bell':
-        for (const [index, hz] of [660, 995, 1322, 1958].entries()) {
-          this.tone(bus, hz, now + index * 0.006, 1.1 - index * 0.16, 0.15 / (index + 1), 'sine');
-          this.tone(bus, hz * 0.90, now + 0.22 + index * 0.008, 0.95 - index * 0.14, 0.10 / (index + 1), 'sine');
-        }
+        this.chime(bus, 660, now, 1.1, 0.15);
+        this.chime(bus, 594, now + 0.22, 0.95, 0.1);
         break;
       case 'summon':
         this.noise(bus, now, 0.09, 0.07, 2100);
@@ -217,17 +240,32 @@ export class GameAudio {
         this.noise(bus, now, 0.23, 0.22, 530);
         break;
       case 'boss':
-        notes([38, 44, 41], 0.12, 0.48, 0.25, 'triangle');
-        this.noise(bus, now, 0.35, 0.28, 330);
+        notes([38, 44, 41], 0.1, 0.39, 0.2, 'triangle');
+        this.noise(bus, now, 0.26, 0.18, 330);
+        break;
+      case 'paper-tear':
+        this.noise(bus, now, 0.26, 0.26, 1850);
+        this.noise(bus, now + 0.075, 0.31, 0.18, 740);
+        this.tone(bus, 110, now + 0.06, 0.34, 0.26, 'sine', 0.022, 52);
+        break;
+      case 'page-turn':
+        this.noise(bus, now + 0.025, 0.33, 0.21, 1250);
+        this.noise(bus, now + 0.15, 0.20, 0.13, 2400);
         break;
       case 'clear':
         notes([62, 67, 69], 0.11, 0.33, 0.14, 'sine');
         break;
       case 'win':
-        notes([50, 57, 62, 66, 69, 74], 0.13, 0.63, 0.19, 'triangle');
+        [50, 57, 62, 66, 69, 74].forEach((pitch, index) => {
+          this.instrument(bus, 'brass', pitch, now + index * 0.12, 0.69, index > 1 ? 0.18 : 0.15);
+        });
+        [50, 57, 66, 69].forEach((pitch) => this.instrument(bus, 'strings', pitch, now + 0.57, 1.23, 0.096));
+        this.chime(bus, frequency(74), now + 0.59, 1.06, 0.17);
         break;
       case 'lose':
-        notes([62, 57, 53, 50], 0.17, 0.64, 0.15, 'triangle');
+        this.chime(bus, frequency(62), now, 1.04, 0.17);
+        this.chime(bus, frequency(57) * 0.993, now + 0.38, 1.05, 0.14);
+        this.chime(bus, frequency(49), now + 0.83, 1.16, 0.15);
         break;
     }
   }

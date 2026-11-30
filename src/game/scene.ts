@@ -7,7 +7,7 @@ import { ASSIGNMENT_URGENT_AGE, MIDTERM_AURA, pathLength, pointOnPath, snackProf
 import { boardLayout, orientPoint, type BoardLayout } from './layout';
 import { SNACK_SKILLS } from './snack-skills';
 
-type ViewEvent = Extract<BattleEvent, { type: 'ink' | 'shot' }>;
+type ViewEvent = Extract<BattleEvent, { type: 'ink' | 'shot' | 'splash' }>;
 interface BattleView {
   active(): boolean;
   speed(): number;
@@ -321,7 +321,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         if (battle.mode !== mode) this.accumulator = 0;
         for (const event of events) {
           if (event.type === 'snack-strike') this.snackHits.set(event.id, { to: event.to, at: this.motionTime });
-          else if (event.type === 'shot' || event.type === 'ink') this.particles.push({ event, time: 0 });
+          else if (event.type === 'shot' || event.type === 'ink' || event.type === 'splash') this.particles.push({ event, time: 0 });
         }
         if (events.length) view.events(events);
       }
@@ -473,14 +473,33 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
             ], true);
           } else if (event.kind === 'athletics') ink.fillStyle(color, 0.9).fillCircle(x, y, 4);
           else ink.fillStyle(color, 0.9).fillTriangle(x + 4 * dx, y + 4 * dy, x - 5 * dx - 3 * dy, y - 5 * dy + 3 * dx, x - 4 * dx + 3 * dy, y - 4 * dy - 3 * dx);
+        } else if (event.type === 'splash') {
+          const { x, y } = orientPoint(event.at, this.layout);
+          const radius = event.radius * (reducedMotion ? 0.7 : 1 - 0.75 * (1 - t) ** 2);
+          ink.fillStyle(event.color, (1 - t) * 0.19).fillCircle(x, y, radius);
+          ink.lineStyle(1.45, event.color, (1 - t) * 0.62).strokeCircle(x, y, radius);
+          if (!reducedMotion) {
+            for (let i = 0; i < 5; i++) {
+              const angle = i * 1.31 + 0.38;
+              ink.fillCircle(x + Math.cos(angle) * radius * 0.82, y + Math.sin(angle) * radius * 0.82, 2 + radius * (i % 2 ? 0.16 : 0.22));
+            }
+          }
         } else if (!reducedMotion) {
           const size = 5 + 12 * t;
           const { x, y } = orientPoint(event.at, this.layout);
           ink.lineStyle(1.4, event.color, (1 - t) * 0.8).strokeCircle(x, y, size * 0.72);
           for (let i = 0; i < 6; i++) {
             const angle = i * Math.PI / 3 + 0.35;
-            ink.lineBetween(x + Math.cos(angle) * size * 0.7, y + Math.sin(angle) * size * 0.7,
-              x + Math.cos(angle) * size * 1.25, y + Math.sin(angle) * size * 1.25);
+            const dx = Math.cos(angle);
+            const dy = Math.sin(angle);
+            if (event.paper) {
+              const px = x + dx * size * 1.25;
+              const py = y + dy * size * 1.25;
+              ink.fillStyle(0xf9efda, (1 - t) * 0.9).fillTriangle(px - 4, py + 2, px + 3, py + 5, px + dx * 4, py - 4);
+              ink.lineBetween(px - 4, py + 2, px + dx * 4, py - 4);
+            } else {
+              ink.lineBetween(x + dx * size * 0.7, y + dy * size * 0.7, x + dx * size * 1.25, y + dy * size * 1.25);
+            }
           }
         }
       }

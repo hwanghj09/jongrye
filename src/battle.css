@@ -77,6 +77,30 @@
 }
 #game-canvas { position: absolute; inset: 0; }
 #game-canvas canvas { display: block; width: 100% !important; height: 100% !important; }
+.boss-paper-tear {
+  --tear: 51% 0, 47% 12%, 53% 24%, 44% 38%, 50% 49%, 45% 61%, 54% 72%, 48% 87%, 53% 100%;
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+}
+.boss-paper-tear::before, .boss-paper-tear::after {
+  position: absolute; inset: 0; content: '';
+  background: linear-gradient(90deg, transparent 39%, #8d745739 50%, transparent 58%),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+    linear-gradient(var(--grid) 1px, transparent 1px), var(--sheet);
+  background-size: 100% 100%, 27px 27px, 27px 27px, 100% 100%;
+  animation-duration: 480ms; animation-timing-function: cubic-bezier(.16, .75, .21, 1); animation-fill-mode: both;
+}
+.boss-paper-tear::before { clip-path: polygon(0 0, var(--tear), 0 100%); animation-name: paper-tear-left; }
+.boss-paper-tear::after { clip-path: polygon(var(--tear), 100% 100%, 100% 0); animation-name: paper-tear-right; }
+@keyframes paper-tear-left {
+  0% { opacity: .88; transform: translateX(-1%); }
+  50% { opacity: .60; }
+  100% { opacity: 0; transform: translateX(-44%) rotate(-7deg); }
+}
+@keyframes paper-tear-right {
+  0% { opacity: .88; transform: translateX(1%); }
+  50% { opacity: .60; }
+  100% { opacity: 0; transform: translateX(44%) rotate(7deg); }
+}
 .board-slots { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .board-slot {
   position: absolute; top: var(--y); left: var(--x); width: clamp(28px, 4.3vw, 48px); aspect-ratio: 1;
@@ -102,6 +126,14 @@
 .board-slot.restricted::before { border-color: #a56069; background: #f1e5e2; }
 .board-slot.restricted .icon { visibility: hidden; }
 .board-slot.restricted::after { position: absolute; content: '×'; font-weight: 800; }
+.upgrade-ink {
+  position: absolute; inset: 2px; pointer-events: none; border: 3px solid #d6a632;
+  border-radius: 52% 43% 57% 46%; background: #edcb412f; animation: upgrade-mark 430ms ease-out both;
+}
+@keyframes upgrade-mark {
+  from { opacity: 0.9; transform: rotate(-9deg) scale(0.8); }
+  to { opacity: 0; transform: rotate(-9deg) scale(1.35); }
+}
 .board-slot.skill-target::before { inset: 2px; opacity: 1; border: 2px dashed #376c51; background: #a6d8b22e; }
 .snack-tools { position: absolute; z-index: 4; bottom: var(--snack-bottom); left: max(8px, env(safe-area-inset-left)); }
 .snack-tools .snack-toggle { min-height: 41px; gap: 6px; color: var(--deep-blue); font-size: 0.85rem; }

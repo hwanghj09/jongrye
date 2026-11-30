@@ -77,7 +77,8 @@ export type BattleEvent =
   | { type: 'shot'; slot: number; kind: StudentId; from: Point; to: Point }
   | { type: 'enemy-action'; id: number; kind: 'teacher' | 'scold' | 'exam' | 'finalExam'; from: Point; to?: Point }
   | { type: 'snack-strike'; id: number; kind: SnackId; from: Point; to: Point }
-  | { type: 'ink'; at: Point; color: number }
+  | { type: 'ink'; at: Point; color: number; paper?: true }
+  | { type: 'splash'; at: Point; color: number; radius: number }
   | { type: 'leak'; kind: EnemyId }
   | { type: 'boss'; phase: Enemy['phase'] }
   | { type: 'boss-warning' }
@@ -607,7 +608,7 @@ function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: Battl
   if (enemy.hp === 0) {
     battle.defeated++;
     battle.coins += classCoins(battle, ENEMIES[enemy.kind].reward);
-    events.push({ type: 'ink', at: pointOnPath(battle.chapter, enemy.distance), color: ENEMIES[enemy.kind].color });
+    events.push({ type: 'ink', at: pointOnPath(battle.chapter, enemy.distance), color: ENEMIES[enemy.kind].color, paper: true });
   } else if (isExam(enemy.kind)) {
     const ratio = enemy.hp / enemy.maxHp;
     const finale = isFinaleBoss(battle.chapter, battle.wave, enemy.kind);
@@ -667,6 +668,7 @@ function attack(battle: Battle, student: Student, power: number, sugar: boolean,
 
   if (kind === 'art' || kind === 'music') {
     const radius = kind === 'art' ? 63 : 53;
+    events.push({ type: 'splash', at: to, radius, color: STUDENTS[kind].color });
     const splash = Math.round(damage * (kind === 'art' ? 0.76 : 0.54));
     for (const other of battle.enemies) {
       if (other !== target && other.hp > 0 && within(to, pointOnPath(battle.chapter, other.distance), radius)) {
@@ -768,7 +770,7 @@ function triggerTraps(battle: Battle, seconds: number, events: BattleEvent[]) {
         damageEnemy(battle, enemy, trap.damage, events, trap.slot, 'prankMaster');
       }
     }
-    events.push({ type: 'ink', at, color: STUDENTS.prankMaster.color });
+    events.push({ type: 'splash', at, radius: PROMOTION_EFFECTS.trapRadius, color: STUDENTS.prankMaster.color });
     return false;
   });
 }

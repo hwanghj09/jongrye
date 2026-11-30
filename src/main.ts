@@ -228,11 +228,10 @@ class GameApp {
 
   private updateMusic() {
     const battle = this.battle;
-    if (battle?.mode === 'wave') {
-      this.audio.setMusic(battle.enemies.some((enemy) => isExam(enemy.kind)) ? 'boss' : 'battle', this.panel !== null);
-    } else {
-      this.audio.setMusic(battle ? 'ready' : 'title', this.panel !== null);
-    }
+    const boss = battle?.enemies.find((enemy) => enemy.hp > 0 && isExam(enemy.kind));
+    const track = !battle ? 'title' : battle.mode === 'ready' ? 'ready' : battle.mode !== 'wave' ? null
+      : boss?.kind === 'finalExam' ? 'finale' : boss ? 'midterm' : 'battle';
+    this.audio.setMusic(track, this.panel !== null);
   }
 
   private showPanel(kind: Panel, title: string, content: string, drawer = false) {
@@ -341,6 +340,7 @@ class GameApp {
       : (action === 'upgrade' ? upgrade : sell)(battle, this.inspected);
     if (!change) return;
     if (action === 'sell') this.inspected = null;
+    else this.hud?.flashUpgrade(this.inspected);
     this.audio.play(action === 'sell' ? 'click' : 'upgrade');
     this.persist();
     this.updateHud();
@@ -390,7 +390,8 @@ class GameApp {
             }
           }
           if (isExam(event.kind)) {
-            this.audio.play('boss');
+            this.audio.play('paper-tear');
+            this.hud?.showBossEntrance();
           }
           break;
         case 'shot':
@@ -398,6 +399,7 @@ class GameApp {
           break;
         case 'snack-strike':
         case 'ink':
+        case 'splash':
           this.audio.play('hit');
           break;
         case 'leak':
@@ -443,6 +445,7 @@ class GameApp {
       this.save.resume = victory ? (next === null ? null : { chapter: next, battle: null }) : { chapter: battle.chapter, battle: null };
     }
     this.persist();
+    if (victory) this.audio.play('page-turn');
     this.audio.play(victory ? 'win' : 'lose');
     const canAdvance = !this.replaying && next !== null && this.save.resume?.chapter === next;
     const lastClear = victory && next === null && !this.replaying;
@@ -459,6 +462,7 @@ class GameApp {
         <button type="button" class="button${canAdvance ? '' : ' primary'}" data-action="retry">다시 도전</button>
         ${canAdvance ? '<button type="button" class="button primary" data-action="next-chapter">다음 챕터</button>' : ''}
       </div>`);
+    if (victory) this.dialog.classList.add('victory-page');
   }
 
   private toggleCard(button: HTMLButtonElement, id: string) {
