@@ -32,6 +32,10 @@ export function availableCredits(stars: readonly number[], research: Research): 
   return Math.max(0, credits);
 }
 
+export function defenseStars(morale: number, maximum: number): number {
+  return morale <= 0 ? 0 : morale === maximum ? 3 : morale * 5 >= maximum * 3 ? 2 : 1;
+}
+
 export function maxMorale(research: Research): number {
   return MAX_MORALE + (research.morale ?? 0) * RESEARCH.morale.morale;
 }

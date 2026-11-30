@@ -3,7 +3,7 @@ import { GameAudio } from './audio';
 import { BASE_STUDENT_IDS, ENEMIES, enemyDefense, isExam, mapOfChapter, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type StudentId } from './data';
 import { chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, newBattle, passedMidterm, promote, sell, setTargetPriority, snackProfile, snackSkillUnavailable, startWave, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type VacationPlanId } from './game/battle';
 import { BattleHud, type SnackPanel } from './game/hud';
-import { availableCredits, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock, type ResearchId } from './game/research';
+import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
 import { canBind, defaultKeys, keyLabel, loadSave, parseSaveBackup, SHORTCUTS, writeSave, type Save, type Shortcut, type Volume } from './save';
 import { battlePage, catalog, chapterRecordStats, chapterSelect, coin, home, icon, researchPage, saveRestorePanel, settingsFields, settingsPage, stageStars, studentCodex } from './views';
@@ -459,7 +459,7 @@ class GameApp {
     const previousRatio = previousRecord ? previousRecord.morale / previousRecord.maxMorale : 0;
     const recordImproved = victory && (!previousRecord || moraleRatio > previousRatio
       || (moraleRatio === previousRatio && record.leaks < previousRecord.leaks));
-    const stars = victory ? (moraleRatio >= 0.9 ? 3 : moraleRatio >= 0.5 ? 2 : 1) : 0;
+    const stars = victory ? defenseStars(record.morale, record.maxMorale) : 0;
     const previousStars = this.save.stars[battle.chapter];
     const credits = Math.max(0, stars - previousStars);
     if (victory) this.save.stars[battle.chapter] = previousStars + credits;

@@ -3,7 +3,7 @@ import {
   STUDENTS, studentTexture, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
 import { BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, snackProfile, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
-import { availableCredits, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock } from './game/research';
+import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS } from './game/snack-skills';
 import { keyLabel, SHORTCUTS, shortcutIds, type ChapterRecord, type Options, type Save, type Shortcut, type Volume } from './save';
 
@@ -72,6 +72,11 @@ export function stageStars(count: number) {
   return `<span class="stage-stars" role="img" aria-label="별 ${count}개">${'★'.repeat(count)}<span class="empty-stars">${'☆'.repeat(3 - count)}</span></span>`;
 }
 
+function chapterStars(save: Save, chapter: number) {
+  const record = save.chapterRecords[chapter];
+  return record ? defenseStars(record.morale, record.maxMorale) : save.stars[chapter];
+}
+
 export function chapterRecordStats({ morale, maxMorale, leaks }: ChapterRecord) {
   return `<span class="record-stats"><span>정신력 ${morale}/${maxMorale}</span><span>통과 ${leaks}기</span></span>`;
 }
@@ -87,7 +92,7 @@ export function chapterSelect(save: Save) {
       <span class="stage-cell-top"><span>${index + 1}챕터</span>${locked ? icon('lock') : cleared ? icon('check') : icon('play')}</span>
       <strong>${title}</strong>
       <span class="stage-map">${mapOfChapter(index).name} · ${waves.length}스테이지</span>
-      <span class="stage-cell-bottom">${cleared ? stageStars(save.stars[index]) : ''}<span>${status}</span></span>
+      <span class="stage-cell-bottom">${stageStars(chapterStars(save, index))}<span>${status}</span></span>
       ${record ? `<span class="chapter-record"><b>최고 기록</b>${chapterRecordStats(record)}</span>` : ''}
     </button>`;
   }).join('');
@@ -286,7 +291,7 @@ export function settingsPage(options: Options, capture: Shortcut | null) {
 
 export function saveRestorePanel(current: Save, incoming: Save) {
   const details = (save: Save) => {
-    const stars = save.stars.reduce((total, rating) => total + rating, 0);
+    const stars = CHAPTERS.reduce((total, _, chapter) => total + chapterStars(save, chapter), 0);
     const resume = save.resume;
     const position = resume ? `이어하기 ${resume.chapter + 1}챕터 ${1 + (resume.battle?.wave ?? 0)}스테이지` : '이어하기 기록 없음';
     return `<dd>클리어 ${save.cleared} / ${CHAPTERS.length} · 별 ${stars}개 · 상점 코인 ${save.coins}개<br>${position}</dd>`;
