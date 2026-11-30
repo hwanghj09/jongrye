@@ -2,7 +2,7 @@ import {
   art, BASE_STUDENT_IDS, DAMAGE_LABELS, damageTypeOf, ENEMIES, ENEMY_IDS, enemyDefense, mapOfChapter, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, CHAPTERS,
   STUDENTS, studentTexture, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
-import { BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, snackProfile, studentStats, type Battle } from './game/battle';
+import { BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, snackProfile, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
 import { availableCredits, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS } from './game/snack-skills';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
@@ -283,10 +283,13 @@ export function battlePage(battle: Battle, options: Options) {
         </div>
         <div class="wave-preview" id="wave-preview"><span id="wave-names"></span><strong id="wave-notice" role="status"></strong></div>
         <div class="school-event" id="school-event" hidden><strong></strong><span></span></div>
-        <section class="lunch-box" id="lunch-box" aria-labelledby="lunch-title" hidden>
-          <div class="lunch-heading"><strong id="lunch-title">점심시간</strong><span id="lunch-status" role="status"></span></div>
-          <div class="lunch-choices" id="lunch-choices">
-            ${LUNCH_MENU_IDS.map((id) => `<button type="button" class="button lunch-option" data-action="choose-lunch" data-menu="${id}"><strong>${LUNCH_MENUS[id].name}</strong><small>${LUNCH_MENUS[id].effect}</small></button>`).join('')}
+        <section class="break-box" id="break-box" aria-labelledby="break-title" hidden>
+          <div class="break-heading"><strong id="break-title"></strong><span id="break-status" role="status"></span></div>
+          <div class="break-choices" id="lunch-choices" hidden>
+            ${LUNCH_MENU_IDS.map((id) => `<button type="button" class="button break-option" data-action="choose-lunch" data-menu="${id}"><strong>${LUNCH_MENUS[id].name}</strong><small>${LUNCH_MENUS[id].effect}</small></button>`).join('')}
+          </div>
+          <div class="break-choices vacation-choices" id="vacation-choices" hidden>
+            ${VACATION_PLAN_IDS.map((id) => `<button type="button" class="button break-option" data-action="choose-vacation" data-plan="${id}"><strong>${VACATION_PLANS[id].name}</strong><small>${VACATION_PLANS[id].effect}</small></button>`).join('')}
           </div>
         </section>
       </header>

@@ -1,5 +1,5 @@
 import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfChapter, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type EnemyId, type Point, type StudentId } from '../data';
-import { currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, snackSkillUnavailable, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, upgradeCost, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
+import { currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, promotionRequirement, sellValue, snackSkillUnavailable, studentKind, studentStats, SYNERGIES, synergyApplies, synergyBonus, synergyLinks, upgradeCost, VACATION_PLANS, waveIntel, type Battle, type PromotionProgress, type Student } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin } from '../views';
 import { screenPoint, type BoardLayout } from './layout';
@@ -58,10 +58,11 @@ export class BattleHud {
   private readonly eventBox: HTMLElement;
   private readonly eventName: HTMLElement;
   private readonly eventRule: HTMLElement;
-  private readonly lunchBox: HTMLElement;
-  private readonly lunchTitle: HTMLElement;
-  private readonly lunchStatus: HTMLElement;
+  private readonly breakBox: HTMLElement;
+  private readonly breakTitle: HTMLElement;
+  private readonly breakStatus: HTMLElement;
   private readonly lunchChoices: HTMLElement;
+  private readonly vacationChoices: HTMLElement;
   private readonly snackToggle: HTMLButtonElement;
   private readonly snackLabel: HTMLElement;
   private readonly snackCount: HTMLElement;
@@ -99,10 +100,11 @@ export class BattleHud {
     this.eventBox = find('#school-event');
     this.eventName = find('#school-event strong');
     this.eventRule = find('#school-event span');
-    this.lunchBox = find('#lunch-box');
-    this.lunchTitle = find('#lunch-title');
-    this.lunchStatus = find('#lunch-status');
+    this.breakBox = find('#break-box');
+    this.breakTitle = find('#break-title');
+    this.breakStatus = find('#break-status');
     this.lunchChoices = find('#lunch-choices');
+    this.vacationChoices = find('#vacation-choices');
     this.snackToggle = find('#snack-toggle');
     this.snackLabel = find('#snack-toggle-label');
     this.snackCount = find('#snack-count');
@@ -237,14 +239,20 @@ export class BattleHud {
     const lunch = battle.mode === 'ready' && Boolean(battle.lunch);
     const menu = battle.lunch?.menu;
     const lunchEffect = battle.mode === 'wave' && (menu === 'chicken' || menu === 'curry' || menu === 'milk');
-    this.lunchBox.hidden = !lunch && !lunchEffect;
-    this.lunchChoices.hidden = !lunch || Boolean(menu);
-    if (!this.lunchBox.hidden) {
-      const title = lunch ? '점심시간' : '급식 효과';
-      const status = menu ? `${LUNCH_MENUS[menu].name} · ${LUNCH_MENUS[menu].effect}`
+    const plan = battle.vacation;
+    const vacation = isVacationStage(battle.chapter, battle.wave)
+      && (battle.mode === 'ready' || (battle.mode === 'wave' && plan === 'rest'));
+    this.breakBox.hidden = !lunch && !lunchEffect && !vacation;
+    this.lunchChoices.hidden = vacation || !lunch || Boolean(menu);
+    this.vacationChoices.hidden = !vacation || battle.mode !== 'ready' || Boolean(plan);
+    if (!this.breakBox.hidden) {
+      const title = vacation ? '여름방학' : lunch ? '점심시간' : '급식 효과';
+      const lunchStatus = menu ? `${LUNCH_MENUS[menu].name} · ${LUNCH_MENUS[menu].effect}`
         : `정신력 +${LUNCH_BONUS.morale} · 코인 +${LUNCH_BONUS.coins} · 메뉴 선택`;
-      if (this.lunchTitle.textContent !== title) this.lunchTitle.textContent = title;
-      if (this.lunchStatus.textContent !== status) this.lunchStatus.textContent = status;
+      const vacationStatus = plan ? `${VACATION_PLANS[plan].name} · ${VACATION_PLANS[plan].effect}` : '방학 계획 하나를 선택하세요.';
+      const status = vacation ? vacationStatus : lunchStatus;
+      if (this.breakTitle.textContent !== title) this.breakTitle.textContent = title;
+      if (this.breakStatus.textContent !== status) this.breakStatus.textContent = status;
     }
     const pauseCode = keyLabel(controls.options.keys.pause);
     this.pauseKey.textContent = pauseCode;

@@ -2,7 +2,7 @@ import {
   BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, isFinaleBoss, LEGACY_MISSIONS, MAP_HEIGHT, MAP_WIDTH, mapOfChapter, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
   SNACK_IDS, CHAPTERS, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
 } from './data';
-import { currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
+import { currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, isVacationStage, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, snackProfile, studentKind, VACATION_PLAN_IDS, type Battle, type Enemy, type SnackSoldier, type Student, type Trap } from './game/battle';
 import { SCHOOL_EVENTS } from './game/school-events';
 import { maxMorale, RESEARCH, RESEARCH_IDS, researchUnlock, type Research } from './game/research';
 import { newSnackSkills, SNACK_SKILL_IDS, SNACK_SKILLS, SNACK_SUPPLY, TIMED_SNACK_SKILLS } from './game/snack-skills';
@@ -177,6 +177,7 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
 
   const savedLunch = object(battle.lunch);
   const lunch = savedLunch && (validId(savedLunch.menu, LUNCH_MENU_IDS) ? { menu: savedLunch.menu } : {});
+  const vacation = isVacationStage(chapter, wave) && validId(battle.vacation, VACATION_PLAN_IDS) ? battle.vacation : undefined;
   const limit = preparationSeconds(chapter, wave, Boolean(lunch));
   const preparation = battle.mode === 'ready' ? (number(battle.preparation, 0, limit) ? battle.preparation : limit) : 0;
   const students = battle.students.map(({ slot, kind, level, cooldown, stunned, specialization, snackCursor }) => ({
@@ -208,7 +209,7 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
     return phase === enemy.phase ? enemy : { ...enemy, phase, ability: FINAL_EXAM_TRANSITION };
   });
   const restored: Battle = {
-    chapter, wave, preparation, lunch, research, snacks: parseSnacks(battle.snacks, slots), students, soldiers, traps, nextSoldier, enemies, loss: null,
+    chapter, wave, preparation, lunch, vacation, research, snacks: parseSnacks(battle.snacks, slots), students, soldiers, traps, nextSoldier, enemies, loss: null,
     mode: battle.mode, hp: battle.hp, coins: battle.coins, spawnIndex: battle.spawnIndex, spawnTime: battle.spawnTime,
     nextEnemy: battle.nextEnemy, defeated: battle.defeated, leaks: battle.leaks,
   };

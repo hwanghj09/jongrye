@@ -59,6 +59,7 @@ export interface Battle {
   spawnTime: number;
   preparation: number;
   lunch?: { menu?: LunchMenuId };
+  vacation?: VacationPlanId;
   research: Research;
   snacks: SnackSkills;
   nextEnemy: number;
@@ -115,6 +116,14 @@ export const LUNCH_MENUS = {
 } as const;
 export type LunchMenuId = keyof typeof LUNCH_MENUS;
 export const LUNCH_MENU_IDS = Object.keys(LUNCH_MENUS) as LunchMenuId[];
+export const VACATION_SECONDS = 24;
+export const VACATION_PLANS = {
+  homework: { name: '방학 숙제', effect: '전투 코인 +90', coins: 90 },
+  picnic: { name: '간식 나들이', effect: '간식 +3', snacks: 3 },
+  rest: { name: '푹 쉬기', effect: '1스테이지 정신력 손실 절반', moraleDamage: 0.5 },
+} as const;
+export type VacationPlanId = keyof typeof VACATION_PLANS;
+export const VACATION_PLAN_IDS = Object.keys(VACATION_PLANS) as VacationPlanId[];
 export const ASSIGNMENT_URGENT_AGE = 10;
 const SCHEDULE_PATTERN = { first: 3.4, interval: 6.2, warning: 1.2, nextDelay: 0.15 } as const;
 export const PROMOTION_EFFECTS = {
@@ -175,9 +184,14 @@ function within(from: Point, to: Point, range: number): boolean {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2 <= range ** 2;
 }
 
+export function isVacationStage(chapter: number, wave: number): boolean {
+  return wave === 0 && Boolean(CHAPTERS[chapter].vacation);
+}
+
 export function preparationSeconds(chapter: number, wave: number, lunch = false): number {
-  return wave === 0 ? 18 : lunch ? LUNCH_BONUS.seconds
-    : CHAPTERS[chapter].waves[wave].schoolEvent === 'examSeason' ? SCHOOL_EVENTS.examSeason.breakSeconds : 8;
+  if (wave === 0) return isVacationStage(chapter, wave) ? VACATION_SECONDS : 18;
+  if (lunch) return LUNCH_BONUS.seconds;
+  return CHAPTERS[chapter].waves[wave].schoolEvent === 'examSeason' ? SCHOOL_EVENTS.examSeason.breakSeconds : 8;
 }
 
 export function chooseLunch(battle: Battle, menu: LunchMenuId): boolean {
@@ -186,6 +200,15 @@ export function chooseLunch(battle: Battle, menu: LunchMenuId): boolean {
   battle.lunch.menu = menu;
   if (menu === 'porkCutlet') battle.coins += LUNCH_MENUS.porkCutlet.coins;
   if (menu === 'iceCream') battle.hp = Math.min(maxMorale(battle.research), battle.hp + LUNCH_MENUS.iceCream.morale);
+  return true;
+}
+
+export function chooseVacation(battle: Battle, plan: VacationPlanId): boolean {
+  if (battle.mode !== 'ready' || !isVacationStage(battle.chapter, battle.wave) || battle.vacation
+    || !VACATION_PLAN_IDS.includes(plan)) return false;
+  battle.vacation = plan;
+  if (plan === 'homework') battle.coins += VACATION_PLANS.homework.coins;
+  if (plan === 'picnic') battle.snacks.count = Math.min(SNACK_SUPPLY.capacity, battle.snacks.count + VACATION_PLANS.picnic.snacks);
   return true;
 }
 
@@ -830,11 +853,14 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       if (enemy.mark.remaining <= 0) delete enemy.mark;
     }
     if (enemy.distance >= length) {
-      battle.hp = Math.max(0, battle.hp - ENEMIES[enemy.kind].damage);
+      const boss = isExam(enemy.kind);
+      const damage = ENEMIES[enemy.kind].damage;
+      const rested = battle.vacation === 'rest' && !boss;
+      battle.hp = Math.max(0, battle.hp - (rested ? Math.ceil(damage * VACATION_PLANS.rest.moraleDamage) : damage));
       battle.leaks++;
       events.push({ type: 'leak', kind: enemy.kind });
-      if (battle.hp === 0 || isExam(enemy.kind)) {
-        battle.loss = isExam(enemy.kind) ? 'boss' : 'morale';
+      if (battle.hp === 0 || boss) {
+        battle.loss = boss ? 'boss' : 'morale';
         battle.mode = 'defeat';
         events.push({ type: 'finish', victory: false });
         return events;
@@ -901,6 +927,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       battle.hp = Math.min(moraleCap, battle.hp + 5);
       for (const student of battle.students) student.stunned = 0;
       battle.wave += 1;
+      delete battle.vacation;
       const vendor = battle.students.some((unit) => snackProfile(studentKind(unit)));
       const researchBonus = battle.wave % 3 === 0 ? battle.research.supply ?? 0 : 0;
       const snackReward = SNACK_SUPPLY.stage + (vendor ? SNACK_SUPPLY.vendor : 0)

@@ -242,13 +242,14 @@ interface Chapter {
   title: string;
   story: string;
   map: keyof typeof MAPS;
+  vacation?: boolean;
   startingCoins: number;
   reward: number;
   waves: readonly ChapterWave[];
 }
 
-export const CHAPTERS: readonly Chapter[] = CAMPAIGN_STEPS.map(({ title, story, map, rounds }) => {
-  const waves = rounds.flatMap(([missionNumber, periods]) => {
+export const CHAPTERS: readonly Chapter[] = CAMPAIGN_STEPS.map((step) => {
+  const waves = step.rounds.flatMap(([missionNumber, periods]) => {
     const mission = LEGACY_MISSIONS[missionNumber - 1];
     return periods.map((period) => ({
       ...mission.waves[period - 1], enemyHealth: mission.enemyHealth, schoolEvent: mission.schoolEvent,
@@ -257,7 +258,8 @@ export const CHAPTERS: readonly Chapter[] = CAMPAIGN_STEPS.map(({ title, story, 
     }));
   });
   return {
-    title, story, map, waves,
+    title: step.title, story: step.story, map: step.map, waves,
+    vacation: 'vacation' in step && step.vacation,
     startingCoins: LEGACY_MISSIONS[waves[0].legacyMission].startingCoins,
     reward: LEGACY_MISSIONS[waves[waves.length - 1].legacyMission].reward,
   };

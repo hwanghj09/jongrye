@@ -1,7 +1,7 @@
 import './styles.css';
 import { GameAudio } from './audio';
 import { BASE_STUDENT_IDS, ENEMIES, enemyDefense, isExam, mapOfChapter, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type StudentId } from './data';
-import { chooseLunch, deploy, deploymentSlotAllowed, newBattle, passedMidterm, promote, sell, snackProfile, snackSkillUnavailable, startWave, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId } from './game/battle';
+import { chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, newBattle, passedMidterm, promote, sell, snackProfile, snackSkillUnavailable, startWave, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type VacationPlanId } from './game/battle';
 import { BattleHud, type SnackPanel } from './game/hud';
 import { availableCredits, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
@@ -702,8 +702,11 @@ class GameApp {
           }
         }
         break;
-      case 'choose-lunch':
-        if (this.battle && !this.panel && chooseLunch(this.battle, button.dataset.menu as LunchMenuId)) {
+      case 'choose-lunch': case 'choose-vacation':
+        if (this.battle && !this.panel) {
+          const chosen = action === 'choose-lunch' ? chooseLunch(this.battle, button.dataset.menu as LunchMenuId)
+            : chooseVacation(this.battle, button.dataset.plan as VacationPlanId);
+          if (!chosen) break;
           this.audio.play('click');
           this.persist();
           this.updateHud();
