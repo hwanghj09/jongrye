@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import {
-  art, ENEMIES, ENEMY_IDS, isExam, mapOfChapter, mapPaths, MAP_WIDTH, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, SNACK_IDS, CHAPTERS,
+  art, ENEMIES, ENEMY_IDS, enemyDefense, isExam, mapOfChapter, mapPaths, MAP_WIDTH, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, SNACK_IDS, CHAPTERS,
   STUDENT_IDS, STUDENTS, studentTexture, type Point,
 } from '../data';
 import { ASSIGNMENT_URGENT_AGE, breadGuardPoint, breadGuardStats, MIDTERM_AURA, pointOnPath, routePoint, snackProfile, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent } from './battle';
@@ -525,6 +525,11 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         const bob = reducedMotion ? 0 : Math.sin(this.motionTime * (boss ? 7 : 12) + enemy.id) * (boss ? 2 : 1.7);
         token.setPosition(x, y - 6 + bob);
         if (enemy.shield) rings.lineStyle(1.8, 0xa64d61, 0.78).strokeEllipse(x, y - 3, size * 0.74, size * 0.88);
+        if (enemy.kind === 'filmFolder') {
+          const { magicResistance } = enemyDefense(enemy.kind, enemy.hp / enemy.maxHp);
+          rings.lineStyle(2, magicResistance ? 0x684480 : 0x784730, 0.9).strokeEllipse(x, y + 15, 43, 17);
+          if (magicResistance) rings.strokeEllipse(x, y + 15, 52, 24);
+        }
         if (enemy.slow > 0 || enemy.stopped || battle.snacks.active.extendedBreak || (!boss && battle.snacks.active.broadcast)) {
           rings.lineStyle(1.65, blue, 0.44).strokeEllipse(x, y + 12, 35, 13);
         }

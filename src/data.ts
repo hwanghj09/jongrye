@@ -41,6 +41,7 @@ export const ENEMIES = {
   answerScrap: { name: '답안지 조각', damage: 3, hp: 34, speed: 86, reward: 3, role: '분리', trait: '답안지 뭉치가 흩어진 자리에 나타납니다. 빠르게 방어선으로 향합니다.', color: 0xb16050 },
   exam: { name: '중간고사', damage: 38, hp: 2700, speed: 26, reward: 100, role: '보스', trait: '교과서와 수행평가를 소환합니다. 2페이즈는 주변 적을 가속하고 범위 안의 무작위 학생을 봉인합니다. 3페이즈는 소환과 봉인이 강화됩니다.', color: 0x8e2e2f },
   armored: { name: '중장갑 선생님', damage: 16, hp: 427, speed: 44, reward: 32, armor: 11, role: '중장갑', trait: '두꺼운 교과서로 공격을 막아 매 타격의 피해를 최대 11 줄입니다.', color: 0x9d4341 },
+  filmFolder: { name: '투명 파일', damage: 14, hp: 285, speed: 48, reward: 29, armor: 14, filmThreshold: 0.5, filmResistance: 0.45, role: '방어 전환', trait: '체력이 절반 이하가 되면 방어력이 사라지고 마법 저항이 생깁니다. 일반 공격과 마법 공격을 섞어 배치하세요.', color: 0x9e5149 },
   scold: { name: '잔소리 선생님', damage: 22, hp: 730, speed: 41, reward: 52, radius: 136, attackRate: 0.68, magicResistance: 0.2, role: '지원형', trait: '붉은 원 안에서 학생의 공격이 느려집니다. 전진하면서 교과서를 소환합니다.', color: 0x923239 },
   brash: { name: '젊꼰 선생님', damage: 14, hp: 248, speed: 59, reward: 35, radius: 126, speedMultiplier: 1.2, armorBonus: 4, role: '지원형', trait: '주변 일반 적의 이동 속도를 20%, 방어력을 4 높입니다. 효과는 한 번 적용됩니다.', color: 0xa2483d },
   record: { name: '생기부', damage: 18, hp: 363, speed: 47, reward: 46, radius: 145, shield: 52, healing: 0.08, role: '지원형', trait: '주변 일반 적의 체력을 회복시키고 보호막을 씌웁니다. 주기적으로 대상을 바꿉니다.', color: 0x994052 },
@@ -59,7 +60,10 @@ export function damageTypeOf(kind: StudentId): DamageType {
   return magicAttackers.has(kind) ? 'magic' : 'physical';
 }
 
-export function enemyDefense(kind: EnemyId) {
+export function enemyDefense(kind: EnemyId, healthRatio = 1) {
+  if (kind === 'filmFolder' && healthRatio <= ENEMIES.filmFolder.filmThreshold) {
+    return { armor: 0, magicResistance: ENEMIES.filmFolder.filmResistance };
+  }
   const enemy = ENEMIES[kind];
   return {
     armor: 'armor' in enemy ? enemy.armor : 0,

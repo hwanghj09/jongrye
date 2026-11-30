@@ -412,11 +412,12 @@ class GameApp {
           if (!this.save.seen.includes(event.kind)) {
             this.save.seen.push(event.kind);
             discovery = true;
+            const { name, trait } = ENEMIES[event.kind];
             const { armor, magicResistance } = enemyDefense(event.kind);
-            if (armor || magicResistance) {
-              this.notify(`${ENEMIES[event.kind].name} 등장 · 방어력 ${armor} · 마법 저항 ${Math.round(magicResistance * 100)}%`);
-            } else if (event.kind === 'brash' || event.kind === 'record' || event.kind === 'schedule' || event.kind === 'answerStack') {
-              this.notify(`${ENEMIES[event.kind].name} 등장 · ${ENEMIES[event.kind].trait}`);
+            if (event.kind === 'brash' || event.kind === 'record' || event.kind === 'schedule' || event.kind === 'answerStack' || event.kind === 'filmFolder') {
+              this.notify(`${name} 등장 · ${trait}`);
+            } else if (armor || magicResistance) {
+              this.notify(`${name} 등장 · 방어력 ${armor} · 마법 저항 ${Math.round(magicResistance * 100)}%`);
             }
           }
           if (isExam(event.kind)) {

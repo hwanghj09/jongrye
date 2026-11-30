@@ -109,26 +109,28 @@ export const CAMPAIGN_STEPS = [
     story: '과학실의 실험 보고서에서 모의고사 시험지가 솟아올랐다. 실험대 사이를 지켜 다음 구역으로 가는 단서를 찾는다.',
     rounds: [[13, [1, 2, 4, 7]], [14, [1, 4]], [15, [7]], [16, [1, 7]], [17, [5]], [18, [6]], [19, [5]], [20, [6, 7]]],
     startingCoins: 1_020, spawnSpacing: { 1: 1.15 },
+    enemySwaps: { 2: ['armored', 'filmFolder', 2], 6: ['armored', 'filmFolder', 2] },
   },
   {
     title: '기록되는 모든 순간', map: 'computerLab', vacation: true,
     story: '모의고사가 끝나고 여름방학이 왔다. 새 학기를 준비한 뒤 컴퓨터실에서 다른 학생들과 다시 연락해야 한다.',
     rounds: [[21, [1, 2, 3, 7]], [22, [4, 6]], [23, [2, 7]], [24, [1, 7]], [25, [1, 2, 6]], [26, [6]]],
     lateEnemyHealth: 1.18,
+    enemySwaps: { 7: ['armored', 'filmFolder', 2] },
   },
   {
     title: '무너진 시간표', map: 'field',
     story: '떨어진 시간표를 따라 여러 적이 운동장으로 몰려왔다. 트랙을 건너는 동안 시험장으로 향하는 길을 지킨다.',
     rounds: [[27, [1, 3]], [28, [1, 7]], [29, [3]], [30, [1, 4, 7]], [31, [6]], [32, [6, 7]], [33, [3]], [34, [5, 7]]],
     startingCoins: 1_350, spawnSpacing: { 1: 1.12, 4: 1.5 }, lateEnemyHealth: 1.18,
-    enemySwaps: { 2: ['book', 'answerStack', 2] },
+    enemySwaps: { 2: ['book', 'answerStack', 2], 9: ['armored', 'filmFolder', 2] },
   },
   {
     title: '최후의 종례', map: 'examHall',
     story: '공책에 그려 놓은 모든 방어선이 시험장으로 이어졌다. 마지막 시험지를 막으면 한 학기를 끝내는 종이 울린다.',
     rounds: [[35, [2, 6]], [36, [4, 7]], [37, [5]], [38, [3, 7]], [39, [4, 7]], [40, [1, 3, 5, 6, 7]]],
     startingCoins: 1_410, spawnSpacing: { 2: 1.3, 14: 1.18 }, lateEnemyHealth: 1.16,
-    enemySwaps: { 3: ['book', 'answerStack', 3] },
+    enemySwaps: { 3: ['book', 'answerStack', 3], 7: ['armored', 'filmFolder', 3], 13: ['armored', 'filmFolder', 2] },
   },
 ] as const;
 

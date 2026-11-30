@@ -714,7 +714,7 @@ function classCoins(battle: Battle, amount: number): number {
 }
 
 function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: BattleEvent[], slot: number, attacker: StudentId) {
-  const defense = enemyDefense(enemy.kind);
+  const defense = enemyDefense(enemy.kind, enemy.hp / enemy.maxHp);
   const type = damageTypeOf(attacker);
   const reinforced = type === 'physical' && !isExam(enemy.kind) && battle.enemies.some((ally) =>
     ally !== enemy && ally.kind === 'brash' && ally.hp > 0 && within(routePoint(battle.chapter, ally),

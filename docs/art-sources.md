@@ -11,7 +11,7 @@
 
 ### 학교용품과 답안지
 
-내장 ImageGen으로 적 토큰을 만들고 투명 셀을 분리해 게임용 WebP로 저장했다. [답안지 뭉치](../public/art/answerStack.webp) · [답안지 조각](../public/art/answerScrap.webp)
+내장 ImageGen으로 적 토큰을 만들고 투명 셀을 분리해 게임용 WebP로 저장했다. [답안지 뭉치](../public/art/answerStack.webp) · [답안지 조각](../public/art/answerScrap.webp) · [투명 파일](../public/art/filmFolder.webp)
 
 Create a single 2x2 atlas of original enemy sprites for a Korean school-themed tower defense game. Transparent background, four isolated designs centered one per equally sized square quadrant. Every design stays in the central 68% of its cell with a lot of transparent padding. No divider or labels. Match hand-drawn notebook tokens: warm off-white paper fill, dark oxblood and dusty red ballpoint outlines, sparse neat cross-hatching, overhead three-quarter view, readable bold silhouette at 40px, optional tiny charcoal eyes, no photorealism or heavy shadows. Upper left: a bulky stack of graded answer sheets held together by bent paper bands, test marks and torn corners, slight snarling doodle. Upper right: a much simpler small triangular torn answer sheet sprite, jaunty sharp silhouette and a couple of red check marks. Lower left: a rectangular pale red translucent plastic school folder folded over paper, visible clear surface and two red tabs, distinct from a book, alive with a small dark rectangular face. Lower right: a rectangular wood-and-felt chalkboard eraser with clear striped felt ridges and a couple of subtle dusty chalk strokes attached inside its silhouette. No text, typography, numbers, faces of real people, walls, weapons, frames, or solid background. Output an alpha-transparent square sprite sheet.
 

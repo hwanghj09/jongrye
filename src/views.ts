@@ -226,6 +226,7 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
     const stats = shop ? studentStats({ kind: id as StudentId, level: base && !baseTower ? MAX_UNIT_LEVEL : 1 }) : undefined;
     const secondary = stats?.range ?? ENEMIES[id as EnemyId].hp;
     const defense = shop ? null : enemyDefense(id as EnemyId);
+    const filmDefense = id === 'filmFolder' ? enemyDefense(id, ENEMIES.filmFolder.filmThreshold) : null;
     const unlocked = shop ? studentUnlocked(id as StudentId, save.unlocked) : save.seen.includes(id as EnemyId);
     const available = baseTower || unlocked;
     const status = unlocked ? (shop ? '보유' : '발견') : baseTower ? '배치 가능' : '잠김';
@@ -237,8 +238,8 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
     return catalogCard({ id, name: data.name, status, available, role: shop ? data.role : undefined, footer, stats: `
       <span><small>데미지</small><strong>${(stats?.damage ?? data.damage).toLocaleString('ko-KR')}</strong></span>
       <span><small>${shop ? '사거리' : 'HP'}</small><strong>${secondary.toLocaleString('ko-KR')}</strong></span>
-      ${defense ? `<span><small>방어력</small><strong>${defense.armor}</strong></span>
-      <span><small>마법 저항</small><strong>${Math.round(defense.magicResistance * 100)}%</strong></span>` : ''}
+      ${defense ? `<span><small>방어력</small><strong>${defense.armor}${filmDefense ? ` → ${filmDefense.armor}` : ''}</strong></span>
+      <span><small>마법 저항</small><strong>${Math.round(defense.magicResistance * 100)}%${filmDefense ? ` → ${Math.round(filmDefense.magicResistance * 100)}%` : ''}</strong></span>` : ''}
       <span class="card-trait"><small>특징</small>${data.trait}</span>
     ` }, flipped);
   }).join('');
