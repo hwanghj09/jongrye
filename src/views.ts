@@ -5,7 +5,7 @@ import {
 import { BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, snackProfile, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
 import { availableCredits, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS } from './game/snack-skills';
-import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
+import { keyLabel, SHORTCUTS, shortcutIds, type ChapterRecord, type Options, type Save, type Shortcut, type Volume } from './save';
 
 const paths = {
   bell: '<path d="M5 16h14l-2-3V9a5 5 0 0 0-10 0v4zM10 20h4M12 2v2"/>',
@@ -72,17 +72,23 @@ export function stageStars(count: number) {
   return `<span class="stage-stars" role="img" aria-label="별 ${count}개">${'★'.repeat(count)}<span class="empty-stars">${'☆'.repeat(3 - count)}</span></span>`;
 }
 
+export function chapterRecordStats({ morale, maxMorale, leaks }: ChapterRecord) {
+  return `<span class="record-stats"><span>정신력 ${morale}/${maxMorale}</span><span>통과 ${leaks}기</span></span>`;
+}
+
 export function chapterSelect(save: Save) {
   const chapters = CHAPTERS.map(({ title, waves }, index) => {
     const cleared = index < save.cleared;
     const locked = index > save.cleared;
     const resume = save.resume?.chapter === index ? save.resume.battle : null;
+    const record = save.chapterRecords[index];
     const status = locked ? '잠김' : resume ? `${resume.wave + 1}스테이지 이어하기` : cleared ? '재도전' : '시작';
     return `<button type="button" class="stage-cell${cleared ? ' is-cleared' : ''}" data-action="select-chapter" data-chapter="${index}"${locked ? ' disabled' : ''}>
       <span class="stage-cell-top"><span>${index + 1}챕터</span>${locked ? icon('lock') : cleared ? icon('check') : icon('play')}</span>
       <strong>${title}</strong>
       <span class="stage-map">${mapOfChapter(index).name} · ${waves.length}스테이지</span>
       <span class="stage-cell-bottom">${cleared ? stageStars(save.stars[index]) : ''}<span>${status}</span></span>
+      ${record ? `<span class="chapter-record"><b>최고 기록</b>${chapterRecordStats(record)}</span>` : ''}
     </button>`;
   }).join('');
   return `<main class="page stages-page">

@@ -6,7 +6,7 @@ import { BattleHud, type SnackPanel } from './game/hud';
 import { availableCredits, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
 import { canBind, defaultKeys, keyLabel, loadSave, parseSaveBackup, SHORTCUTS, writeSave, type Save, type Shortcut, type Volume } from './save';
-import { battlePage, catalog, chapterSelect, coin, home, icon, researchPage, saveRestorePanel, settingsFields, settingsPage, stageStars, studentCodex } from './views';
+import { battlePage, catalog, chapterRecordStats, chapterSelect, coin, home, icon, researchPage, saveRestorePanel, settingsFields, settingsPage, stageStars, studentCodex } from './views';
 
 type Screen = 'home' | 'chapters' | 'shop' | 'codex' | 'student-codex' | 'research' | 'settings' | 'battle';
 type Panel = 'pause' | 'settings' | 'restart' | 'result' | 'chapter' | 'restore';
@@ -437,11 +437,17 @@ class GameApp {
     const battle = this.battle!;
     const chapter = CHAPTERS[battle.chapter];
     const next = victory && battle.chapter + 1 < CHAPTERS.length ? battle.chapter + 1 : null;
-    const moraleRatio = battle.hp / maxMorale(battle.research);
+    const record = { morale: battle.hp, maxMorale: maxMorale(battle.research), leaks: battle.leaks };
+    const moraleRatio = record.morale / record.maxMorale;
+    const previousRecord = this.save.chapterRecords[battle.chapter];
+    const previousRatio = previousRecord ? previousRecord.morale / previousRecord.maxMorale : 0;
+    const recordImproved = victory && (!previousRecord || moraleRatio > previousRatio
+      || (moraleRatio === previousRatio && record.leaks < previousRecord.leaks));
     const stars = victory ? (moraleRatio >= 0.9 ? 3 : moraleRatio >= 0.5 ? 2 : 1) : 0;
     const previousStars = this.save.stars[battle.chapter];
     const credits = Math.max(0, stars - previousStars);
     if (victory) this.save.stars[battle.chapter] = previousStars + credits;
+    if (recordImproved) this.save.chapterRecords[battle.chapter] = record;
     let reward = 0;
     if (!this.replaying) {
       if (victory && this.save.cleared <= battle.chapter) {
@@ -461,7 +467,8 @@ class GameApp {
       ? (lastClear ? '모든 챕터를 완료했습니다.' : `${chapter.title} 완료`)
       : battle.loss === 'boss' ? '시험지가 방어선을 통과했습니다.' : '정신력을 모두 잃었습니다.';
     this.showPanel('result', title, `<p class="panel-note">${note}</p>
-      ${victory ? `<p class="result-stars">${stageStars(stars)}</p>` : ''}
+      ${victory ? `<p class="result-stars">${stageStars(stars)}</p>
+        <div class="result-record"><strong>${recordImproved ? '개인 최고 기록' : '이번 방어 기록'}</strong>${chapterRecordStats(record)}</div>` : ''}
       ${reward > 0 ? `<p class="result-reward">${coin()} 상점 코인 <strong>+${reward}</strong></p>` : ''}
       ${credits > 0 ? `<p class="result-reward">학점 <strong>+${credits}</strong></p>` : ''}
       <div class="panel-actions">

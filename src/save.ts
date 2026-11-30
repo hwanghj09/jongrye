@@ -18,6 +18,12 @@ export type Shortcut = keyof typeof SHORTCUTS;
 export type Volume = 'master' | 'music' | 'effects';
 export type Options = Record<Volume, number> & { muted: boolean; keys: Record<Shortcut, string> };
 
+export interface ChapterRecord {
+  morale: number;
+  maxMorale: number;
+  leaks: number;
+}
+
 export interface Save {
   version: 2;
   coins: number;
@@ -25,6 +31,7 @@ export interface Save {
   seen: EnemyId[];
   cleared: number;
   stars: number[];
+  chapterRecords: (ChapterRecord | null)[];
   midtermCleared: boolean;
   research: Research;
   resume: { chapter: number; battle: Battle | null } | null;
@@ -53,7 +60,7 @@ export function canBind(code: string): boolean {
 function blank(): Save {
   return {
     version: 2, coins: STARTING_COINS, unlocked: BASE_STUDENT_IDS.filter((kind) => studentUnlocked(kind, [])), seen: [],
-    cleared: 0, stars: CHAPTERS.map(() => 0), midtermCleared: false, research: {}, resume: null,
+    cleared: 0, stars: CHAPTERS.map(() => 0), chapterRecords: CHAPTERS.map(() => null), midtermCleared: false, research: {}, resume: null,
     options: { master: 85, music: 62, effects: 78, muted: false, keys: defaultKeys() },
   };
 }
@@ -69,6 +76,13 @@ function number(value: unknown, min: number, max: number): value is number {
 
 function integer(value: unknown, min: number, max: number): value is number {
   return number(value, min, max) && Number.isInteger(value);
+}
+
+function parseChapterRecord(value: unknown): ChapterRecord | null {
+  const record = object(value);
+  if (!record || !integer(record.maxMorale, 1, 10_000) || !integer(record.morale, 1, record.maxMorale)
+    || !integer(record.leaks, 0, 10_000)) return null;
+  return { morale: record.morale, maxMorale: record.maxMorale, leaks: record.leaks };
 }
 
 function validId<T extends string>(value: unknown, list: readonly T[]): value is T {
@@ -245,9 +259,11 @@ function decodeSave(source: Record<string, unknown> | undefined): Save | null {
   result.cleared = legacy ? CHAPTERS.filter((chapter) => chapter.waves.at(-1)!.legacyMission < recordedClears).length : recordedClears;
   result.midtermCleared = legacy ? recordedClears >= 3 : source.midtermCleared === true;
   const stars = Array.isArray(source.stars) ? source.stars : [];
-  for (let stage = 0; stage < result.cleared; stage++) {
-    const rating = stars[legacy ? CHAPTERS[stage].waves.at(-1)!.legacyMission : stage];
-    result.stars[stage] = integer(rating, 1, 3) ? rating : 1;
+  const records = !legacy && Array.isArray(source.chapterRecords) ? source.chapterRecords : [];
+  for (let chapter = 0; chapter < result.cleared; chapter++) {
+    const rating = stars[legacy ? CHAPTERS[chapter].waves.at(-1)!.legacyMission : chapter];
+    result.stars[chapter] = integer(rating, 1, 3) ? rating : 1;
+    result.chapterRecords[chapter] = parseChapterRecord(records[chapter]);
   }
   if (Array.isArray(source.unlocked)) {
     const unlocked = new Set([...result.unlocked, ...source.unlocked.filter((id) => validId(id, SHOP_STUDENT_IDS))]);
@@ -315,6 +331,9 @@ export function parseSaveBackup(text: string): Save | null {
     }
     const save = decodeSave(source);
     if (!legacy && resume && resume.battle !== null && !save?.resume?.battle) return null;
+    const records = source.chapterRecords;
+    if (!legacy && records !== undefined && (!Array.isArray(records)
+      || records.some((record, chapter) => record !== null && !save?.chapterRecords[chapter]))) return null;
     return save;
   } catch {
     return null;
