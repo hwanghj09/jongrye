@@ -20,6 +20,8 @@ interface BattleView {
   layout(layout: BoardLayout): void;
   ready(): void;
   events(events: BattleEvent[]): void;
+  inspectEnemy(id: number | null): boolean;
+  selectedEnemy(): number | null;
 }
 
 const blue = 0x2d4892;
@@ -220,7 +222,6 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
   const { positions } = battlefield;
   const board = element.parentElement!;
   const topBar = board.querySelector<HTMLElement>('.battle-top')!;
-  const battleCamera = new BattleCamera(element, view.active);
 
   class Classroom extends Phaser.Scene {
     private map!: Phaser.GameObjects.Graphics;
@@ -235,6 +236,20 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
     private guards = new Map<number, Phaser.GameObjects.Image>();
     private accumulator = 0;
     private motionTime = 0;
+
+    inspectAt(point: Point): boolean {
+      const { width, top, playHeight, offsetX, offsetY, scaleX, scaleY } = this.layout;
+      const x = (point.x * width - offsetX) / scaleX;
+      const y = (top + point.y * playHeight - offsetY) / scaleY;
+      let id: number | null = null;
+      let depth = -Infinity;
+      for (const [enemyId, token] of this.enemies) {
+        if (token.root.depth < depth || !token.body.getBounds().contains(x, y)) continue;
+        id = enemyId;
+        depth = token.root.depth;
+      }
+      return view.inspectEnemy(id);
+    }
 
     preload() {
       const textures = [...STUDENT_IDS, ...ENEMY_IDS, 'exam-rage', 'assignment-urgent', 'snack-bread'];
@@ -427,6 +442,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         rings.lineBetween(x - 4, y - 4, x + 4, y + 4).lineBetween(x + 4, y - 4, x - 4, y + 4);
       }
       const activeEnemies = new Set<number>();
+      const selectedEnemy = view.selectedEnemy();
       for (const enemy of battle.enemies) {
         const point = orientPoint(routePoint(battle.chapter, enemy), this.layout);
         const ahead = orientPoint(pointOnPath(battle.chapter, enemy.distance + 1, enemy.lane), this.layout);
@@ -439,6 +455,11 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         rings.fillStyle(0x6e473e, 0.13).fillEllipse(
           x, groundY(y, size * frame.aspect.y), size * frame.aspect.x * 0.52, size * frame.aspect.y * 0.13,
         );
+        if (enemy.id === selectedEnemy) {
+          rings.lineStyle(2, ENEMIES[enemy.kind].color, 0.9).strokeEllipse(
+            x, y + 9 * frame.aspect.y, (size + 5) * frame.aspect.x, size * 0.34 * frame.aspect.y,
+          );
+        }
         if (enemy.kind === 'exam' && enemy.phase === 2) {
           rings.fillStyle(ENEMIES.exam.color, 0.045).fillCircle(x, y, MIDTERM_AURA.radius);
           rings.lineStyle(1.4, ENEMIES.exam.color, 0.37).strokeCircle(x, y, MIDTERM_AURA.radius);
@@ -492,6 +513,8 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
 
   }
 
+  const classroom = new Classroom();
+  const battleCamera = new BattleCamera(element, view.active, (point) => classroom.inspectAt(point));
   const game = new Phaser.Game({
     type: Phaser.CANVAS,
     parent: element,
@@ -499,7 +522,8 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
     height: element.clientHeight,
     scale: { mode: Phaser.Scale.RESIZE },
     transparent: true,
-    scene: [Classroom],
+    scene: [classroom],
+    input: { touch: { capture: false } },
     audio: { noAudio: true },
     banner: false,
     render: { antialias: true },

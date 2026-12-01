@@ -39,7 +39,7 @@ export class BattleCamera {
   private shakeLeft = 0;
   private readonly controls: HTMLButtonElement[];
 
-  constructor(private readonly canvas: HTMLElement, private readonly active: () => boolean) {
+  constructor(private readonly canvas: HTMLElement, private readonly active: () => boolean, private readonly inspect: (point: Point) => boolean) {
     this.board = canvas.parentElement!;
     const { signal } = this.listeners;
     const zoomControls = this.board.querySelector<HTMLElement>('.map-zoom')!;
@@ -191,7 +191,7 @@ export class BattleCamera {
       return;
     }
     const point = this.pointerOnMap(event);
-    if (!point) return;
+    if (!point || this.inspect(point)) return;
     const { zoom } = this.target;
     const factor = zoom / this.pose.zoom;
     this.target = bound({ zoom, x: 0.5 - (point.x - this.pose.x) * factor, y: 0.5 - (point.y - this.pose.y) * factor });

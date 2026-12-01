@@ -4,7 +4,7 @@ import { GameAudio } from './audio';
 import { mountChapterRoute } from './chapter-route';
 import { BASE_STUDENT_IDS, isExam, mapOfChapter, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type StudentId } from './data';
 import { chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, isBreadGuardTower, newBattle, passedMidterm, promote, sell, setTargetPriority, snackSkillUnavailable, startWave, studentKind, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type VacationPlanId } from './game/battle';
-import { BattleHud, type SnackPanel } from './game/hud';
+import { BattleHud, type ActionPreview, type SnackPanel } from './game/hud';
 import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
 import { BattleTutorial } from './game/tutorial';
@@ -41,7 +41,9 @@ class GameApp {
   private placementSlot: number | null = null;
   private hoveredChoice: StudentId | null = null;
   private touchChoice: StudentId | null = null;
+  private actionPreview: ActionPreview | null = null;
   private inspected: number | null = null;
+  private selectedEnemy: number | null = null;
   private towerPanel: TowerPanel = null;
   private hovered: number | null = null;
   private snackPanel: SnackPanel = null;
@@ -168,6 +170,8 @@ class GameApp {
     this.tutorial = undefined;
     this.battle = undefined;
     this.boardReady = false;
+    this.actionPreview = null;
+    this.selectedEnemy = null;
   }
 
   private begin(chapter: number, previous?: Battle | null, replaying = false) {
@@ -218,6 +222,8 @@ class GameApp {
         events: (events) => {
           if (this.battle === battle) this.battleEvents(events);
         },
+        inspectEnemy: (id) => this.battle === battle && this.inspectEnemy(id),
+        selectedEnemy: () => this.selectedEnemy,
       });
     }).catch(() => {
       if (this.battle !== battle) return;
@@ -251,9 +257,14 @@ class GameApp {
   private updateHud() {
     if (!this.battle || !this.hud) return;
     if (this.inspected !== null && !this.battle.students.some((unit) => unit.slot === this.inspected)) this.inspectSlot(null);
+    const enemy = this.selectedEnemy !== null && this.battle.mode === 'wave'
+      ? this.battle.enemies.find((entry) => entry.id === this.selectedEnemy && entry.hp > 0)
+      : undefined;
+    this.selectedEnemy = enemy?.id ?? null;
     const placementChoice = this.placementChoice();
     this.hud.update(this.battle, {
       ready: this.boardReady, placementSlot: this.placementSlot, inspected: this.inspected, snackPanel: this.snackPanel,
+      enemy, actionPreview: this.actionPreview,
       placementChoice, confirmPlacement: placementChoice !== undefined && placementChoice === this.touchChoice,
       speed: this.speed, options: this.save.options, progress: this.save, towerPanel: this.towerPanel,
     });
@@ -299,6 +310,8 @@ class GameApp {
     this.tutorial?.clear();
     this.closePlacement();
     if (this.snackPanel) this.setSnackPanel(null);
+    this.actionPreview = null;
+    this.hud?.clearActionPreview();
     this.capture = null;
     this.dialog.className = drawer ? 'panel drawer' : 'panel sheet';
     this.dialog.innerHTML = `<div class="panel-content"><div class="panel-top">${artwork ? icon(artwork, 'panel-art') : ''}
@@ -363,11 +376,22 @@ class GameApp {
   private inspectSlot(slot: number | null) {
     this.inspected = slot;
     this.towerPanel = null;
+    this.actionPreview = null;
+  }
+
+  private inspectEnemy(id: number | null): boolean {
+    if (!this.boardReady || this.battle?.mode !== 'wave' || this.panel || this.tutorial?.active || this.snackPanel === 'target') return false;
+    if (this.selectedEnemy !== id) {
+      this.selectedEnemy = id;
+      this.updateHud();
+    }
+    return id !== null;
   }
 
   private showTowerPanel(panel: TowerPanel, focus?: string) {
     if (!this.isBattleActive() || this.inspected === null || this.panel) return;
     this.towerPanel = panel;
+    this.actionPreview = null;
     this.updateHud();
     this.hud?.focusTowerMenu(focus);
   }
@@ -380,6 +404,7 @@ class GameApp {
       return;
     }
     if (!used && !deploymentSlotAllowed(this.battle, slot)) return;
+    this.selectedEnemy = null;
     this.audio.play('click');
     if (used) {
       this.closePlacement();
@@ -434,6 +459,7 @@ class GameApp {
     if (action === 'sell') this.inspectSlot(null);
     else this.hud?.flashUpgrade(slot);
     this.towerPanel = null;
+    this.actionPreview = null;
     this.audio.play(action === 'sell' ? 'click' : 'upgrade');
     this.persist();
     this.updateHud();
@@ -442,6 +468,8 @@ class GameApp {
 
   private setSnackPanel(panel: SnackPanel, focusToggle = false) {
     this.snackPanel = panel;
+    this.actionPreview = null;
+    if (panel) this.selectedEnemy = null;
     this.updateHud();
     if (focusToggle) this.hud?.focusSnacks();
   }
@@ -699,6 +727,14 @@ class GameApp {
     const target = event.target;
     const related = (event as PointerEvent | FocusEvent).relatedTarget;
     if (!(target instanceof Element)) return;
+    const action = target.closest<HTMLButtonElement>('[data-action-preview]');
+    if (action && !this.panel && !(related instanceof Node && action.contains(related))) {
+      if (event instanceof PointerEvent && event.pointerType !== 'touch') {
+        if (event.type === 'pointerover') this.actionPreview = { button: action, touch: false };
+        else if (this.actionPreview?.button === action && !this.actionPreview.touch) this.actionPreview = null;
+      }
+      this.updateHud();
+    }
     const option = target.closest<HTMLButtonElement>('.placement-option');
     if (option && this.placementSlot !== null && !(related instanceof Node && option.contains(related))) {
       if (event instanceof PointerEvent && event.pointerType !== 'touch') {
@@ -756,6 +792,11 @@ class GameApp {
         this.updateHud();
         this.hud?.focusSlot(slot);
       }
+      return;
+    }
+    if (code === 'Escape' && this.selectedEnemy !== null && !this.panel) {
+      event.preventDefault();
+      this.inspectEnemy(null);
       return;
     }
     if (this.capture) {
@@ -820,7 +861,17 @@ class GameApp {
       }
       return;
     }
+    const touchPreview = button.hasAttribute('data-action-preview') && event instanceof PointerEvent && event.pointerType === 'touch';
+    if (touchPreview && !this.panel && this.isBattleActive()
+      && (!this.actionPreview?.touch || this.actionPreview.button !== button)) {
+      this.actionPreview = { button, touch: true };
+      this.audio.unlock();
+      this.audio.play('click');
+      this.updateHud();
+      return;
+    }
     if (button.disabled || (action !== 'place' && button.getAttribute('aria-disabled') === 'true')) return;
+    if (touchPreview) this.actionPreview = null;
     this.audio.unlock();
     const card = button.dataset.card!;
     switch (action) {
@@ -890,6 +941,7 @@ class GameApp {
         }
         break;
       case 'snack-skill': this.chooseSnackSkill(button.dataset.skill as SnackSkillId); break;
+      case 'close-enemy': this.inspectEnemy(null); break;
       case 'skip-tutorial':
         if (this.battle && this.tutorial?.active) {
           this.tutorial.focusTarget();

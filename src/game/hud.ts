@@ -1,5 +1,5 @@
-import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type Point, type StudentId } from '../data';
-import { breadGuardStats, currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, sellValue, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type PromotionProgress, type TargetPriority } from './battle';
+import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type Point, type StudentId } from '../data';
+import { breadGuardStats, currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, sellValue, snackHeal, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type Enemy, type PromotionProgress, type TargetPriority } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin, icon, iconButton, type Icon } from '../ui';
 import { screenPoint, withinView, type BoardLayout } from './layout';
@@ -7,6 +7,7 @@ import { SCHOOL_EVENTS } from './school-events';
 import { SNACK_SKILLS, TIMED_SNACK_SKILLS, type SnackSkillId } from './snack-skills';
 
 export type SnackPanel = 'open' | 'target' | null;
+export type ActionPreview = { button: HTMLButtonElement; touch: boolean };
 type RangePreview = { point: Point; range: number };
 
 const TUTORIAL_GUIDES = [
@@ -21,6 +22,8 @@ interface Controls {
   placementChoice?: StudentId;
   confirmPlacement: boolean;
   inspected: number | null;
+  enemy?: Enemy;
+  actionPreview: ActionPreview | null;
   snackPanel: SnackPanel;
   speed: number;
   options: Options;
@@ -36,12 +39,28 @@ const placementDirections: Readonly<Record<string, readonly number[]>> = {
 };
 
 const towerAngles = [-90, 30, 150];
+const actionPreviewGap = 9;
+const actionPreviewMinSide = 205;
 const visibleEvents = ['nightStudy', 'groupProject', 'seatSwap', 'examSeason'];
 const initialStageFill = 0.18;
 
 function towerAction(action: string, graphic: Icon, label: string, angle: number, price?: number) {
   return `<button type="button" class="tower-action" data-action="${action}" aria-label="${label}" title="${label}" style="--angle: ${angle}deg">
     ${icon(graphic)}${price === undefined ? '' : `<small>${coin()}${price}</small>`}</button>`;
+}
+
+function previewMarkup({ name, role, description, cost, note, unavailable }: {
+  name: string; role?: string; description: string; cost: string; note?: string; unavailable?: boolean;
+}) {
+  return `<div class="battle-preview-title"><strong>${name}</strong>${role ? `<span>${role}</span>` : ''}</div>
+    <p>${description}</p>
+    <div class="battle-preview-footer"><strong>${cost}</strong>
+      ${note ? `<span${unavailable ? ' class="unavailable"' : ''}>${note}</span>` : ''}
+    </div>`;
+}
+
+function enemyStat(graphic: Icon, label: string, value: string | number) {
+  return `<div><dt>${icon(graphic)}${label}</dt><dd>${value}</dd></div>`;
 }
 
 export class BattleHud {
@@ -72,6 +91,9 @@ export class BattleHud {
   private readonly slots: HTMLButtonElement[];
   private readonly placement: HTMLElement;
   private readonly placementPreview: HTMLElement;
+  private readonly actionPreview: HTMLElement;
+  private readonly enemyDetails: HTMLElement;
+  private readonly enemyInfo: HTMLElement;
   private readonly options: HTMLButtonElement[];
   private readonly detail: HTMLElement;
   private readonly boss: HTMLElement;
@@ -84,6 +106,9 @@ export class BattleHud {
   private readonly mapMarkers: { element: HTMLElement; point: Point }[];
   private placementSlot: number | null = null;
   private placementPreviewKey = '';
+  private actionPreviewMarkup = '';
+  private previewAnchor?: HTMLButtonElement;
+  private enemyDetailKey = '';
   private rangePreview: RangePreview | null = null;
   private detailSlot: number | null = null;
   private detailKey = '';
@@ -122,6 +147,9 @@ export class BattleHud {
     this.slots = [...root.querySelectorAll<HTMLButtonElement>('.board-slot')];
     this.placement = find('#placement-menu');
     this.placementPreview = find('#placement-preview');
+    this.actionPreview = find('#action-preview');
+    this.enemyDetails = find('#enemy-details');
+    this.enemyInfo = find('#enemy-info');
     this.options = [...this.placement.querySelectorAll<HTMLButtonElement>('.placement-option')];
     this.detail = find('#tower-menu');
     this.boss = find('#boss-meter');
@@ -153,6 +181,7 @@ export class BattleHud {
     this.positionPlacement();
     this.positionTowerMenu();
     this.positionRangePreview();
+    this.positionActionPreview();
   }
 
   setRangePreview(preview: RangePreview | null) {
@@ -248,8 +277,6 @@ export class BattleHud {
       const status = button.querySelector<HTMLElement>('.snack-skill-state')!;
       const label = [remaining ? `효과 ${Math.ceil(remaining)}초` : '', unavailable ?? '사용 가능'].filter(Boolean).join(' · ');
       if (status.textContent !== label) status.textContent = label;
-      const skill = SNACK_SKILLS[id];
-      button.title = `${skill.name} · ${skill.effect} · ${label}`;
       button.setAttribute('aria-disabled', String(Boolean(unavailable)));
     }
   }
@@ -381,6 +408,8 @@ export class BattleHud {
     }
     this.updateDetail(battle, controls);
     if (placementChanged || previewChanged) this.positionPlacement();
+    this.updateActionPreview(battle, controls);
+    this.updateEnemyDetails(controls.enemy);
   }
 
   private updatePlacementPreview(battle: Battle, kind: StudentId | undefined, confirm: boolean): boolean {
@@ -397,13 +426,81 @@ export class BattleHud {
     if (key === this.placementPreviewKey) return false;
     this.placementPreviewKey = key;
     this.placementPreview.hidden = false;
-    this.placementPreview.innerHTML = `<div class="placement-preview-title"><strong>${name}</strong><span>${role}</span></div>
-      <p>${trait}</p>
-      <div class="placement-preview-footer">
-        <strong>${coin()} 전투 코인 ${price}</strong>
-        ${note ? `<span${shortfall > 0 ? ' class="cost-shortfall"' : ''}>${note}</span>` : ''}
-      </div>`;
+    this.placementPreview.innerHTML = previewMarkup({
+      name, role, description: trait, cost: `${coin()} 전투 코인 ${price}`, note, unavailable: shortfall > 0,
+    });
     return true;
+  }
+
+  clearActionPreview() {
+    this.actionPreview.hidden = true;
+    this.previewAnchor?.classList.remove('is-previewed');
+    this.previewAnchor = undefined;
+  }
+
+  private updateActionPreview(battle: Battle, controls: Controls) {
+    const button = controls.actionPreview?.button ?? this.board.querySelector<HTMLButtonElement>('[data-action-preview]:focus-visible');
+    if (!button?.isConnected || button.closest('[hidden]')) {
+      this.clearActionPreview();
+      return;
+    }
+    const confirm = controls.actionPreview?.button === button && controls.actionPreview.touch;
+    const unavailable = button.getAttribute('aria-disabled') === 'true';
+    const student = button.dataset.student as StudentId | undefined;
+    let markup: string;
+    if (student) {
+      const { name, trait } = STUDENTS[student];
+      const reason = button.querySelector('.promotion-state')?.textContent ?? '';
+      markup = previewMarkup({
+        name, description: trait, cost: `${coin()} 전투 코인 ${button.dataset.price}`,
+        note: reason || (confirm ? '다시 눌러 전직' : ''), unavailable,
+      });
+    } else {
+      const id = button.dataset.skill as SnackSkillId;
+      const { name, effect, cost, cooldown } = SNACK_SKILLS[id];
+      const description = id === 'snackTime' ? `정신력과 빵 전사의 체력을 각각 ${snackHeal(battle.research)} 회복합니다.` : effect;
+      const status = button.querySelector('.snack-skill-state')?.textContent ?? '';
+      markup = previewMarkup({
+        name, description, cost: `${icon('snacks')} 간식 ${cost} · 재사용 ${cooldown}초`,
+        note: confirm && !unavailable ? '다시 눌러 사용' : status, unavailable,
+      });
+    }
+    if (this.previewAnchor === button && this.actionPreviewMarkup === markup) return;
+    this.previewAnchor?.classList.remove('is-previewed');
+    button.classList.add('is-previewed');
+    this.previewAnchor = button;
+    this.actionPreview.hidden = false;
+    if (this.actionPreviewMarkup !== markup) {
+      this.actionPreviewMarkup = markup;
+      this.actionPreview.innerHTML = markup;
+    }
+    this.positionActionPreview();
+  }
+
+  private updateEnemyDetails(enemy?: Enemy) {
+    this.enemyDetails.hidden = !enemy;
+    if (!enemy) return;
+    const { id, hp, maxHp, kind, phase } = enemy;
+    const shield = Math.ceil(enemy.shield ?? 0);
+    const key = `${id}:${hp}:${phase}:${shield}`;
+    if (key === this.enemyDetailKey) return;
+    this.enemyDetailKey = key;
+    const { name, role, trait, damage, speed } = ENEMIES[kind];
+    const { armor, magicResistance } = enemyDefense(kind, hp / maxHp);
+    this.enemyInfo.innerHTML = `<div class="enemy-identity">
+        <img src="${art(kind)}" alt=""><div><h2 id="enemy-name">${name}</h2>
+          <span class="enemy-role">${role}${isExam(kind) ? ` · ${phase}페이즈` : ''}</span></div>
+      </div>
+      <div class="enemy-health"><span>체력</span><progress max="${maxHp}" value="${hp}" aria-label="적 체력"></progress>
+        <strong>${hp.toLocaleString('ko-KR')} / ${maxHp.toLocaleString('ko-KR')}</strong></div>
+      <dl class="enemy-stats">
+        ${enemyStat('damage', '공격력', damage)}
+        ${enemyStat('speed', '기본 속도', speed)}
+        ${armor ? enemyStat('shield', '방어력', armor) : ''}
+        ${magicResistance ? enemyStat('resistance', '마법 저항', `${Math.round(magicResistance * 100)}%`) : ''}
+        ${shield ? enemyStat('shield', '보호막', shield) : ''}
+      </dl>
+      <p class="enemy-trait">${trait}</p>`;
   }
 
   private updateDetail(battle: Battle, controls: Controls) {
@@ -425,6 +522,7 @@ export class BattleHud {
     const wasFocused = changed && this.detail.contains(document.activeElement);
     if (changed) {
       this.detailKey = key;
+      this.detail.classList.toggle('is-promoting', panel === 'promotion');
       const name = STUDENTS[kind].name;
       const guards = breadGuardStats(unit);
       const { damage, range, interval } = studentStats(unit);
@@ -442,9 +540,12 @@ export class BattleHud {
         this.detail.insertAdjacentHTML('beforeend', promotion.options.map((option, index) => {
           const student = STUDENTS[option];
           const description = `${student.name} 전직, ${DAMAGE_LABELS[damageTypeOf(option)]}, ${student.role}, 전투 코인 ${promotion.cost}`;
-          return `<button type="button" class="tower-action promote-action" data-action="promote" data-student="${option}" data-description="${description}"
-            aria-label="${description}" style="--angle: ${towerAngles[index]}deg">
-            <img src="${art(studentTexture(option, MAX_UNIT_LEVEL))}" alt=""><small>${coin()}${promotion.cost}</small></button>`;
+          return `<button type="button" class="tower-action promote-action" data-action="promote" data-student="${option}"
+            data-action-preview data-price="${promotion.cost}" aria-label="${description}"
+            aria-describedby="promotion-trait-${option} promotion-state-${option}" style="--angle: ${towerAngles[index]}deg">
+            <img src="${art(studentTexture(option, MAX_UNIT_LEVEL))}" alt="" draggable="false"><small>${coin()}${promotion.cost}</small>
+            <span class="sr-only" id="promotion-trait-${option}">${student.trait}</span>
+            <span class="sr-only promotion-state" id="promotion-state-${option}"></span></button>`;
         }).join(''));
       } else {
         const refund = sellValue(unit, battle.research);
@@ -465,9 +566,14 @@ export class BattleHud {
       const option = button.dataset.student as StudentId | undefined;
       const lock = option && promotionRequirement(battle, unit.slot, option, controls.progress);
       const reason = lock ?? (cost !== undefined && battle.coins < cost ? '전투 코인 부족' : '');
-      const detail = button.dataset.description ?? button.getAttribute('aria-label')!;
       button.setAttribute('aria-disabled', String(cost === undefined || Boolean(reason) && button.dataset.action !== 'open-promotion'));
-      button.title = reason ? `${detail} · ${reason}` : detail;
+      const status = button.querySelector('.promotion-state');
+      if (status) {
+        if (status.textContent !== reason) status.textContent = reason;
+      } else {
+        const label = button.getAttribute('aria-label')!;
+        button.title = reason ? `${label} · ${reason}` : label;
+      }
     }
     if (changed && wasFocused && !panel) this.focusTowerMenu();
   }
@@ -529,8 +635,53 @@ export class BattleHud {
     this.detail.style.setProperty('--orbit', `${radius}px`);
     const size = this.detail.offsetWidth;
     const left = Math.max(5, Math.min(point.x - size / 2, layout.width - size - 5));
-    const top = Math.max(layout.top, Math.min(point.y - size / 2 - 8 * scale, layout.height - layout.bottom - size));
+    const bottom = layout.height - layout.bottom;
+    let top = Math.max(layout.top, Math.min(point.y - size / 2 - 8 * scale, bottom - size));
+    const sideRoom = Math.max(left, layout.width - left - size) - 8 - actionPreviewGap;
+    if (this.detail.classList.contains('is-promoting') && sideRoom < actionPreviewMinSide && bottom > layout.top + size) {
+      // Reserve room when the menu opens so the options stay in place during preview.
+      const reserve = Math.min(158, bottom - layout.top - size);
+      top = bottom - top - size >= top - layout.top
+        ? Math.min(top, bottom - size - reserve)
+        : Math.max(top, layout.top + reserve);
+    }
     this.detail.style.left = `${left}px`;
     this.detail.style.top = `${top}px`;
+  }
+
+  private positionActionPreview() {
+    const { layout, previewAnchor, actionPreview } = this;
+    const group = previewAnchor?.closest<HTMLElement>('.tower-menu, .snack-options');
+    if (!layout || !previewAnchor || !group) return;
+    const visible = !group.hidden && group.style.visibility !== 'hidden';
+    actionPreview.style.visibility = visible ? '' : 'hidden';
+    if (!visible) return;
+
+    const board = this.board.getBoundingClientRect();
+    const menu = group.getBoundingClientRect();
+    const button = previewAnchor.getBoundingClientRect();
+    const style = getComputedStyle(this.board);
+    const leftLimit = Math.max(8, Number.parseFloat(style.paddingLeft));
+    const rightLimit = layout.width - Math.max(8, Number.parseFloat(style.paddingRight));
+    const topLimit = layout.top;
+    const bottomLimit = layout.height - layout.bottom;
+    const gap = actionPreviewGap;
+    const roomLeft = menu.left - board.left - leftLimit - gap;
+    const roomRight = rightLimit - (menu.right - board.left) - gap;
+    const sideRoom = Math.max(roomLeft, roomRight);
+    const beside = sideRoom >= actionPreviewMinSide;
+    const width = beside ? Math.min(280, sideRoom) : Math.min(312, rightLimit - leftLimit);
+    actionPreview.style.width = `${width}px`;
+    const height = actionPreview.offsetHeight;
+    const roomAbove = menu.top - board.top - topLimit;
+    const roomBelow = bottomLimit - (menu.bottom - board.top);
+    const useRight = roomRight >= width;
+    const x = beside ? useRight ? menu.right - board.left + gap : menu.left - board.left - width - gap
+      : Math.max(leftLimit, Math.min(button.left - board.left + (button.width - width) / 2, rightLimit - width));
+    const y = beside ? button.top - board.top + (button.height - height) / 2
+      : roomBelow > roomAbove ? menu.bottom - board.top + gap : menu.top - board.top - height - gap;
+    const highest = Math.min(topLimit, Math.max(8, bottomLimit - height));
+    actionPreview.style.left = `${x}px`;
+    actionPreview.style.top = `${Math.max(highest, Math.min(y, bottomLimit - height))}px`;
   }
 }

@@ -369,8 +369,8 @@ export function battlePage(battle: Battle) {
           ${SNACK_SKILL_IDS.map((id) => {
             const skill = SNACK_SKILLS[id];
             const effect = id === 'snackTime' ? `정신력과 빵 전사 체력을 ${snackHeal(battle.research)}씩 회복합니다.` : skill.effect;
-            return `<button type="button" class="icon-button snack-skill" data-action="snack-skill" data-skill="${id}"
-              aria-label="${skill.name}, 간식 ${skill.cost}" aria-describedby="skill-info-${id} skill-state-${id}" title="${skill.name} · ${effect}">
+            return `<button type="button" class="icon-button snack-skill" data-action="snack-skill" data-action-preview data-skill="${id}"
+              aria-label="${skill.name}, 간식 ${skill.cost}" aria-describedby="skill-info-${id} skill-state-${id}">
               ${icon(`skill-${id}`)}<strong>${skill.cost}</strong>
               <span class="sr-only" id="skill-info-${id}">${effect} 재사용 ${skill.cooldown}초.</span>
               <small class="snack-skill-state sr-only" id="skill-state-${id}"></small>
@@ -380,6 +380,11 @@ export function battlePage(battle: Battle) {
         <p class="snack-target" id="snack-target" role="status" hidden>${icon('skill-notes')}<span>학생을 선택하세요.</span></p>
       </section>
       <div class="tower-menu" id="tower-menu" role="group" aria-labelledby="tower-name" hidden></div>
+      <div class="battle-preview action-preview" id="action-preview" aria-hidden="true" hidden></div>
+      <aside class="enemy-details" id="enemy-details" aria-labelledby="enemy-name" hidden>
+        ${iconButton('close-enemy', 'close', '적 정보 닫기', 'enemy-close')}
+        <div class="enemy-info" id="enemy-info"></div>
+      </aside>
       <div class="board-loading" id="board-loading" role="status">${icon('loading')}<span class="sr-only">공책을 펼치는 중</span></div>
       <div class="placement-menu" id="placement-menu" role="group" aria-label="배치할 타워 선택" hidden>
         ${BASE_STUDENT_IDS.map((id, index) => {
@@ -392,7 +397,7 @@ export function battlePage(battle: Battle) {
           </button>`;
         }).join('')}
         ${iconButton('cancel-placement', 'close', '배치 취소', 'placement-cancel', 'tabindex="-1"')}
-        <div class="placement-preview" id="placement-preview" aria-hidden="true" hidden></div>
+        <div class="battle-preview placement-preview" id="placement-preview" aria-hidden="true" hidden></div>
       </div>
       ${battle.chapter === 0 ? `<div class="tutorial-overlay" id="battle-tutorial" hidden>
         <div class="tutorial-mask" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
