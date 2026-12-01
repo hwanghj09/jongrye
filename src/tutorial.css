@@ -1,0 +1,41 @@
+.tutorial-overlay { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.tutorial-mask { position: absolute; inset: 0; }
+.tutorial-mask > i { position: absolute; background: #18233cab; pointer-events: auto; }
+.tutorial-mask > i:nth-child(1) { inset: 0 0 auto; height: var(--tutorial-top); }
+.tutorial-mask > i:nth-child(2) { inset: var(--tutorial-bottom) 0 0; }
+.tutorial-mask > i:nth-child(3), .tutorial-mask > i:nth-child(4) {
+  top: var(--tutorial-top); height: calc(var(--tutorial-bottom) - var(--tutorial-top));
+}
+.tutorial-mask > i:nth-child(3) { left: 0; width: var(--tutorial-left); }
+.tutorial-mask > i:nth-child(4) { left: var(--tutorial-right); right: 0; }
+.tutorial-spotlight {
+  position: absolute;
+  inset: var(--tutorial-top) calc(100% - var(--tutorial-right)) calc(100% - var(--tutorial-bottom)) var(--tutorial-left);
+  border: 2px solid #ffe29a; border-radius: 6px;
+  box-shadow: inset 0 0 0 1px #6d4819, 0 0 0 2px #473920a1;
+}
+.tutorial-card {
+  position: absolute; width: min(320px, calc(100% - 24px)); pointer-events: auto;
+  border: 1px solid #6880ae; border-radius: 8px 5px 8px 5px;
+  color: var(--ink); background: var(--sheet); box-shadow: 3px 4px 0 #18233c40;
+}
+.tutorial-card::before {
+  position: absolute; width: 14px; height: 14px; content: '';
+  background: var(--sheet); border-left: 1px solid #6880ae; border-top: 1px solid #6880ae;
+}
+.tutorial-card[data-side='below']::before { left: var(--tutorial-arrow); top: 0; transform: translate(-50%, -50%) rotate(45deg); }
+.tutorial-card[data-side='above']::before { left: var(--tutorial-arrow); bottom: 0; transform: translate(-50%, 50%) rotate(225deg); }
+.tutorial-card[data-side='right']::before { left: 0; top: var(--tutorial-arrow); transform: translate(-50%, -50%) rotate(-45deg); }
+.tutorial-card[data-side='left']::before { right: 0; top: var(--tutorial-arrow); transform: translate(50%, -50%) rotate(135deg); }
+.tutorial-card-content {
+  position: relative; max-height: max(0px, calc(var(--tutorial-card-room) - 2px));
+  padding: 7px 13px 13px; overflow: auto;
+}
+.tutorial-card header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.tutorial-stage { color: #805026; font-size: 1rem; font-weight: 800; }
+.tutorial-skip {
+  min-height: 44px; padding: 4px 1px; border: 0; background: none;
+  color: var(--ink); font-size: 1rem; font-weight: 700; text-decoration: underline;
+}
+.tutorial-card h2 { color: var(--deep-blue); font-size: 1.2rem; letter-spacing: -0.035em; }
+.tutorial-card p { margin-top: 5px; color: var(--ink); font-size: 1rem; line-height: 1.45; word-break: keep-all; }

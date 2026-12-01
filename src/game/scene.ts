@@ -15,6 +15,7 @@ import { SNACK_SKILLS } from './snack-skills';
 
 interface BattleView {
   active(): boolean;
+  tutorialActive(): boolean;
   speed(): number;
   reducedMotion(): boolean;
   highlight(): { point: Point; range: number } | null;
@@ -351,7 +352,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       if (!this.rings) return;
       const seconds = Math.min(delta, 80) / 1000;
       let damaged = false;
-      if (view.active()) {
+      if (view.active() && !view.tutorialActive()) {
         const mode = battle.mode;
         const speed = mode === 'wave' ? view.speed() : 1;
         this.accumulator += seconds * speed;

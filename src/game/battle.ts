@@ -80,6 +80,7 @@ export interface Battle {
   spawnIndex: number;
   spawnTime: number;
   preparation: number;
+  tutorialSkipped?: true;
   lunch?: { menu?: LunchMenuId };
   vacation?: VacationPlanId;
   research: Research;

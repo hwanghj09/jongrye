@@ -207,27 +207,29 @@ const VOLUME_ICONS: Record<Volume, Icon> = { master: 'volume', music: 'music', e
 
 export function settingsFields(options: Options, scope: 'page' | 'drawer', capture: Shortcut | null) {
   return `<div class="settings-layout">
-    <section class="settings-section" aria-label="사운드">
-      <div class="section-title"><h2 class="sr-only">사운드</h2>
-        ${iconButton('mute', options.muted ? 'mute' : 'volume', options.muted ? '음소거 해제' : '음소거', 'mute-option', `aria-pressed="${options.muted}"`)}</div>
+    <section class="settings-section" aria-labelledby="${scope}-sound-title">
+      <div class="section-title"><h2 id="${scope}-sound-title">사운드</h2>
+        <button type="button" class="button mute-option" data-action="mute" aria-pressed="${options.muted}">
+          ${icon(options.muted ? 'mute' : 'volume')}<span>음소거</span></button></div>
       ${(Object.keys(VOLUME_LABELS) as Volume[]).map((id) => `<div class="volume-row">
-        <label for="${scope}-${id}" title="${VOLUME_LABELS[id]}">${icon(VOLUME_ICONS[id])}<span class="sr-only">${VOLUME_LABELS[id]}</span></label>
+        <label for="${scope}-${id}">${icon(VOLUME_ICONS[id])}<span>${VOLUME_LABELS[id]}</span></label>
         <input id="${scope}-${id}" data-volume="${id}" type="range" min="0" max="100" value="${options[id]}">
         <output for="${scope}-${id}">${options[id]}%</output>
       </div>`).join('')}
     </section>
     <section class="settings-section" aria-labelledby="${scope}-display-title">
-      <h2 class="sr-only" id="${scope}-display-title">화면</h2>
+      <div class="section-title"><h2 id="${scope}-display-title">화면</h2></div>
       <label class="key-row motion-row">
         ${icon('motion')}<span>움직임 줄이기</span>
         <input type="checkbox" data-reduce-motion aria-describedby="${scope}-motion-note"${options.reduceMotion ? ' checked' : ''}>
       </label>
       <p class="sr-only" id="${scope}-motion-note">기기의 움직임 줄이기 설정도 적용됩니다.</p>
     </section>
-    <section class="settings-section" aria-label="단축키">
-      <div class="section-title"><h2 class="sr-only">단축키</h2>${icon('keyboard', 'section-art')}${iconButton('reset-keys', 'retry', '기본 단축키로 복원')}</div>
+    <section class="settings-section" aria-labelledby="${scope}-keys-title">
+      <div class="section-title"><h2 id="${scope}-keys-title">${icon('keyboard')}단축키</h2>
+        <button type="button" class="button" data-action="reset-keys" aria-label="기본 단축키로 복원">${icon('retry')}기본값</button></div>
       ${shortcutIds.map((id) => `<div class="key-row">
-        <span title="${SHORTCUTS[id].name}">${icon(id)}<span class="sr-only">${SHORTCUTS[id].name}</span></span>
+        <span class="key-label">${icon(id)}${SHORTCUTS[id].name}</span>
         <button type="button" class="key-button" data-action="bind" data-key="${id}" aria-label="${SHORTCUTS[id].name} 단축키 변경" aria-pressed="${capture === id}">${capture === id ? '키 입력…' : keyLabel(options.keys[id])}</button>
       </div>`).join('')}
     </section>
@@ -236,13 +238,13 @@ export function settingsFields(options: Options, scope: 'page' | 'drawer', captu
 
 export function settingsPage(options: Options, capture: Shortcut | null) {
   return `<main class="page settings-page">
-    <div class="page-top">${back()}<h1 class="sr-only" data-screen-title tabindex="-1">설정</h1>${icon('settings', 'page-emblem')}</div>
+    <div class="page-top">${back()}<h1 class="settings-title" data-screen-title tabindex="-1">${icon('settings')}설정</h1></div>
     ${settingsFields(options, 'page', capture)}
     <section class="settings-section save-settings" aria-labelledby="save-settings-title">
-      <div class="section-title"><h2 class="sr-only" id="save-settings-title">저장 파일</h2>${icon('backup', 'section-art')}</div>
+      <div class="section-title"><h2 id="save-settings-title">${icon('backup')}저장 파일</h2></div>
       <div class="save-actions">
-        ${iconButton('export-save', 'download', '백업 다운로드')}
-        ${iconButton('choose-save-file', 'upload', '백업 파일 열기')}
+        <button type="button" class="button" data-action="export-save">${icon('download')}백업 다운로드</button>
+        <button type="button" class="button" data-action="choose-save-file">${icon('upload')}백업 파일 열기</button>
         <input type="file" id="save-file" accept=".json,application/json" hidden>
       </div>
       <button type="button" class="button danger-button" data-action="confirm-erase">${icon('erase')} 모든 데이터 삭제</button>
@@ -295,7 +297,7 @@ export function battlePage(battle: Battle) {
     <h1 class="sr-only" data-screen-title tabindex="-1">전투</h1>
     <section class="board" aria-label="${battle.chapter + 1}챕터 배치 지도">
       <div id="game-canvas" aria-hidden="true"></div>
-      <header class="battle-top">
+      <header class="battle-top${battle.chapter === 0 ? ' battle-top--tutorial' : ''}">
         <div class="battle-resources">
           <span class="hud-value" title="정신력">${icon('heart')}<span class="sr-only">정신력 </span><strong id="morale">${battle.hp}</strong><small>/${maxMorale(battle.research)}</small></span>
           <span class="hud-value" title="전투 코인">${coin()}<span class="sr-only">전투 코인 </span><strong id="field-coins">${battle.coins}</strong></span>
@@ -306,17 +308,18 @@ export function battlePage(battle: Battle) {
             <div class="period-track" id="period-track" aria-hidden="true">${CHAPTERS[battle.chapter].waves.map(() => '<i></i>').join('')}</div>
             <span class="period-alert" id="period-alert" hidden>${icon('alert')}</span>
           </div>
-          <div class="boss-meter" id="boss-meter" hidden>${icon('enemy', 'boss-emblem')}
-            <progress max="1" value="1" aria-label="보스 체력"></progress><span class="boss-phases" aria-hidden="true"></span>
-          </div>
         </div>
         <div class="battle-controls">
           <button type="button" class="icon-button speed-button" data-action="speed" id="speed-button" aria-label="배속 변경">${icon('speed')}<span>1×</span></button>
           ${iconButton('pause', 'pause', '일시정지', 'pause-button')}
         </div>
         <div class="battle-context">
-          <button type="button" class="icon-button prep-countdown" id="prep-countdown" data-action="start-now" aria-label="스테이지 바로 시작" aria-describedby="prep-seconds" title="스테이지 바로 시작" disabled hidden>
-            ${icon('play', 'countdown-play')}${icon('clock', 'countdown-wait')}<strong id="prep-seconds"></strong>
+          <div class="boss-meter" id="boss-meter" hidden>${icon('enemy', 'boss-emblem')}
+            <progress max="1" value="1" aria-label="보스 체력"></progress><span class="boss-phases" aria-hidden="true"></span>
+          </div>
+          <button type="button" class="button prep-countdown" id="prep-countdown" data-action="start-now" aria-label="스테이지 바로 시작" disabled hidden>
+            ${icon('play', 'countdown-play')}${icon('clock', 'countdown-wait')}
+            <span class="countdown-play">바로 시작</span><span class="countdown-wait">배치 대기</span><strong id="prep-seconds"></strong>
           </button>
           <div class="school-event" id="school-event" role="status" hidden></div>
           <section class="break-box" id="break-box" aria-label="쉬는 시간" hidden>
@@ -365,14 +368,28 @@ export function battlePage(battle: Battle) {
       <div class="board-loading" id="board-loading" role="status">${icon('loading')}<span class="sr-only">공책을 펼치는 중</span></div>
       <div class="placement-menu" id="placement-menu" role="group" aria-label="배치할 타워 선택" hidden>
         ${BASE_STUDENT_IDS.map((id, index) => {
+          const student = STUDENTS[id];
           const price = deploymentPrice(id, battle.research);
           return `<button type="button" class="placement-option" tabindex="-1" data-action="place" data-student="${id}" style="--angle: ${index * 60 - 90}deg"
-            aria-label="${STUDENTS[id].name}, 전투 코인 ${price}" title="${STUDENTS[id].name}">
+            aria-label="${student.name}, 전투 코인 ${price}" aria-describedby="placement-description-${id}">
             <img src="${art(id)}" alt="" draggable="false"><small>${coin()} ${price}</small>
+            <span id="placement-description-${id}" hidden>${student.role}. ${student.trait}</span>
           </button>`;
         }).join('')}
         ${iconButton('cancel-placement', 'close', '배치 취소', 'placement-cancel', 'tabindex="-1"')}
+        <div class="placement-preview" id="placement-preview" aria-hidden="true" hidden></div>
       </div>
+      ${battle.chapter === 0 ? `<div class="tutorial-overlay" id="battle-tutorial" hidden>
+        <div class="tutorial-mask" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div class="tutorial-spotlight" aria-hidden="true"></div>
+        <section class="tutorial-card" aria-labelledby="tutorial-title">
+          <div class="tutorial-card-content">
+            <header><span class="tutorial-stage"></span><button type="button" class="tutorial-skip" data-action="skip-tutorial">안내 건너뛰기</button></header>
+            <h2 id="tutorial-title"></h2>
+            <p id="tutorial-message"></p>
+          </div>
+        </section>
+      </div>` : ''}
     </section>
   </main>`;
 }

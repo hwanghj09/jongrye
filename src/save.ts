@@ -269,6 +269,7 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
     students, soldiers, guards: parseGuards(battle.guards, students, enemies), traps, nextSoldier, enemies, loss: null,
     mode: battle.mode, hp: battle.hp, coins: battle.coins, spawnIndex: battle.spawnIndex, spawnTime: battle.spawnTime,
     nextEnemy: battle.nextEnemy, defeated: battle.defeated, leaks: battle.leaks,
+    ...(chapter === 0 && battle.tutorialSkipped === true ? { tutorialSkipped: true } : {}),
   };
   if (!Array.isArray(battle.guards)) for (const student of students) recruitBreadGuards(restored, student);
   return restored.spawnIndex <= plan.length ? restored : null;
