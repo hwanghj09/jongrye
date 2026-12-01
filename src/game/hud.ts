@@ -7,6 +7,7 @@ import { SCHOOL_EVENTS } from './school-events';
 import { SNACK_SKILLS, TIMED_SNACK_SKILLS, type SnackSkillId } from './snack-skills';
 
 export type SnackPanel = 'open' | 'target' | null;
+type RangePreview = { point: Point; range: number };
 
 const TUTORIAL_GUIDES = [
   '빈 자리를 눌러 학생을 배치하세요.',
@@ -45,6 +46,7 @@ function towerAction(action: string, graphic: Icon, label: string, angle: number
 
 export class BattleHud {
   private readonly board: HTMLElement;
+  private readonly rangeIndicator: HTMLElement;
   private readonly morale: HTMLElement;
   private readonly coins: HTMLElement;
   private readonly period: HTMLElement;
@@ -82,6 +84,7 @@ export class BattleHud {
   private readonly mapMarkers: { element: HTMLElement; point: Point }[];
   private placementSlot: number | null = null;
   private placementPreviewKey = '';
+  private rangePreview: RangePreview | null = null;
   private detailSlot: number | null = null;
   private detailKey = '';
   private layout?: BoardLayout;
@@ -95,6 +98,7 @@ export class BattleHud {
       .map((element, index) => ({ element, point: markerPoints[index] }));
     const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
     this.board = find('.board');
+    this.rangeIndicator = find('#range-preview');
     this.morale = find('#morale');
     this.coins = find('#field-coins');
     this.period = find('#period');
@@ -148,6 +152,30 @@ export class BattleHud {
     });
     this.positionPlacement();
     this.positionTowerMenu();
+    this.positionRangePreview();
+  }
+
+  setRangePreview(preview: RangePreview | null) {
+    if (preview?.point === this.rangePreview?.point && preview?.range === this.rangePreview?.range) return;
+    this.rangePreview = preview;
+    this.positionRangePreview();
+  }
+
+  private positionRangePreview() {
+    const { rangePreview: preview, layout, rangeIndicator } = this;
+    if (!preview || !layout) {
+      rangeIndicator.hidden = true;
+      return;
+    }
+
+    const center = screenPoint(preview.point, layout);
+    rangeIndicator.hidden = !withinView(center, layout);
+    if (rangeIndicator.hidden) return;
+
+    rangeIndicator.style.left = `${center.x}px`;
+    rangeIndicator.style.top = `${center.y}px`;
+    rangeIndicator.style.width = `${2 * preview.range * layout.scaleX}px`;
+    rangeIndicator.style.height = `${2 * preview.range * layout.scaleY}px`;
   }
 
   focusSlot(slot: number) {

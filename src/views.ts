@@ -297,6 +297,7 @@ export function battlePage(battle: Battle) {
     <h1 class="sr-only" data-screen-title tabindex="-1">전투</h1>
     <section class="board" aria-label="${battle.chapter + 1}챕터 배치 지도">
       <div id="game-canvas" aria-hidden="true"></div>
+      <div class="range-preview" id="range-preview" aria-hidden="true" hidden></div>
       <header class="battle-top${battle.chapter === 0 ? ' battle-top--tutorial' : ''}">
         <div class="battle-resources">
           <span class="hud-value" title="정신력">${icon('heart')}<span class="sr-only">정신력 </span><strong id="morale">${battle.hp}</strong><small>/${maxMorale(battle.research)}</small></span>

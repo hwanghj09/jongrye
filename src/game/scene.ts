@@ -18,7 +18,6 @@ interface BattleView {
   tutorialActive(): boolean;
   speed(): number;
   reducedMotion(): boolean;
-  highlight(): { point: Point; range: number } | null;
   layout(layout: BoardLayout): void;
   ready(): void;
   events(events: BattleEvent[]): void;
@@ -401,12 +400,6 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         const { x, y } = orientPoint(positions[notesSlot], this.layout);
         rings.fillStyle(0x39724f, 0.07).fillCircle(x, y, SNACK_SKILLS.notes.range);
         rings.lineStyle(1.6, 0x39724f, 0.65).strokeCircle(x, y, SNACK_SKILLS.notes.range);
-      }
-      const mark = view.highlight();
-      if (mark) {
-        const { x, y } = orientPoint(mark.point, this.layout);
-        rings.fillStyle(blue, 0.055).fillCircle(x, y, mark.range);
-        rings.lineStyle(1.4, blue, 0.31).strokeCircle(x, y, mark.range);
       }
       for (const link of synergyLinks(battle)) {
         const from = orientPoint(positions[link.from], this.layout);

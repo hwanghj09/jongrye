@@ -204,7 +204,6 @@ class GameApp {
         tutorialActive: () => this.tutorial?.active ?? false,
         speed: () => this.speed,
         reducedMotion: () => document.documentElement.hasAttribute('data-reduced-motion'),
-        highlight: () => this.highlight(),
         layout: (layout) => {
           if (this.battle !== battle) return;
           this.hud?.resize(layout);
@@ -258,6 +257,7 @@ class GameApp {
       placementChoice, confirmPlacement: placementChoice !== undefined && placementChoice === this.touchChoice,
       speed: this.speed, options: this.save.options, progress: this.save, towerPanel: this.towerPanel,
     });
+    this.hud.setRangePreview(this.rangePreview());
     this.updateTutorial();
   }
 
@@ -270,7 +270,7 @@ class GameApp {
     return this.hoveredChoice ?? this.touchChoice ?? this.hud?.focusedPlacement();
   }
 
-  private highlight() {
+  private rangePreview() {
     if (!this.battle || this.panel) return null;
     const slot = this.placementSlot ?? this.hovered ?? this.inspected;
     if (slot === null) return null;
@@ -295,6 +295,7 @@ class GameApp {
 
   private showPanel(kind: Panel, title: string, content: string, drawer = false, artwork?: Icon) {
     this.panel = kind;
+    this.hud?.setRangePreview(null);
     this.tutorial?.clear();
     this.closePlacement();
     if (this.snackPanel) this.setSnackPanel(null);
@@ -711,6 +712,7 @@ class GameApp {
     const slot = target.closest<HTMLElement>('.board-slot');
     if (!slot || (related instanceof Node && slot.contains(related))) return;
     this.hovered = event.type === 'pointerover' || event.type === 'focusin' ? Number(slot.dataset.slot) : null;
+    this.hud?.setRangePreview(this.rangePreview());
   }
 
   private onKey(event: KeyboardEvent) {

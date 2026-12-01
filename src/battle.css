@@ -117,6 +117,11 @@
 [data-map-drag='zoom'] #game-canvas { cursor: ns-resize; }
 [data-map-drag='pan'] #game-canvas, [data-map-drag='pan'] .board-slot { cursor: grabbing; }
 #game-canvas canvas { display: block; width: 100% !important; height: 100% !important; }
+.range-preview {
+  position: absolute; z-index: 1; transform: translate(-50%, -50%);
+  border: 2px solid #2d48924f; border-radius: 50%;
+  background: #2d48920e; background-clip: padding-box; pointer-events: none;
+}
 .map-zoom {
   position: absolute; z-index: 3; bottom: var(--snack-bottom); right: max(8px, env(safe-area-inset-right));
   display: flex; align-items: center; gap: 4px;
