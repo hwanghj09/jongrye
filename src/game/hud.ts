@@ -1,5 +1,5 @@
 import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, isExam, isFinaleBoss, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type Point, type StudentId } from '../data';
-import { currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, sellValue, snackProfile, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type PromotionProgress, type TargetPriority } from './battle';
+import { breadGuardStats, currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, sellValue, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type PromotionProgress, type TargetPriority } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin, icon, iconButton, type Icon } from '../ui';
 import { screenPoint, withinView, type BoardLayout } from './layout';
@@ -418,7 +418,6 @@ export class BattleHud {
     const kind = studentKind(unit);
     const canUpgrade = unit.level < MAX_UNIT_LEVEL;
     const promotion = canUpgrade || unit.specialization ? undefined : promotionFor(unit.kind);
-    const isSummoner = Boolean(snackProfile(kind));
     const panel = controls.towerPanel;
     const cost = canUpgrade ? upgradeCost(unit) : promotion?.cost;
     const key = `${unit.slot}:${kind}:${unit.level}:${unit.targetPriority}:${panel}`;
@@ -427,8 +426,12 @@ export class BattleHud {
     if (changed) {
       this.detailKey = key;
       const name = STUDENTS[kind].name;
+      const guards = breadGuardStats(unit);
       const { damage, range, interval } = studentStats(unit);
-      this.detail.innerHTML = `<p class="sr-only" id="tower-name">${name} ${unit.level}단계, 공격력 ${damage}, 사거리 ${range}, 간격 ${interval.toFixed(2)}초</p>`;
+      const combat = guards
+        ? `빵 전사 최대 ${guards.count}기, 공격력 ${guards.damage}, 체력 ${guards.hp}, 재배치 ${guards.respawn}초`
+        : `공격력 ${damage}, 사거리 ${range}, 간격 ${interval.toFixed(2)}초`;
+      this.detail.innerHTML = `<p class="sr-only" id="tower-name">${name} ${unit.level}단계, ${combat}</p>`;
       if (panel === 'target') {
         const priorities = Object.keys(TARGET_PRIORITY_LABELS) as TargetPriority[];
         this.detail.insertAdjacentHTML('beforeend', priorities.map((priority, index) =>
@@ -446,14 +449,14 @@ export class BattleHud {
       } else {
         const refund = sellValue(unit, battle.research);
         const enhancement = canUpgrade ? `강화, 전투 코인 ${cost}` : promotion ? `전직 선택, 전투 코인 ${cost}` : '최대 강화 완료';
-        const targeting = isSummoner ? '소환형 타워는 공격 우선순위를 사용하지 않습니다'
+        const targeting = guards ? '빵 전사는 길목에서 만난 적을 먼저 막습니다'
           : `공격 우선순위, 현재 ${TARGET_PRIORITY_LABELS[unit.targetPriority]}`;
         this.detail.insertAdjacentHTML('beforeend', [
           towerAction(canUpgrade ? 'upgrade' : 'open-promotion', 'upgrade', enhancement, towerAngles[0], cost),
           towerAction('open-target', 'target', targeting, towerAngles[1]),
           towerAction('sell', 'sell', `타워 삭제, 전투 코인 ${refund} 반환`, towerAngles[2], refund),
         ].join(''));
-        this.detail.querySelector('[data-action="open-target"]')?.setAttribute('aria-disabled', String(isSummoner));
+        this.detail.querySelector('[data-action="open-target"]')?.setAttribute('aria-disabled', String(Boolean(guards)));
       }
       if (panel) this.detail.insertAdjacentHTML('beforeend', iconButton('tower-back', 'back', '타워 메뉴로 돌아가기', 'tower-return'));
       this.positionTowerMenu();

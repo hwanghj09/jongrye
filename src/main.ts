@@ -3,7 +3,7 @@ import './tutorial.css';
 import { GameAudio } from './audio';
 import { mountChapterRoute } from './chapter-route';
 import { BASE_STUDENT_IDS, isExam, mapOfChapter, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type StudentId } from './data';
-import { chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, newBattle, passedMidterm, promote, sell, setTargetPriority, snackProfile, snackSkillUnavailable, startWave, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type VacationPlanId } from './game/battle';
+import { chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, isBreadGuardTower, newBattle, passedMidterm, promote, sell, setTargetPriority, snackSkillUnavailable, startWave, studentKind, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type VacationPlanId } from './game/battle';
 import { BattleHud, type SnackPanel } from './game/hud';
 import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
@@ -279,10 +279,10 @@ class GameApp {
     if (this.snackPanel === 'target') return { point, range: SNACK_SKILLS.notes.range };
     if (this.placementSlot !== null) {
       const kind = this.placementChoice();
-      return kind ? { point, range: STUDENTS[kind].range } : null;
+      return kind && !isBreadGuardTower(kind) ? { point, range: STUDENTS[kind].range } : null;
     }
     const unit = this.battle.students.find((entry) => entry.slot === slot);
-    return unit ? { point, range: studentStats(unit).range } : null;
+    return unit && !isBreadGuardTower(studentKind(unit)) ? { point, range: studentStats(unit).range } : null;
   }
 
   private updateMusic() {
@@ -483,10 +483,8 @@ class GameApp {
           }
           break;
         case 'shot':
-          if (snackProfile(event.kind)) this.audio.play('summon');
-          else if (event.kind !== 'prankMaster') this.audio.play('hit');
+          if (event.kind !== 'prankMaster') this.audio.play('hit');
           break;
-        case 'snack-strike':
         case 'ink':
         case 'splash':
           this.audio.play('hit');

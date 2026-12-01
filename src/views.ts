@@ -2,7 +2,7 @@ import {
   art, BASE_STUDENT_IDS, DAMAGE_LABELS, damageTypeOf, ENEMIES, ENEMY_IDS, enemyDefense, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, CHAPTERS,
   STUDENTS, studentTexture, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
-import { BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, snackProfile, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
+import { breadGuardStats, BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
 import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS } from './game/snack-skills';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
@@ -131,6 +131,12 @@ function stat(art: Icon, label: string, value: string | number) {
   return `<span title="${label}">${icon(art)}<span class="sr-only">${label} </span><strong>${value}</strong></span>`;
 }
 
+function guardStats(guards: NonNullable<ReturnType<typeof breadGuardStats>>) {
+  return stat('damage', '빵 전사 공격력', guards.damage)
+    + stat('heart', '빵 전사 체력', guards.hp)
+    + stat('interval', '빵 전사 재배치', `${guards.respawn}초`);
+}
+
 export function studentCodex(save: Save, flipped: ReadonlySet<string>) {
   const families = BASE_STUDENT_IDS.map((base) => {
     const promotion = promotionFor(base);
@@ -138,16 +144,20 @@ export function studentCodex(save: Save, flipped: ReadonlySet<string>) {
       const evolved = id !== base;
       const level = evolved ? MAX_UNIT_LEVEL : 1;
       const { name, trait } = STUDENTS[id];
-      const { damage, range, interval } = studentStats({ kind: base, specialization: evolved ? id : undefined, level });
+      const unit = { kind: id, level };
+      const { damage, range, interval } = studentStats(unit);
+      const guards = breadGuardStats(unit);
+      const damageType = damageTypeOf(id);
+      const combat = guards ? guardStats(guards)
+        : stat(damageType === 'magic' ? 'magic' : 'damage', DAMAGE_LABELS[damageType], damage)
+          + stat('range', '사거리', range)
+          + stat('interval', '공격 간격', `${interval.toFixed(2)}초`);
       const lock = evolved ? promotionUnlockRequirement(id, save) : undefined;
       const requirement = lock ?? (id === 'music' ? `반경 ${BROADCAST_RADIUS} 안에 다른 학생 배치` : '');
       const cost = evolved ? promotion!.cost : deploymentPrice(id, save.research);
-      const summons = Boolean(snackProfile(id));
       const status = lock ? '전직 잠김' : evolved ? `${level}단계 전직` : `${level}단계 배치`;
       return catalogCard({ id, name, status, available: !lock, texture: studentTexture(id, level), stats: `
-        ${stat(damageTypeOf(id) === 'magic' ? 'magic' : 'damage', DAMAGE_LABELS[damageTypeOf(id)], damage)}
-        ${stat('range', '사거리', range)}
-        ${stat('interval', summons ? '소환 간격' : '공격 간격', `${interval.toFixed(2)}초`)}
+        ${combat}
         ${stat('coin', evolved ? '전직 코인' : '배치 코인', cost)}
         <span class="card-trait">${trait}</span>
         ${requirement ? `<span class="card-trait codex-requirement"><strong>조건</strong> ${requirement}</span>` : ''}
@@ -171,8 +181,13 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
     const data = shop ? STUDENTS[id as StudentId] : ENEMIES[id as keyof typeof ENEMIES];
     const base = shop ? BASE_STUDENT_IDS.find((kind) => promotionFor(kind)?.options.includes(id as StudentId)) : undefined;
     const baseTower = shop && BASE_STUDENT_IDS.includes(id as StudentId);
-    const stats = shop ? studentStats({ kind: id as StudentId, level: base && !baseTower ? MAX_UNIT_LEVEL : 1 }) : undefined;
+    const unit = shop ? { kind: id as StudentId, level: base && !baseTower ? MAX_UNIT_LEVEL : 1 } : undefined;
+    const stats = unit && studentStats(unit);
+    const guards = unit && breadGuardStats(unit);
     const secondary = stats?.range ?? ENEMIES[id as EnemyId].hp;
+    const combat = guards ? guardStats(guards)
+      : stat('damage', '공격력', (stats?.damage ?? data.damage).toLocaleString('ko-KR'))
+        + stat(shop ? 'range' : 'heart', shop ? '사거리' : '체력', secondary.toLocaleString('ko-KR'));
     const defense = shop ? null : enemyDefense(id as EnemyId);
     const filmDefense = id === 'filmFolder' ? enemyDefense(id, ENEMIES.filmFolder.filmThreshold) : null;
     const unlocked = shop ? studentUnlocked(id as StudentId, save.unlocked) : save.seen.includes(id as EnemyId);
@@ -185,8 +200,7 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
           ${iconButton('buy', 'buy', `${data.name} 전직 해금`, 'buy-button', `data-card="${id}"${save.coins >= purchase ? '' : ' disabled'}`)}</span>` : ''}
       </div>` : '';
     return catalogCard({ id, name: data.name, status, available, footer, stats: `
-      ${stat('damage', '공격력', (stats?.damage ?? data.damage).toLocaleString('ko-KR'))}
-      ${stat(shop ? 'range' : 'heart', shop ? '사거리' : '체력', secondary.toLocaleString('ko-KR'))}
+      ${combat}
       ${defense ? stat('shield', '방어력', `${defense.armor}${filmDefense ? ` → ${filmDefense.armor}` : ''}`)
       + stat('resistance', '마법 저항', `${Math.round(defense.magicResistance * 100)}%${filmDefense ? ` → ${Math.round(filmDefense.magicResistance * 100)}%` : ''}`) : ''}
       <span class="card-trait">${data.trait}</span>

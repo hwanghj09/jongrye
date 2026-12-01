@@ -1,12 +1,11 @@
 import Phaser from 'phaser';
-import { ENEMIES, STUDENTS, type EnemyId, type Point, type SnackId, type StudentId } from '../data';
-import type { BattleEvent, Enemy, SnackSoldier } from './battle';
+import { ENEMIES, STUDENTS, type EnemyId, type Point, type StudentId } from '../data';
+import type { BattleEvent, Enemy } from './battle';
 import { orientPoint, type BoardLayout } from './layout';
 
-export type ActiveEffect = Extract<BattleEvent, { type: 'shot' | 'enemy-action' | 'snack-strike' | 'ink' | 'splash' }> & { started: number };
+export type ActiveEffect = Extract<BattleEvent, { type: 'shot' | 'enemy-action' | 'ink' | 'splash' }> & { started: number };
 export type StudentShot = Extract<ActiveEffect, { type: 'shot' }>;
 export type EnemyAction = Extract<ActiveEffect, { type: 'enemy-action' }>;
-export type SnackStrike = Extract<ActiveEffect, { type: 'snack-strike' }>;
 
 export interface MotionFrame {
   layout: BoardLayout;
@@ -50,15 +49,12 @@ const studentAttacks = {
   ace: { release: 0.12, flight: 0.075, frames: [
     still, [0.09, [-5, -2, -6, -0.08]], [0.12, [12, 4, 29, 0.14]], [0.20, [3, 0, -5, -0.05]], [0.36, rest],
   ] },
-  snack: { release: 0.12, flight: 0.24, frames: [
-    still, [0.076, [0, -2, -12, -0.09]], [0.12, [0, 8, 10, 0.12]], [0.25, [0, 0, -6, -0.05]], [0.38, rest],
-  ] },
 } satisfies Partial<Record<StudentId, ShotMotion>>;
 
 const attackStyles: Partial<Record<StudentId, keyof typeof studentAttacks>> = {
   specialist: 'honor', archiveExpert: 'leader', athletics: 'athletics', artsSpecialist: 'athletics',
   infoSpecialist: 'ace', scienceSpecialist: 'honor', sleepKing: 'sleeper', yawnSpreader: 'sleeper',
-  sleepwalker: 'sleeper', snackSpender: 'snack', snackSupplier: 'snack', snackCourier: 'snack',
+  sleepwalker: 'sleeper',
   troublemaker: 'athletics', delinquent: 'athletics', alleyCaptain: 'athletics', prankMaster: 'art',
 };
 
@@ -98,18 +94,6 @@ const gaits: Partial<Record<EnemyId, Gait>> = {
   finalExam:  { stride: 57, beats: 2, lift: 5.2, sway: 1.5, rock: 4, stretch: 0.15, lean: 4 },
 };
 const paperGait: Gait = { stride: 39, beats: 2, lift: 3.7, sway: 1.6, rock: 8, stretch: 0.09 };
-
-const snackMotions: Record<SnackId, ShotMotion & { stride: number; lift: number; rock: number; color: number }> = {
-  bread: { stride: 43, lift: 4.8, rock: 13, color: 0x496799, release: 0.09, flight: 0.17, frames: [
-    still, [0.06, [-3, -1, -12, -0.21]], [0.09, [8, 3, 24, 0.13]], [0.19, [5, -1, 10, -0.10]], [0.29, rest],
-  ] },
-  juice: { stride: 46, lift: 2.8, rock: 17, color: 0x39769a, release: 0.06, flight: 0.14, frames: [
-    still, [0.041, [-2, 1, -9, 0.05]], [0.06, [6, 1, 23, 0.16]], [0.20, rest],
-  ] },
-  milk: { stride: 44, lift: 2.0, rock: 7, color: 0x556ba1, release: 0.10, flight: 0.20, frames: [
-    still, [0.074, [-2, 4, -6, 0.11]], [0.10, [7, -1, 13, -0.15]], [0.21, [3, 0, 4, 0.05]], [0.32, rest],
-  ] },
-};
 
 function poseAt(frames: readonly Keyframe[], elapsed: number): Pose {
   for (let i = 1; i < frames.length; i++) {
@@ -165,47 +149,6 @@ export function animateStudent(token: Phaser.GameObjects.Image, point: Point, ki
     pose = [advance, lift + breath * (sleeper ? 1.3 : 0.65), tilt, stretch + breath * (sleeper ? 0.037 : 0.017)];
   }
   poseAlly(token, point, studentSize, aspect, aim, pose);
-}
-
-export function createSnackToken(scene: Phaser.Scene, soldier: SnackSoldier) {
-  return {
-    image: createAllyToken(scene, `snack-${soldier.kind}`),
-    previous: { x: soldier.x, y: soldier.y }, heading: { x: 0, y: 0 }, distance: 0, movedAt: -Infinity,
-  };
-}
-
-export type SnackToken = ReturnType<typeof createSnackToken>;
-export const snackSize = 35;
-
-export function animateSnack(token: SnackToken, soldier: SnackSoldier, point: Point, frame: MotionFrame, strike?: SnackStrike) {
-  const { time, layout, reducedMotion } = frame;
-  const dx = soldier.x - token.previous.x;
-  const dy = soldier.y - token.previous.y;
-  const step = Math.hypot(dx, dy);
-  if (step > 0) {
-    token.distance += step;
-    token.previous = { x: soldier.x, y: soldier.y };
-    token.heading = { x: dx / step, y: dy / step };
-    token.movedAt = time;
-  }
-  const motion = snackMotions[soldier.kind];
-  const age = strike ? time - strike.started : Infinity;
-  const attacking = strike && age < motion.frames[motion.frames.length - 1][0];
-  const heading = layout.portrait ? { x: -token.heading.y, y: token.heading.x } : token.heading;
-  const aim = attacking ? direction(point, orientPoint(strike.to, layout)) : heading;
-  let pose = rest;
-  if (!reducedMotion) {
-    if (attacking) {
-      pose = poseAt(motion.frames, age);
-    } else {
-      const phase = token.distance / motion.stride * Math.PI * 2;
-      const movement = Math.max(0, 1 - (time - token.movedAt) / 0.10);
-      const lift = (1 - Math.cos(phase * 2)) * 0.5 * movement;
-      pose = [0, lift * motion.lift, Math.sin(phase) * motion.rock * movement, lift * 0.10];
-    }
-  }
-  poseAlly(token.image, { x: point.x, y: point.y + 3 }, snackSize, frame.aspect, aim, pose);
-  token.image.setAlpha(Math.min(1, soldier.lifetime / 0.55));
 }
 
 export interface EnemyToken {
@@ -268,14 +211,6 @@ function drawShot(ink: Phaser.GameObjects.Graphics, shot: StudentShot, age: numb
   const from = orientPoint(shot.from, layout);
   const to = orientPoint(shot.to, layout);
   const t = (age - release) / flight;
-  if (kind === 'snack') {
-    if (t >= 1) return false;
-    const radius = reducedMotion ? 12 : 10 + t * 17;
-    ink.lineStyle(1.6, color, (1 - t) * 0.8).strokeEllipse(from.x, from.y + 10, radius * 2, radius);
-    ink.lineBetween(from.x - radius * 0.8, from.y - 2, from.x - radius, from.y - 7);
-    ink.lineBetween(from.x + radius * 0.8, from.y - 2, from.x + radius, from.y - 7);
-    return true;
-  }
   const dir = direction(from, to);
   if (t >= 1) {
     const progress = (age - release - flight) / impact;
@@ -393,36 +328,10 @@ function drawEnemyAction(ink: Phaser.GameObjects.Graphics, action: EnemyAction, 
   return true;
 }
 
-function drawSnackStrike(ink: Phaser.GameObjects.Graphics, strike: SnackStrike, age: number, frame: MotionFrame) {
-  const { release, flight, color } = snackMotions[strike.kind];
-  if (age < release) return true;
-  const t = (age - release) / flight;
-  if (t >= 1) return false;
-  const { x, y } = orientPoint(strike.to, frame.layout);
-  const size = frame.reducedMotion ? 6 : 5 + t * 9;
-  const opacity = (1 - t) * 0.8;
-  ink.lineStyle(1.65, color, opacity);
-  switch (strike.kind) {
-    case 'bread':
-      ink.strokePoints([{ x: x - size, y: y - 2 }, { x: x - 3, y: y + 3 }, { x: x + size, y: y - size }]);
-      ink.strokePoints([{ x: x - size, y: y + 3 }, { x: x - 3, y: y + 7 }, { x: x + size, y: y - size + 5 }]);
-      break;
-    case 'juice':
-      ink.strokeCircle(x - 2, y - 4, size * 0.46).strokeCircle(x + size, y - size, 2.3);
-      ink.fillStyle(color, opacity).fillCircle(x - size, y - size * 0.8, 1.7).fillCircle(x + size - 2, y + 1, 1.3);
-      break;
-    case 'milk':
-      ink.strokeRect(x - size, y - size - 4, size * 2, size * 2);
-      break;
-  }
-  return true;
-}
-
 export function drawBattleEffect(ink: Phaser.GameObjects.Graphics, effect: ActiveEffect, frame: MotionFrame) {
   const age = frame.time - effect.started;
   if (effect.type === 'shot') return drawShot(ink, effect, age, frame);
   if (effect.type === 'enemy-action') return drawEnemyAction(ink, effect, age, frame);
-  if (effect.type === 'snack-strike') return drawSnackStrike(ink, effect, age, frame);
   const t = age / 0.25;
   if (t >= 1) return false;
   const { x, y } = orientPoint(effect.at, frame.layout);

@@ -1,6 +1,8 @@
 import { CAMPUS_MAPS, CAMPAIGN_EXPANSION, CAMPAIGN_STEPS, type EnemySwap } from './game/campaign';
 import type { SchoolEventId } from './game/school-events';
 
+const breadGuardTowerStats = { damage: 36, range: 0, interval: 0 } as const;
+
 export const STUDENTS = {
   standard: { name: '일반 학생', price: 100, unlock: 0, damage: 16, range: 148, interval: 0.74, role: '기본 공격', trait: '종이비행기를 빠르게 날려 선두를 공격합니다.', color: 0x457eae },
   honor: { name: '모범생', price: 150, unlock: 0, damage: 28, range: 176, interval: 1.1, role: '단일 공격', trait: '연필로 정밀하게 공격합니다. 교과서와 시험 보스에게 추가 피해를 줍니다.', color: 0x5a62a1 },
@@ -11,7 +13,7 @@ export const STUDENTS = {
   music: { name: '방송부', price: 0, unlock: 0, damage: 20, range: 157, interval: 1.09, role: '공격 속도 지원', trait: '음파로 범위 피해를 주고 가까운 학생의 공격 속도를 높입니다.', color: 0x4c69a6 },
   leader: { name: '반장', price: 0, unlock: 0, damage: 32, range: 171, interval: 1.05, role: '공격력 지원', trait: '가까운 학생들의 공격 피해를 높입니다.', color: 0x315992 },
   ace: { name: '전교 1등', price: 0, unlock: 0, damage: 47, range: 207, interval: 1.08, role: '보스 대응', trait: '먼 거리에서 한 적을 공격하고 시험 보스에게 추가 피해를 줍니다.', color: 0x445e9d },
-  snack: { name: '매점 단골', price: 225, unlock: 205, damage: 22, range: 245, interval: 2.65, role: '병사 소환', trait: '빵 전사가 길을 막고, 주스와 우유 병사가 적을 추격합니다.', color: 0x3878a5 },
+  snack: { name: '매점 단골', price: 225, unlock: 205, ...breadGuardTowerStats, role: '빵 전사 배치', trait: '가까운 길목에 빵 전사를 배치해 적을 한 기씩 막습니다.', color: 0x3878a5 },
   troublemaker: { name: '말썽쟁이', price: 175, unlock: 0, damage: 58, range: 101, interval: 1.52, role: '근거리 강타', trait: '가까운 적 하나에게 구겨진 공책을 던져 큰 피해를 줍니다.', color: 0x3f58a5 },
   archiveExpert: { name: '족보 전문가', price: 0, unlock: 0, damage: 32, range: 178, interval: 1.1, role: '교과서·수행평가 추가 피해', trait: '교과서와 수행평가에 추가 피해를 줍니다.', color: 0x4b659d },
   artsSpecialist: { name: '예체능특기생', price: 0, unlock: 0, damage: 39, range: 224, interval: 1.32, role: '빠른 적 추가 피해·넉백', trait: '젊은 선생님과 수행평가에 추가 피해를 주고 일반 적을 가끔 밀어냅니다.', color: 0x3b6b9b },
@@ -20,9 +22,9 @@ export const STUDENTS = {
   sleepKing: { name: '꿀잠왕', price: 0, unlock: 0, damage: 13, range: 166, interval: 1, role: '단일 감속 연장', trait: '한 번 공격한 일반 적을 오래 감속합니다.', color: 0x417fa7 },
   yawnSpreader: { name: '하품 전염자', price: 0, unlock: 95, damage: 11, range: 162, interval: 1.05, role: '여러 적 감속', trait: '대상 주변의 일반 적을 함께 감속합니다.', color: 0x4c73b1 },
   sleepwalker: { name: '몽유병 학생', price: 0, unlock: 0, damage: 20, range: 174, interval: 2.75, role: '선두 일반 적 정지', trait: '일정 간격으로 사거리 안의 선두 일반 적을 잠시 멈춥니다.', color: 0x43689b },
-  snackSpender: { name: '매점 큰손', price: 0, unlock: 0, damage: 22, range: 245, interval: 2.65, role: '빵·주스 피해 강화', trait: '빵과 주스 병사가 더 큰 피해를 줍니다.', color: 0x497eb0 },
-  snackSupplier: { name: '간식 보급왕', price: 0, unlock: 205, damage: 22, range: 245, interval: 2.65, role: '병사 강화·점심시간 회복', trait: '병사 활동 시간과 우유 감속을 늘립니다. 점심시간이 시작될 때 정신력 4를 회복하며 같은 효과는 한 번 적용됩니다.', color: 0x426ba2 },
-  snackCourier: { name: '매점 배달원', price: 0, unlock: 0, damage: 22, range: 245, interval: 2.65, role: '병사 이동·추격 거리 강화', trait: '간식 병사가 빠르게 움직이고 배치 지점에서 더 멀리 있는 적을 추격합니다.', color: 0x387faf },
+  snackSpender: { name: '매점 큰손', price: 0, unlock: 0, ...breadGuardTowerStats, role: '빵 전사 공격 강화', trait: '빵 전사가 더 큰 피해를 줍니다.', color: 0x497eb0 },
+  snackSupplier: { name: '간식 보급왕', price: 0, unlock: 205, ...breadGuardTowerStats, role: '빵 전사 체력 강화', trait: '빵 전사의 최대 체력이 늘어납니다.', color: 0x426ba2 },
+  snackCourier: { name: '매점 배달원', price: 0, unlock: 0, ...breadGuardTowerStats, role: '빵 전사 재배치 단축', trait: '쓰러진 빵 전사를 더 빨리 다시 배치합니다.', color: 0x387faf },
   delinquent: { name: '불량학생', price: 0, unlock: 0, damage: 59, range: 104, interval: 1.52, role: '공격 대상 방어력 감소', trait: '공격한 적의 방어력을 잠시 낮춥니다.', color: 0x4859a3 },
   alleyCaptain: { name: '골목대장', price: 0, unlock: 0, damage: 58, range: 108, interval: 1.58, role: '가까운 적 다중 넉백', trait: '사거리 안의 일반 적을 한꺼번에 밀어냅니다.', color: 0x3e5d9f },
   prankMaster: { name: '장난의 달인', price: 0, unlock: 0, damage: 65, range: 118, interval: 2.2, role: '범위 피해 함정', trait: '앞길에 공책 함정을 두어 적이 밟으면 범위 피해를 줍니다.', color: 0x505bb1 },
@@ -105,14 +107,6 @@ export function canRestorePromotion(base: StudentId, kind: StudentId): boolean {
 export function studentUnlocked(kind: StudentId, unlocked: readonly StudentId[]): boolean {
   return STUDENTS[kind].unlock === 0 || unlocked.includes(kind);
 }
-
-export const SNACKS = {
-  bread: { speed: 155, damage: 1.14, interval: 0.73 },
-  juice: { speed: 205, damage: 0.82, interval: 0.56 },
-  milk: { speed: 174, damage: 0.91, interval: 0.67 },
-} as const;
-export type SnackId = keyof typeof SNACKS;
-export const SNACK_IDS = Object.keys(SNACKS) as SnackId[];
 
 export function isExam(kind: EnemyId): kind is 'exam' | 'finalExam' {
   return kind === 'exam' || kind === 'finalExam';

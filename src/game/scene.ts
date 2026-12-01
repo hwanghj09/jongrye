@@ -1,13 +1,12 @@
 import Phaser from 'phaser';
 import {
-  art, ENEMIES, ENEMY_IDS, enemyDefense, isExam, mapOfChapter, mapPaths, MAP_WIDTH, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, SNACK_IDS, CHAPTERS,
+  art, ENEMIES, ENEMY_IDS, enemyDefense, isExam, mapOfChapter, mapPaths, MAP_WIDTH, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, CHAPTERS,
   STUDENT_IDS, STUDENTS, studentTexture, type Point,
 } from '../data';
 import { ASSIGNMENT_URGENT_AGE, breadGuardPoint, breadGuardStats, MIDTERM_AURA, pointOnPath, routePoint, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent, type Student } from './battle';
 import {
-  animateEnemy, animateSnack, animateStudent, createAllyToken, createEnemyToken, createSnackToken,
-  drawBattleEffect, groundY, snackSize,
-  type ActiveEffect, type EnemyAction, type EnemyToken, type MotionFrame, type SnackStrike, type SnackToken, type StudentShot,
+  animateEnemy, animateStudent, createAllyToken, createEnemyToken, drawBattleEffect, groundY,
+  type ActiveEffect, type EnemyAction, type EnemyToken, type MotionFrame, type StudentShot,
 } from './animation';
 import { BattleCamera } from './camera';
 import { boardLayout, orientPoint, type BoardLayout } from './layout';
@@ -230,8 +229,6 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
     private effects!: Phaser.GameObjects.Graphics;
     private students = new Map<Student, Phaser.GameObjects.Image>();
     private enemies = new Map<number, EnemyToken>();
-    private soldiers = new Map<number, SnackToken>();
-    private snackStrikes = new Map<number, SnackStrike>();
     private studentShots = new Map<Student, StudentShot>();
     private enemyActions = new Map<number, EnemyAction>();
     private particles: ActiveEffect[] = [];
@@ -240,7 +237,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
     private motionTime = 0;
 
     preload() {
-      const textures = [...STUDENT_IDS, ...ENEMY_IDS, 'exam-rage', 'assignment-urgent', ...SNACK_IDS.map((kind) => `snack-${kind}`)];
+      const textures = [...STUDENT_IDS, ...ENEMY_IDS, 'exam-rage', 'assignment-urgent', 'snack-bread'];
       for (const kind of UPGRADEABLE_STUDENT_IDS) {
         for (let level = 2; level <= MAX_UNIT_LEVEL; level++) textures.push(studentTexture(kind, level));
       }
@@ -296,29 +293,6 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
       if (token.displayWidth !== width || token.displayHeight !== height) token.setDisplaySize(width, height);
     }
 
-    private drawSoldiers(rings: Phaser.GameObjects.Graphics, frame: MotionFrame) {
-      const active = new Set<number>();
-      for (const soldier of battle.soldiers) {
-        active.add(soldier.id);
-        const point = orientPoint(soldier, this.layout);
-        let token = this.soldiers.get(soldier.id);
-        if (!token) {
-          token = createSnackToken(this, soldier);
-          this.soldiers.set(soldier.id, token);
-        }
-        animateSnack(token, soldier, point, frame, this.snackStrikes.get(soldier.id));
-        rings.fillStyle(blue, 0.18).fillEllipse(
-          point.x, groundY(point.y + 3, snackSize * frame.aspect.y), 19 * frame.aspect.x, 6 * frame.aspect.y,
-        );
-      }
-      for (const [id, token] of this.soldiers) {
-        if (active.has(id)) continue;
-        token.image.destroy();
-        this.soldiers.delete(id);
-        this.snackStrikes.delete(id);
-      }
-    }
-
     private drawGuards(rings: Phaser.GameObjects.Graphics) {
       const active = new Set<number>();
       for (const guard of battle.guards) {
@@ -365,7 +339,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         if (battle.mode !== mode) this.accumulator = 0;
         for (const event of events) {
           if (event.type === 'leak') damaged = true;
-          if (event.type !== 'shot' && event.type !== 'ink' && event.type !== 'enemy-action' && event.type !== 'snack-strike' && event.type !== 'splash') continue;
+          if (event.type !== 'shot' && event.type !== 'ink' && event.type !== 'enemy-action' && event.type !== 'splash') continue;
           const effect: ActiveEffect = { ...event, started: this.motionTime };
           this.particles.push(effect);
           if (effect.type === 'shot') {
@@ -373,8 +347,6 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
             if (student) this.studentShots.set(student, effect);
           } else if (effect.type === 'enemy-action' && battle.enemies.some((enemy) => enemy.id === effect.id)) {
             this.enemyActions.set(effect.id, effect);
-          } else if (effect.type === 'snack-strike' && battle.soldiers.some((soldier) => soldier.id === effect.id)) {
-            this.snackStrikes.set(effect.id, effect);
           }
         }
         if (events.length) view.events(events);
@@ -447,7 +419,6 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         }
       }
 
-      this.drawSoldiers(rings, frame);
       this.drawGuards(rings);
       for (const trap of battle.traps) {
         const { x, y } = orientPoint(routePoint(battle.chapter, trap), this.layout);

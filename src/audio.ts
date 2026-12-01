@@ -1,7 +1,7 @@
 import { instruments, scores, type Instrument, type Music } from './audio-score';
 import type { Options } from './save';
 
-type Sound = 'click' | 'flip' | 'purchase' | 'place' | 'upgrade' | 'bell' | 'summon' | 'hit' | 'leak' | 'boss'
+type Sound = 'click' | 'flip' | 'purchase' | 'place' | 'upgrade' | 'bell' | 'hit' | 'leak' | 'boss'
   | 'paper-tear' | 'page-turn' | 'clear' | 'win' | 'lose';
 
 const frequency = (note: number) => 440 * 2 ** ((note - 69) / 12);
@@ -224,10 +224,6 @@ export class GameAudio {
       case 'bell':
         this.chime(bus, 660, now, 1.1, 0.15);
         this.chime(bus, 594, now + 0.22, 0.95, 0.1);
-        break;
-      case 'summon':
-        this.noise(bus, now, 0.09, 0.07, 2100);
-        notes([65, 72], 0.053, 0.15, 0.08, 'triangle');
         break;
       case 'hit':
         if (now - this.lastHit < 0.11) return;
