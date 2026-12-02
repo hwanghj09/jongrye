@@ -569,7 +569,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
   }
 
   const classroom = new Classroom();
-  const battleCamera = new BattleCamera(element, view.active, (point) => classroom.inspectAt(point));
+  const battleCamera = new BattleCamera(element, positions, view.active, (point) => classroom.inspectAt(point));
   const game = new Phaser.Game({
     type: Phaser.CANVAS,
     parent: element,

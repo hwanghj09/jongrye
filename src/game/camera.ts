@@ -1,5 +1,5 @@
 import { type Point } from '../data';
-import { withinView, type BoardLayout } from './layout';
+import { screenPoint, withinView, type BoardLayout } from './layout';
 
 // Pan offsets are fractions of the playable viewport, so resizing keeps the same framing.
 interface CameraPose extends Point {
@@ -15,8 +15,26 @@ interface Drag {
 }
 
 const fit: CameraPose = { x: 0, y: 0, zoom: 1 };
+const maxOpeningZoom = 1.06;
+const placementMargin = 14;
 const shakeDuration = 0.18;
 const maxZoom = 2.5;
+
+function openingPose(layout: BoardLayout, positions: readonly Point[]): CameraPose {
+  const halfWidth = layout.width / 2;
+  const halfHeight = layout.playHeight / 2;
+  let farthestX = 1;
+  let farthestY = 1;
+  for (const position of positions) {
+    const { x, y } = screenPoint(position, layout);
+    farthestX = Math.max(farthestX, Math.abs(x - halfWidth));
+    farthestY = Math.max(farthestY, Math.abs(y - layout.top - halfHeight));
+  }
+  const zoom = Math.max(1, Math.min(maxOpeningZoom,
+    (halfWidth - placementMargin) / farthestX, (halfHeight - placementMargin) / farthestY));
+  const offset = (1 - zoom) / 2;
+  return { zoom, x: offset, y: offset };
+}
 
 function bound({ x, y, zoom }: CameraPose): CameraPose {
   const min = 1 - zoom;
@@ -32,6 +50,7 @@ export class BattleCamera {
   private readonly listeners = new AbortController();
   private readonly board: HTMLElement;
   private base?: BoardLayout;
+  private opening?: CameraPose;
   private pose = fit;
   private target = fit;
   private drag?: Drag;
@@ -39,7 +58,12 @@ export class BattleCamera {
   private shakeLeft = 0;
   private readonly controls: HTMLButtonElement[];
 
-  constructor(private readonly canvas: HTMLElement, private readonly active: () => boolean, private readonly inspect: (point: Point) => boolean) {
+  constructor(
+    private readonly canvas: HTMLElement,
+    private readonly positions: readonly Point[],
+    private readonly active: () => boolean,
+    private readonly inspect: (point: Point) => boolean,
+  ) {
     this.board = canvas.parentElement!;
     const { signal } = this.listeners;
     const zoomControls = this.board.querySelector<HTMLElement>('.map-zoom')!;
@@ -82,7 +106,9 @@ export class BattleCamera {
   }
 
   resize(layout: BoardLayout): BoardLayout {
-    if (this.base && this.base.portrait !== layout.portrait) this.pose = this.target = fit;
+    if (!this.base || this.base.portrait !== layout.portrait || this.target === this.opening) {
+      this.pose = this.target = this.opening = openingPose(layout, this.positions);
+    }
     this.base = layout;
     return this.project();
   }
