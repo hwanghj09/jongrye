@@ -1,5 +1,5 @@
 import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type Point, type StudentId } from '../data';
-import { breadGuardStats, currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, sellValue, snackHeal, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type Enemy, type PromotionProgress, type TargetPriority } from './battle';
+import { breadGuardStats, currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, remainingLatches, sellValue, snackHeal, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type Enemy, type PromotionProgress, type TargetPriority } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin, icon, iconButton, type Icon } from '../ui';
 import { screenPoint, withinView, type BoardLayout } from './layout';
@@ -483,7 +483,8 @@ export class BattleHud {
     const { id, hp, maxHp, kind, phase } = enemy;
     const shield = Math.ceil(enemy.shield ?? 0);
     const { armor, magicResistance } = enemyDefense(kind, hp / maxHp, enemy.age);
-    const key = `${id}:${hp}:${phase}:${shield}:${armor}:${magicResistance}`;
+    const latches = kind === 'pencilCase' ? remainingLatches(enemy) : undefined;
+    const key = `${id}:${hp}:${phase}:${shield}:${armor}:${magicResistance}:${latches}:${enemy.lastDamageType}:${enemy.rewound}`;
     if (key === this.enemyDetailKey) return;
     this.enemyDetailKey = key;
     const { name, role, trait, damage, speed } = ENEMIES[kind];
@@ -499,6 +500,9 @@ export class BattleHud {
         ${armor ? enemyStat('shield', '방어력', armor) : ''}
         ${magicResistance ? enemyStat('resistance', '마법 저항', `${Math.round(magicResistance * 100)}%`) : ''}
         ${shield ? enemyStat('shield', '보호막', shield) : ''}
+        ${latches !== undefined ? enemyStat('shield', '남은 빗장', latches) : ''}
+        ${enemy.lastDamageType ? enemyStat('resistance', `${DAMAGE_LABELS[enemy.lastDamageType]} 저항`, `${ENEMIES.gradingStamp.repeatResistance * 100}%`) : ''}
+        ${kind === 'rewindStopwatch' ? enemyStat('clock', '되감기', enemy.rewound ? '사용함' : '준비') : ''}
       </dl>
       <p class="enemy-trait">${trait}</p>`;
   }

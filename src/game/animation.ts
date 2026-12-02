@@ -96,6 +96,10 @@ const gaits: Partial<Record<EnemyId, Gait>> = {
   speakerBox: { stride: 45, beats: 2, lift: 1.4, sway: 1.9, rock: 4, stretch: 0.04 },
   foldingChair: { stride: 40, beats: 2, lift: 3.4, sway: 1.3, rock: 7, stretch: 0.07 },
   festivalBalloon: { stride: 48, beats: 1, lift: 2.5, sway: 2.8, rock: 9, stretch: 0.05 },
+  pencilCase: { stride: 34, beats: 2, lift: 1.8, sway: 1.1, rock: 5, stretch: 0.04 },
+  milkCarton: { stride: 35, beats: 2, lift: 2.6, sway: 2.2, rock: 8, stretch: 0.06 },
+  gradingStamp: { stride: 36, beats: 1, lift: 5.4, sway: 0.9, rock: 5, stretch: 0.12 },
+  rewindStopwatch: { stride: 32, beats: 2, lift: 3.2, sway: 1.7, rock: 8, stretch: 0.05 },
 };
 const paperGait: Gait = { stride: 39, beats: 2, lift: 3.7, sway: 1.6, rock: 8, stretch: 0.09 };
 

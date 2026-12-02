@@ -136,7 +136,10 @@ function validEnemy(value: unknown, slots: number, chapter: number, wave: number
     && (enemy.armorDown === undefined || number(enemy.armorDown, 0, PROMOTION_EFFECTS.armorTime))
     && (enemy.stopped === undefined || number(enemy.stopped, 0, PROMOTION_EFFECTS.sleepStop))
     && (enemy.shield === undefined || integer(enemy.shield, 0, finale ? FINAL_EXAM_SHIELD : ENEMIES.record.shield))
-    && (enemy.supportTarget === undefined || (enemy.kind === 'record' && integer(enemy.supportTarget, 1, 10_000)));
+    && (enemy.supportTarget === undefined || (enemy.kind === 'record' && integer(enemy.supportTarget, 1, 10_000)))
+    && (enemy.latches === undefined || (enemy.kind === 'pencilCase' && integer(enemy.latches, 0, ENEMIES.pencilCase.latches)))
+    && (enemy.lastDamageType === undefined || (enemy.kind === 'gradingStamp' && (enemy.lastDamageType === 'physical' || enemy.lastDamageType === 'magic')))
+    && (enemy.rewound === undefined || (enemy.kind === 'rewindStopwatch' && enemy.rewound === true));
 }
 
 function validTrap(value: unknown, students: Student[], chapter: number): value is Trap {

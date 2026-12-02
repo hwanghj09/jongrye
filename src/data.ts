@@ -54,6 +54,10 @@ export const ENEMIES = {
   speakerBox: { name: '이동식 스피커', damage: 19, hp: 655, speed: 45, reward: 48, radius: 112, firstPulse: 3.8, interval: 5.9, warning: 1, stun: 1.1, role: '범위 공격 봉인', trait: '붉은 원으로 예고한 뒤 반경 112 안의 타워를 1.1초 동안 봉인합니다. 원 밖에서 사거리가 긴 타워로 공격할 수 있습니다.', color: 0x92424d },
   foldingChair: { name: '접이식 의자', damage: 18, hp: 680, speed: 48, reward: 45, cycle: 5.6, brace: 1.55, braceArmor: 22, braceResistance: 0.25, role: '주기적 방어', trait: '주기적으로 멈춰 몸을 접습니다. 방어 중에는 방어력 22와 마법 저항 25%를 얻습니다.', color: 0x87443b },
   festivalBalloon: { name: '축제 풍선', damage: 8, hp: 108, speed: 83, reward: 16, role: '공중형', trait: '빵 전사와 바닥 함정을 넘어갑니다. 직접 공격으로 풍선을 터뜨리세요.', color: 0xb35c4b },
+  pencilCase: { name: '잠금 필통', damage: 8, hp: 148, speed: 48, reward: 19, latches: 2, hitCap: 8, role: '초반 타격 방어', trait: '처음 두 번의 공격 피해를 각각 최대 8로 줄입니다. 공격이 빠른 일반 학생으로 빗장을 먼저 풀어 보세요.', color: 0x995344 },
+  milkCarton: { name: '새는 우유팩', damage: 7, hp: 104, speed: 58, reward: 16, radius: 78, stun: 0.8, role: '처치 시 공격 봉인', trait: '쓰러지면 우유가 튀어 동그라미 안의 학생 공격을 0.8초 동안 봉인합니다. 원 밖에서 사거리가 긴 학생으로 공격하세요.', color: 0xa45450 },
+  gradingStamp: { name: '채점 도장', damage: 10, hp: 175, speed: 57, reward: 23, repeatResistance: 0.35, role: '연속 공격 적응', trait: '직전과 같은 유형의 공격에 맞으면 피해를 35% 덜 받습니다. 일반 피해와 마법 피해를 섞어 공격하세요.', color: 0x923f45 },
+  rewindStopwatch: { name: '되감기 초시계', damage: 12, hp: 186, speed: 70, reward: 24, threshold: 0.5, rewind: 76, healing: 0.25, role: '한 번 되감기', trait: '체력이 절반 이하로 떨어진 뒤 살아 있으면 한 번 뒤로 돌아가 최대 체력의 25%를 회복합니다. 큰 피해를 한 번에 주면 회복하기 전에 쓰러뜨릴 수 있습니다.', color: 0x9d4843 },
 } as const;
 
 export type StudentId = keyof typeof STUDENTS;

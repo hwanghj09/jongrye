@@ -48,6 +48,13 @@ export interface Enemy {
   stopped?: number;
   shield?: number;
   supportTarget?: number;
+  latches?: number;
+  lastDamageType?: DamageType;
+  rewound?: true;
+}
+
+export function remainingLatches(enemy: Pick<Enemy, 'latches'>): number {
+  return enemy.latches ?? ENEMIES.pencilCase.latches;
 }
 
 export interface Trap {
@@ -240,6 +247,14 @@ export function chooseVacation(battle: Battle, plan: VacationPlanId): boolean {
 function applyStun(battle: Battle, student: Student, duration: number) {
   const factor = battle.lunch?.menu === 'milk' ? LUNCH_MENUS.milk.stun : 1;
   student.stunned = Math.max(student.stunned, duration * factor);
+}
+
+function stunArea(battle: Battle, at: Point, { radius, stun, color }: { radius: number; stun: number; color: number }, events: BattleEvent[]) {
+  const { positions } = mapOfChapter(battle.chapter);
+  for (const student of battle.students) {
+    if (within(at, positions[student.slot], radius)) applyStun(battle, student, stun);
+  }
+  events.push({ type: 'splash', at, color, radius });
 }
 
 export function newBattle(chapter = 0, wave = 0, research: Research = {}): Battle {
@@ -636,14 +651,8 @@ function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
     return;
   }
   if (kind === 'speakerBox') {
-    const { radius, interval, stun, color } = ENEMIES.speakerBox;
-    const at = routePoint(battle.chapter, enemy);
-    const { positions } = mapOfChapter(battle.chapter);
-    enemy.ability = interval;
-    for (const student of battle.students) {
-      if (within(at, positions[student.slot], radius)) applyStun(battle, student, stun);
-    }
-    events.push({ type: 'splash', at, color, radius });
+    enemy.ability = ENEMIES.speakerBox.interval;
+    stunArea(battle, routePoint(battle.chapter, enemy), ENEMIES.speakerBox, events);
     return;
   }
   if (kind === 'record') {
@@ -727,26 +736,46 @@ function classCoins(battle: Battle, amount: number): number {
 }
 
 function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: BattleEvent[], slot: number, attacker: StudentId) {
-  const defense = enemyDefense(enemy.kind, enemy.hp / enemy.maxHp, enemy.age);
+  const { kind } = enemy;
+  const defense = enemyDefense(kind, enemy.hp / enemy.maxHp, enemy.age);
   const type = damageTypeOf(attacker);
-  const reinforced = type === 'physical' && !isExam(enemy.kind) && battle.enemies.some((ally) =>
+  const reinforced = type === 'physical' && !isExam(kind) && battle.enemies.some((ally) =>
     ally !== enemy && ally.kind === 'brash' && ally.hp > 0 && within(routePoint(battle.chapter, ally),
       routePoint(battle.chapter, enemy), ENEMIES.brash.radius));
   const armorPierce = attacker === 'scienceSpecialist' ? PROMOTION_EFFECTS.armorPierce : 0;
   const baseArmor = defense.armor + (reinforced ? ENEMIES.brash.armorBonus : 0);
   const armor = Math.round(Math.max(0, baseArmor - (enemy.armorDown ? PROMOTION_EFFECTS.armorReduction : 0)) * (1 - armorPierce));
   const multiplier = enemy.mark && enemy.mark.slot !== slot ? PROMOTION_EFFECTS.markMultiplier : 1;
-  const received = damageAfterDefense(damage, type, armor, defense.magicResistance, multiplier);
+  const adapted = kind === 'gradingStamp' && enemy.lastDamageType === type ? 1 - ENEMIES.gradingStamp.repeatResistance : 1;
+  let received = damageAfterDefense(damage, type, armor, defense.magicResistance, multiplier * adapted);
+  if (kind === 'gradingStamp') enemy.lastDamageType = type;
+  if (kind === 'pencilCase') {
+    const latches = remainingLatches(enemy);
+    if (latches > 0) {
+      enemy.latches = latches - 1;
+      received = Math.min(received, ENEMIES.pencilCase.hitCap);
+      events.push({ type: 'ink', at: routePoint(battle.chapter, enemy), color: ENEMIES.pencilCase.color });
+    }
+  }
   const absorbed = Math.min(received, enemy.shield ?? 0);
   if (enemy.shield) enemy.shield -= absorbed;
   enemy.hp = Math.max(0, enemy.hp - (received - absorbed));
   if (enemy.hp === 0) {
+    const at = routePoint(battle.chapter, enemy);
     battle.defeated++;
-    battle.coins += classCoins(battle, ENEMIES[enemy.kind].reward);
-    events.push({ type: 'ink', at: routePoint(battle.chapter, enemy), color: ENEMIES[enemy.kind].color, paper: true });
-  } else if (isExam(enemy.kind)) {
+    battle.coins += classCoins(battle, ENEMIES[kind].reward);
+    if (kind === 'milkCarton') stunArea(battle, at, ENEMIES.milkCarton, events);
+    events.push({ type: 'ink', at, color: ENEMIES[kind].color, paper: true });
+  } else if (kind === 'rewindStopwatch' && !enemy.rewound && enemy.hp <= enemy.maxHp * ENEMIES.rewindStopwatch.threshold) {
+    const { rewind, healing, color } = ENEMIES.rewindStopwatch;
+    const at = routePoint(battle.chapter, enemy);
+    enemy.distance = Math.max(0, enemy.distance - rewind);
+    enemy.hp += Math.round(enemy.maxHp * healing);
+    enemy.rewound = true;
+    events.push({ type: 'splash', at, radius: 34, color }, { type: 'ink', at: routePoint(battle.chapter, enemy), color });
+  } else if (isExam(kind)) {
     const ratio = enemy.hp / enemy.maxHp;
-    const finale = isFinaleBoss(battle.chapter, battle.wave, enemy.kind);
+    const finale = isFinaleBoss(battle.chapter, battle.wave, kind);
     const next = finale ? finalExamPhase(enemy.hp, enemy.maxHp) : ratio <= 0.3 ? 3 : ratio <= 0.7 ? 2 : 1;
     // Emit crossed phases in order even when a single shot crosses two thresholds.
     while (enemy.phase < next) {

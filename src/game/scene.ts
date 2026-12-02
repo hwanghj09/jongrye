@@ -3,7 +3,7 @@ import {
   art, chairBraced, ENEMIES, ENEMY_IDS, enemyDefense, isExam, mapOfChapter, mapPaths, MAP_WIDTH, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, CHAPTERS,
   STUDENT_IDS, STUDENTS, studentTexture, tapeMotion, type Point,
 } from '../data';
-import { ASSIGNMENT_URGENT_AGE, breadGuardPoint, breadGuardStats, MIDTERM_AURA, pointOnPath, routePoint, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent, type Enemy, type Student } from './battle';
+import { ASSIGNMENT_URGENT_AGE, breadGuardPoint, breadGuardStats, MIDTERM_AURA, pointOnPath, remainingLatches, routePoint, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent, type Enemy, type Student } from './battle';
 import {
   animateEnemy, animateStudent, createAllyToken, createEnemyToken, drawBattleEffect, groundY,
   type ActiveEffect, type EnemyAction, type EnemyToken, type MotionFrame, type StudentShot,
@@ -198,6 +198,26 @@ function drawEnemyCue(ink: Phaser.GameObjects.Graphics, enemy: Enemy, point: Poi
   }
   if (enemy.kind === 'foldingChair' && chairBraced(enemy.age)) {
     ink.lineStyle(2, ENEMIES.foldingChair.color, 0.77).strokeRoundedRect(x - 25, y - 21, 50, 42, 9);
+  }
+  if (enemy.kind === 'pencilCase') {
+    ink.lineStyle(1.5, ENEMIES.pencilCase.color, 0.85);
+    const latches = remainingLatches(enemy);
+    for (let latch = 0; latch < latches; latch++) {
+      ink.strokeRoundedRect(x + 9 * (latch - (latches - 1) / 2) - 3, y + 12, 6, 6, 1);
+    }
+  }
+  if (enemy.kind === 'milkCarton') {
+    const { color, radius } = ENEMIES.milkCarton;
+    ink.lineStyle(1.4, color, 0.48).strokeCircle(x, y, radius);
+  }
+  if (enemy.kind === 'gradingStamp' && enemy.lastDamageType) {
+    ink.lineStyle(1.7, ENEMIES.gradingStamp.color, 0.9);
+    if (enemy.lastDamageType === 'magic') ink.strokeCircle(x + 21, y - 14, 4.5);
+    else ink.strokeRect(x + 17, y - 18, 8, 8);
+  }
+  if (enemy.kind === 'rewindStopwatch' && !enemy.rewound) {
+    ink.lineStyle(1.4, ENEMIES.rewindStopwatch.color, 0.85).strokeCircle(x + 22, y + 6, 5);
+    ink.strokePoints([{ x: x + 22, y: y + 3 }, { x: x + 22, y: y + 6 }, { x: x + 25, y: y + 6 }]);
   }
   if (enemy.kind !== 'tapeReel' || tapeSlowed || enemy.slow || enemy.stopped) return;
   const phase = tapeMotion(enemy.age);
