@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ENEMIES, STUDENTS, type EnemyId, type Point, type StudentId } from '../data';
+import { chairBraced, ENEMIES, STUDENTS, type EnemyId, type Point, type StudentId } from '../data';
 import type { BattleEvent, Enemy } from './battle';
 import { orientPoint, type BoardLayout } from './layout';
 
@@ -92,6 +92,10 @@ const gaits: Partial<Record<EnemyId, Gait>> = {
   scold:      { stride: 38, beats: 2, lift: 2.5, sway: 1.7, rock: 5,  stretch: 0.05, footCut: 223 },
   exam:       { stride: 47, beats: 1, lift: 6.4, sway: 2.3, rock: 6,  stretch: 0.11 },
   finalExam:  { stride: 57, beats: 2, lift: 5.2, sway: 1.5, rock: 4, stretch: 0.15, lean: 4 },
+  tapeReel: { stride: 30, beats: 2, lift: 2.7, sway: 0.8, rock: 10, stretch: 0.04 },
+  speakerBox: { stride: 45, beats: 2, lift: 1.4, sway: 1.9, rock: 4, stretch: 0.04 },
+  foldingChair: { stride: 40, beats: 2, lift: 3.4, sway: 1.3, rock: 7, stretch: 0.07 },
+  festivalBalloon: { stride: 48, beats: 1, lift: 2.5, sway: 2.8, rock: 9, stretch: 0.05 },
 };
 const paperGait: Gait = { stride: 39, beats: 2, lift: 3.7, sway: 1.6, rock: 8, stretch: 0.09 };
 
@@ -189,11 +193,13 @@ export function animateEnemy(token: EnemyToken, enemy: Enemy, point: Point, ahea
   const facing = Math.abs(aim.x) > 0.12 ? Math.sign(aim.x) : Math.sign(token.root.scaleX);
   const flex = stretch + gait.stretch * bounce;
   const sway = step * gait.sway;
+  const folded = enemy.kind === 'foldingChair' && chairBraced(enemy.age);
+  const hover = enemy.kind === 'festivalBalloon' ? 15 : 0;
   token.root.setPosition(
     point.x + (aim.x * advance - heading.y * sway) * aspect.x,
-    groundY(point.y, size * aspect.y) + (heading.x * sway + aim.y * advance - lift - gait.lift * bounce) * aspect.y,
-  ).setScale(facing * aspect.x * (1 - flex * 0.65), aspect.y * (1 + flex))
-    .setAngle(facing * (tilt + step * gait.rock + (reducedMotion ? 0 : gait.lean ?? 0)));
+    groundY(point.y, size * aspect.y) + (heading.x * sway + aim.y * advance - lift - gait.lift * bounce - hover) * aspect.y,
+  ).setScale(facing * aspect.x * (1 - flex * 0.65), aspect.y * (folded ? 0.67 : 1 + flex))
+    .setAngle(folded ? 0 : facing * (tilt + step * gait.rock + (reducedMotion ? 0 : gait.lean ?? 0)));
   for (const [index, foot] of token.feet.entries()) {
     const swing = index === 0 ? step : -step;
     foot.setPosition(swing * 0.9, -Math.max(0, swing) * (enemy.kind === 'book' ? 3.4 : 2.6));

@@ -1,5 +1,5 @@
 import {
-  BASE_STUDENT_IDS, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, isTextbook, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentUnlocked,
+  BASE_STUDENT_IDS, chairBraced, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, isTextbook, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentUnlocked, tapeMotion,
   type DamageType, type EnemyId, type Point, type StudentId,
 } from '../data';
 import { SCHOOL_EVENTS } from './school-events';
@@ -95,6 +95,7 @@ export type BattleEvent =
   | { type: 'boss'; phase: Enemy['phase'] }
   | { type: 'boss-warning' }
   | { type: 'schedule-warning' }
+  | { type: 'enemy-status' }
   | { type: 'countdown' }
   | { type: 'snack-update' }
   | { type: 'class-start' }
@@ -378,7 +379,7 @@ export function breadGuardStats(student: Pick<Student, 'kind' | 'specialization'
   const attackMultiplier = kind === 'snackSpender' ? 1.3 : 1;
   return {
     count: student.level,
-    hp: [112, 164, 224][student.level - 1] + (kind === 'snackSupplier' ? 24 : 0),
+    hp: [136, 184, 224][student.level - 1] + (kind === 'snackSupplier' ? 24 : 0),
     damage: Math.round(studentStats(student).damage * attackMultiplier),
     respawn: kind === 'snackCourier' ? BREAD_GUARDS.courierRespawn : BREAD_GUARDS.respawn,
   };
@@ -396,6 +397,14 @@ export function recruitBreadGuards(battle: Battle, student: Student, seconds = 0
     if (!battle.guards.some((guard) => guard.slot === student.slot && guard.post === post)) {
       battle.guards.push({ slot: student.slot, post, hp: stats.hp, cooldown: 0 });
     }
+  }
+}
+
+function increaseBreadGuardHealth(battle: Battle, student: Student, previousMaxHp: number | undefined) {
+  const stats = breadGuardStats(student);
+  if (previousMaxHp === undefined || !stats || stats.hp <= previousMaxHp) return;
+  for (const guard of battle.guards) {
+    if (guard.slot === student.slot && guard.hp > 0) guard.hp += stats.hp - previousMaxHp;
   }
 }
 
@@ -491,8 +500,10 @@ export function setTargetPriority(battle: Battle, slot: number, priority: unknow
 export function upgrade(battle: Battle, slot: number): boolean {
   const student = battle.students.find((entry) => entry.slot === slot);
   if (!isActive(battle) || !student || student.level >= MAX_UNIT_LEVEL || battle.coins < upgradeCost(student)) return false;
+  const previousGuardHp = breadGuardStats(student)?.hp;
   battle.coins -= upgradeCost(student);
   student.level += 1;
+  increaseBreadGuardHealth(battle, student, previousGuardHp);
   recruitBreadGuards(battle, student);
   return true;
 }
@@ -533,8 +544,10 @@ export function promote(battle: Battle, slot: number, kind: StudentId, progress:
   const promotion = promotionFor(student.kind);
   if (!promotion || !promotion.options.includes(kind) || battle.coins < promotion.cost
     || promotionRequirement(battle, slot, kind, progress)) return false;
+  const previousGuardHp = breadGuardStats(student)?.hp;
   battle.coins -= promotion.cost;
   student.specialization = kind;
+  increaseBreadGuardHealth(battle, student, previousGuardHp);
   return true;
 }
 
@@ -551,7 +564,8 @@ export function sell(battle: Battle, slot: number): boolean {
 function spawn(battle: Battle, kind: EnemyId, events: BattleEvent[], distance = 0, lane = 0) {
   const hp = kind === 'finalExam' && !isFinaleBoss(battle.chapter, battle.wave, kind) ? ENEMIES.finalExam.mockHp
     : isExam(kind) ? ENEMIES[kind].hp : Math.round(ENEMIES[kind].hp * currentWave(battle).enemyHealth);
-  const ability = kind === 'chalkEraser' ? ENEMIES.chalkEraser.cleanseInterval
+  const ability = kind === 'speakerBox' ? ENEMIES.speakerBox.firstPulse
+    : kind === 'chalkEraser' ? ENEMIES.chalkEraser.cleanseInterval
     : isExam(kind) ? 6.5 : kind === 'scold' ? 7.2 : kind === 'schedule' ? SCHEDULE_PATTERN.first : 1.9;
   battle.enemies.push({
     id: battle.nextEnemy++, kind, hp, maxHp: hp, distance, lane, age: 0,
@@ -567,6 +581,8 @@ function speed(enemy: Enemy, battle: Battle): number {
   const slow = battle.snacks.active.broadcast ? SNACK_SKILLS.broadcast.speed : enemy.slow > 0 ? 0.56 : 1;
   if (enemy.kind === 'assignment') return (base + Math.min(enemy.age * 3, 62)) * slow;
   if (enemy.kind === 'teacher' && enemy.hp <= enemy.maxHp * 0.45) return base * 1.3 * slow;
+  if (enemy.kind === 'foldingChair' && chairBraced(enemy.age)) return 0;
+  if (enemy.kind === 'tapeReel' && slow === 1 && tapeMotion(enemy.age) === 'dash') return base * ENEMIES.tapeReel.multiplier;
   return base * slow;
 }
 
@@ -617,6 +633,17 @@ function enemyAbility(battle: Battle, enemy: Enemy, events: BattleEvent[]) {
   if (kind === 'schedule') {
     enemy.ability = SCHEDULE_PATTERN.interval;
     advanceNextSpawn(battle);
+    return;
+  }
+  if (kind === 'speakerBox') {
+    const { radius, interval, stun, color } = ENEMIES.speakerBox;
+    const at = routePoint(battle.chapter, enemy);
+    const { positions } = mapOfChapter(battle.chapter);
+    enemy.ability = interval;
+    for (const student of battle.students) {
+      if (within(at, positions[student.slot], radius)) applyStun(battle, student, stun);
+    }
+    events.push({ type: 'splash', at, color, radius });
     return;
   }
   if (kind === 'record') {
@@ -700,7 +727,7 @@ function classCoins(battle: Battle, amount: number): number {
 }
 
 function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: BattleEvent[], slot: number, attacker: StudentId) {
-  const defense = enemyDefense(enemy.kind, enemy.hp / enemy.maxHp);
+  const defense = enemyDefense(enemy.kind, enemy.hp / enemy.maxHp, enemy.age);
   const type = damageTypeOf(attacker);
   const reinforced = type === 'physical' && !isExam(enemy.kind) && battle.enemies.some((ally) =>
     ally !== enemy && ally.kind === 'brash' && ally.hp > 0 && within(routePoint(battle.chapter, ally),
@@ -747,6 +774,7 @@ function attack(battle: Battle, student: Student, power: number, sugar: boolean,
   for (const enemy of battle.enemies) {
     if (enemy.hp <= 0 || enemy.distance < 23 || (target && !prefersTarget(battle.chapter, enemy, target, student.targetPriority))) continue;
     if (kind === 'sleepwalker' && isExam(enemy.kind)) continue;
+    if (kind === 'prankMaster' && enemy.kind === 'festivalBalloon') continue;
     const at = routePoint(battle.chapter, enemy);
     if (within(from, at, stats.range)) {
       target = enemy;
@@ -773,7 +801,8 @@ function attack(battle: Battle, student: Student, power: number, sugar: boolean,
   if (kind === 'athletics' && boss) damage = Math.round(damage * 1.26);
   if (kind === 'ace' && boss) damage = Math.round(damage * 1.45);
   if (kind === 'archiveExpert' && (isTextbook(target.kind) || target.kind === 'assignment')) damage = Math.round(damage * 1.4);
-  if (kind === 'artsSpecialist' && (target.kind === 'teacher' || target.kind === 'assignment' || target.kind === 'bookEnglish')) damage = Math.round(damage * 1.35);
+  if (kind === 'artsSpecialist' && (target.kind === 'teacher' || target.kind === 'assignment'
+    || target.kind === 'bookEnglish' || target.kind === 'tapeReel' || target.kind === 'festivalBalloon')) damage = Math.round(damage * 1.35);
   damageEnemy(battle, target, damage, events, student.slot, kind);
 
   if (kind === 'art' || kind === 'music') {
@@ -814,7 +843,7 @@ function applyPromotionEffects(battle: Battle, slot: number, kind: StudentId, ta
 }
 
 function blockWithBreadGuard(battle: Battle, enemy: Enemy, nextDistance: number, enemySeconds: number, events: BattleEvent[]): boolean {
-  if (!battle.guards.length || enemy.distance < 23) return false;
+  if (!battle.guards.length || enemy.distance < 23 || enemy.kind === 'festivalBalloon') return false;
   const point = pointOnPath(battle.chapter, nextDistance, enemy.lane);
   const near = battle.guards.filter((guard) => guard.hp > 0
     && within(point, breadGuardPoint(battle.chapter, guard), BREAD_GUARDS.reach));
@@ -834,12 +863,13 @@ function blockWithBreadGuard(battle: Battle, enemy: Enemy, nextDistance: number,
 }
 
 function triggerTraps(battle: Battle, seconds: number, events: BattleEvent[]) {
+  const grounded = battle.enemies.filter((enemy) => enemy.kind !== 'festivalBalloon');
   battle.traps = battle.traps.filter((trap) => {
     trap.remaining -= seconds;
     if (trap.remaining <= 0) return false;
     const at = routePoint(battle.chapter, trap);
-    if (!battle.enemies.some((enemy) => enemy.hp > 0 && within(at, routePoint(battle.chapter, enemy), PROMOTION_EFFECTS.trapTrigger))) return true;
-    for (const enemy of battle.enemies) {
+    if (!grounded.some((enemy) => enemy.hp > 0 && within(at, routePoint(battle.chapter, enemy), PROMOTION_EFFECTS.trapTrigger))) return true;
+    for (const enemy of grounded) {
       if (enemy.hp > 0 && within(at, routePoint(battle.chapter, enemy), PROMOTION_EFFECTS.trapRadius)) {
         damageEnemy(battle, enemy, trap.damage, events, trap.slot, 'prankMaster');
       }
@@ -900,7 +930,9 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   for (let index = 0; index < moving; index++) {
     const enemy = battle.enemies[index];
     if (enemy.hp <= 0) continue;
+    const previousAge = enemy.age;
     enemy.age += enemySeconds;
+    if (enemy.kind === 'foldingChair' && chairBraced(previousAge) !== chairBraced(enemy.age)) events.push({ type: 'enemy-status' });
     const boosted = auraCenter && !isExam(enemy.kind)
       && within(auraCenter, routePoint(battle.chapter, enemy), MIDTERM_AURA.radius);
     const urged = !isExam(enemy.kind) && escorts.some(({ enemy: escort, at }) => escort !== enemy
@@ -931,7 +963,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
         return events;
       }
     } else if (isExam(enemy.kind) || enemy.kind === 'teacher' || enemy.kind === 'scold'
-      || enemy.kind === 'record' || enemy.kind === 'schedule' || enemy.kind === 'chalkEraser') {
+      || enemy.kind === 'record' || enemy.kind === 'schedule' || enemy.kind === 'chalkEraser' || enemy.kind === 'speakerBox') {
       if (enemySeconds > 0) {
         enemy.ability -= enemySeconds;
         enemyAbility(battle, enemy, events);

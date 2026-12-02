@@ -482,11 +482,11 @@ export class BattleHud {
     if (!enemy) return;
     const { id, hp, maxHp, kind, phase } = enemy;
     const shield = Math.ceil(enemy.shield ?? 0);
-    const key = `${id}:${hp}:${phase}:${shield}`;
+    const { armor, magicResistance } = enemyDefense(kind, hp / maxHp, enemy.age);
+    const key = `${id}:${hp}:${phase}:${shield}:${armor}:${magicResistance}`;
     if (key === this.enemyDetailKey) return;
     this.enemyDetailKey = key;
     const { name, role, trait, damage, speed } = ENEMIES[kind];
-    const { armor, magicResistance } = enemyDefense(kind, hp / maxHp);
     this.enemyInfo.innerHTML = `<div class="enemy-identity">
         <img src="${art(kind)}" alt=""><div><h2 id="enemy-name">${name}</h2>
           <span class="enemy-role">${role}${isExam(kind) ? ` · ${phase}페이즈` : ''}</span></div>

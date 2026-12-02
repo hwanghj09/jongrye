@@ -12,6 +12,13 @@
 - [public/art/ui](../public/art/ui)의 메뉴 아이콘과 챕터 도장 97개는 프로젝트용 원본으로 직접 그려 WebP로 내보냈다. 메뉴 아이콘은 96×96, 챕터 도장은 216×216이다.
 - 아래 전투 토큰 29개는 기존 프로젝트 아트의 볼펜 선을 참고해 내장 ImageGen으로 다시 그렸다. 투명 여백을 정리하고 256×256 캔버스의 같은 발 위치에 맞췄다.
 
+### 방송실과 강당
+
+OpenAI ImageGen에서 붉은 볼펜 적 네 종류와 파란 볼펜 챕터 그림 두 종류를 투명한 3×2 시트로 생성했다. 적 토큰은 256×256 공통 바닥 기준점에, 챕터 그림은 216×216 중앙에 정렬해 WebP로 내보냈다.
+
+- 적 토큰. [빨리감기 테이프](../public/art/tapeReel.webp) · [이동식 스피커](../public/art/speakerBox.webp) · [접이식 의자](../public/art/foldingChair.webp) · [축제 풍선](../public/art/festivalBalloon.webp)
+- 챕터 지도 그림. [방송실](../public/art/ui/chapter-9.webp) · [강당](../public/art/ui/chapter-10.webp)
+
 ### 답안지와 학교용품
 
 `answerStack` · `answerScrap` · `filmFolder` · `chalkEraser`

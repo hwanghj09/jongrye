@@ -1,4 +1,4 @@
-import { CAMPUS_MAPS, CAMPAIGN_EXPANSION, CAMPAIGN_STEPS, type EnemySwap } from './game/campaign';
+import { CAMPUS_MAPS, CAMPAIGN_EXPANSION, CAMPAIGN_STEPS, EXTRA_CHAPTERS, type EnemySwap } from './game/campaign';
 import type { SchoolEventId } from './game/school-events';
 
 const breadGuardTowerStats = { damage: 36, range: 0, interval: 0 } as const;
@@ -50,6 +50,10 @@ export const ENEMIES = {
   record: { name: '생기부', damage: 18, hp: 363, speed: 47, reward: 46, radius: 145, shield: 52, healing: 0.08, role: '지원형', trait: '주변 일반 적의 체력을 회복시키고 보호막을 씌웁니다. 주기적으로 대상을 바꿉니다.', color: 0x994052 },
   schedule: { name: '시간표', damage: 18, hp: 371, speed: 54, reward: 44, role: '교란형', trait: '다음 적의 출현을 앞당깁니다. 교란 직전에는 교시 표시가 붉게 점멸합니다.', color: 0xa5353f },
   finalExam: { name: '기말고사', damage: 48, hp: 6000, mockHp: 4300, speed: 29, reward: 160, role: '최종 보스', trait: '최종전에서는 보호막, 조기 출현, 공격 봉인, 가속을 차례로 사용합니다.', color: 0x7c272e },
+  tapeReel: { name: '빨리감기 테이프', damage: 9, hp: 154, speed: 63, reward: 17, cycle: 5.2, warning: 0.95, dash: 0.9, multiplier: 2, role: '주기적 돌진', trait: '화살표로 예고한 뒤 잠시 두 배 속도로 달립니다. 감속과 정지로 돌진을 끊을 수 있습니다.', color: 0xa75046 },
+  speakerBox: { name: '이동식 스피커', damage: 19, hp: 655, speed: 45, reward: 48, radius: 112, firstPulse: 3.8, interval: 5.9, warning: 1, stun: 1.1, role: '범위 공격 봉인', trait: '붉은 원으로 예고한 뒤 반경 112 안의 타워를 1.1초 동안 봉인합니다. 원 밖에서 사거리가 긴 타워로 공격할 수 있습니다.', color: 0x92424d },
+  foldingChair: { name: '접이식 의자', damage: 18, hp: 680, speed: 48, reward: 45, cycle: 5.6, brace: 1.55, braceArmor: 22, braceResistance: 0.25, role: '주기적 방어', trait: '주기적으로 멈춰 몸을 접습니다. 방어 중에는 방어력 22와 마법 저항 25%를 얻습니다.', color: 0x87443b },
+  festivalBalloon: { name: '축제 풍선', damage: 8, hp: 108, speed: 83, reward: 16, role: '공중형', trait: '빵 전사와 바닥 함정을 넘어갑니다. 직접 공격으로 풍선을 터뜨리세요.', color: 0xb35c4b },
 } as const;
 
 export type StudentId = keyof typeof STUDENTS;
@@ -63,9 +67,24 @@ export function damageTypeOf(kind: StudentId): DamageType {
   return magicAttackers.has(kind) ? 'magic' : 'physical';
 }
 
-export function enemyDefense(kind: EnemyId, healthRatio = 1) {
+export function tapeMotion(age: number): 'roll' | 'warning' | 'dash' {
+  const { cycle, warning, dash } = ENEMIES.tapeReel;
+  const elapsed = age % cycle;
+  if (elapsed >= cycle - dash) return 'dash';
+  return elapsed >= cycle - dash - warning ? 'warning' : 'roll';
+}
+
+export function chairBraced(age: number): boolean {
+  const { cycle, brace } = ENEMIES.foldingChair;
+  return age % cycle >= cycle - brace;
+}
+
+export function enemyDefense(kind: EnemyId, healthRatio = 1, age = 0) {
   if (kind === 'filmFolder' && healthRatio <= ENEMIES.filmFolder.filmThreshold) {
     return { armor: 0, magicResistance: ENEMIES.filmFolder.filmResistance };
+  }
+  if (kind === 'foldingChair' && chairBraced(age)) {
+    return { armor: ENEMIES.foldingChair.braceArmor, magicResistance: ENEMIES.foldingChair.braceResistance };
   }
   const enemy = ENEMIES[kind];
   return {
@@ -238,11 +257,9 @@ interface ChapterWave extends Wave {
   enemyHealth: number;
   finale?: boolean;
   schoolEvent?: SchoolEventId;
-  legacyMission: number;
-  legacyWave: number;
 }
 
-interface Chapter {
+export interface Chapter {
   title: string;
   story: string;
   map: keyof typeof MAPS;
@@ -252,7 +269,7 @@ interface Chapter {
   waves: readonly ChapterWave[];
 }
 
-export const CHAPTERS: readonly Chapter[] = CAMPAIGN_STEPS.map((step) => {
+export const LEGACY_CHAPTERS = CAMPAIGN_STEPS.map((step) => {
   const spacing: Readonly<Partial<Record<number, number>>> = 'spawnSpacing' in step ? step.spawnSpacing : {};
   const swaps: Readonly<Partial<Record<number, EnemySwap>>> = 'enemySwaps' in step ? step.enemySwaps : {};
   const waves = step.rounds.flatMap(([missionNumber, periods]) => {
@@ -284,6 +301,8 @@ export const CHAPTERS: readonly Chapter[] = CAMPAIGN_STEPS.map((step) => {
     reward: LEGACY_MISSIONS[waves[waves.length - 1].legacyMission].reward,
   };
 });
+
+export const CHAPTERS: readonly Chapter[] = [...LEGACY_CHAPTERS, ...EXTRA_CHAPTERS];
 
 export function mapOfChapter(chapter: number): BattleMap {
   return MAPS[CHAPTERS[chapter].map];

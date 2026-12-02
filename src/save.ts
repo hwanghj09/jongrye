@@ -1,5 +1,5 @@
 import {
-  BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, isFinaleBoss, LEGACY_MISSIONS, mapOfChapter, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
+  BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, isFinaleBoss, LEGACY_CHAPTERS, LEGACY_MISSIONS, mapOfChapter, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
   CHAPTERS, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
 } from './data';
 import { BATTLE_LAYOUT_VERSION, BREAD_GUARDS, breadGuardStats, currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, isBreadGuardTower, isTargetPriority, isVacationStage, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, recruitBreadGuards, studentKind, VACATION_PLAN_IDS, type Battle, type BreadGuard, type Enemy, type Student, type Trap } from './game/battle';
@@ -255,7 +255,7 @@ function migrateResume(resume: Record<string, unknown> | undefined, cleared: num
   const snapshot = object(resume?.battle);
   const oldWave = mission && snapshot?.stage === oldMission && integer(snapshot.wave, 0, mission.waves.length - 1)
     ? snapshot.wave : 0;
-  for (const [chapter, entry] of CHAPTERS.entries()) {
+  for (const [chapter, entry] of LEGACY_CHAPTERS.entries()) {
     const wave = entry.waves.findIndex((round) => round.legacyMission > oldMission
       || (round.legacyMission === oldMission && round.legacyWave >= oldWave));
     if (wave < 0) continue;
@@ -274,7 +274,7 @@ function decodeSave(source: Record<string, unknown> | undefined): Save | null {
   const legacy = source.version === 1;
   if (integer(source.coins, 0, 100_000)) result.coins = source.coins;
   const recordedClears = integer(source.cleared, 0, legacy ? LEGACY_MISSIONS.length : CHAPTERS.length) ? source.cleared : 0;
-  result.cleared = legacy ? CHAPTERS.filter((chapter) => chapter.waves.at(-1)!.legacyMission < recordedClears).length : recordedClears;
+  result.cleared = legacy ? LEGACY_CHAPTERS.filter((chapter) => chapter.waves.at(-1)!.legacyMission < recordedClears).length : recordedClears;
   if (source.revealChapter === result.cleared && integer(source.revealChapter, 1, CHAPTERS.length - 1)) {
     result.revealChapter = source.revealChapter;
   }
@@ -282,7 +282,7 @@ function decodeSave(source: Record<string, unknown> | undefined): Save | null {
   const stars = Array.isArray(source.stars) ? source.stars : [];
   const records = !legacy && Array.isArray(source.chapterRecords) ? source.chapterRecords : [];
   for (let chapter = 0; chapter < result.cleared; chapter++) {
-    const rating = stars[legacy ? CHAPTERS[chapter].waves.at(-1)!.legacyMission : chapter];
+    const rating = stars[legacy ? LEGACY_CHAPTERS[chapter].waves.at(-1)!.legacyMission : chapter];
     result.stars[chapter] = integer(rating, 1, 3) ? rating : 1;
     result.chapterRecords[chapter] = parseChapterRecord(records[chapter]);
   }

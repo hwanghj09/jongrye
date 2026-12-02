@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import {
-  art, ENEMIES, ENEMY_IDS, enemyDefense, isExam, mapOfChapter, mapPaths, MAP_WIDTH, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, CHAPTERS,
-  STUDENT_IDS, STUDENTS, studentTexture, type Point,
+  art, chairBraced, ENEMIES, ENEMY_IDS, enemyDefense, isExam, mapOfChapter, mapPaths, MAP_WIDTH, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, CHAPTERS,
+  STUDENT_IDS, STUDENTS, studentTexture, tapeMotion, type Point,
 } from '../data';
-import { ASSIGNMENT_URGENT_AGE, breadGuardPoint, breadGuardStats, MIDTERM_AURA, pointOnPath, routePoint, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent, type Student } from './battle';
+import { ASSIGNMENT_URGENT_AGE, breadGuardPoint, breadGuardStats, MIDTERM_AURA, pointOnPath, routePoint, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent, type Enemy, type Student } from './battle';
 import {
   animateEnemy, animateStudent, createAllyToken, createEnemyToken, drawBattleEffect, groundY,
   type ActiveEffect, type EnemyAction, type EnemyToken, type MotionFrame, type StudentShot,
@@ -37,6 +37,7 @@ function edge(path: readonly Point[], side: 1 | -1): Point[] {
     });
     const left = a ? offset(a, point) : { x: 0, y: 0 };
     const right = b ? offset(point, b) : { x: 0, y: 0 };
+    if (left.x === right.x && left.y === right.y) return { x: point.x + left.x, y: point.y + left.y };
     return { x: point.x + left.x + right.x, y: point.y + left.y + right.y };
   });
 }
@@ -151,6 +152,30 @@ function drawNotebook(canvas: Phaser.GameObjects.Graphics, chapter: number) {
         }
       }
       break;
+    case 'broadcastRoom':
+      canvas.lineStyle(1.3, blue, 0.42).strokeRoundedRect(49, 46, 154, 71, 8);
+      for (let channel = 0; channel < 6; channel++) {
+        const x = 68 + channel * 23;
+        const y = 72 + channel % 3 * 8;
+        canvas.lineBetween(x, 62, x, 100).strokeRect(x - 5, y, 10, 5);
+      }
+      for (const [x, y] of [[715, 394], [912, 70]]) {
+        canvas.strokeRoundedRect(x, y, 45, 69, 4).strokeCircle(x + 22, y + 20, 9).strokeCircle(x + 22, y + 49, 13);
+      }
+      break;
+    case 'auditorium':
+      canvas.lineStyle(1.35, blue, 0.45).strokeRoundedRect(720, 49, 213, 93, 11);
+      canvas.strokeRoundedRect(731, 59, 191, 68, 6).lineBetween(736, 83, 916, 83);
+      for (let pleat = 0; pleat < 4; pleat++) {
+        canvas.lineBetween(739 + pleat * 11, 63, 735 + pleat * 6, 122);
+        canvas.lineBetween(913 - pleat * 11, 63, 918 - pleat * 6, 122);
+      }
+      for (const [left, top] of [[34, 317], [737, 536]]) {
+        for (let row = 0; row < 2; row++) {
+          for (let seat = 0; seat < 4; seat++) canvas.strokeRoundedRect(left + seat * 29, top + row * 26, 21, 18, 4);
+        }
+      }
+      break;
     default:
       drawDesks(canvas);
   }
@@ -161,6 +186,33 @@ function drawNotebook(canvas: Phaser.GameObjects.Graphics, chapter: number) {
   for (let index = 0; index < 10; index++) {
     const y = exit.y - 24 + index * 5;
     canvas.lineBetween(boundary, y, boundary + 8, y + 6);
+  }
+}
+
+function drawEnemyCue(ink: Phaser.GameObjects.Graphics, enemy: Enemy, point: Point, ahead: Point, tapeSlowed: boolean) {
+  const { x, y } = point;
+  if (enemy.kind === 'speakerBox' && enemy.distance >= 75 && enemy.ability <= ENEMIES.speakerBox.warning) {
+    const { radius, color } = ENEMIES.speakerBox;
+    ink.fillStyle(color, 0.08).fillCircle(x, y, radius);
+    ink.lineStyle(2, color, 0.65).strokeCircle(x, y, radius).strokeCircle(x, y, radius - 7);
+  }
+  if (enemy.kind === 'foldingChair' && chairBraced(enemy.age)) {
+    ink.lineStyle(2, ENEMIES.foldingChair.color, 0.77).strokeRoundedRect(x - 25, y - 21, 50, 42, 9);
+  }
+  if (enemy.kind !== 'tapeReel' || tapeSlowed || enemy.slow || enemy.stopped) return;
+  const phase = tapeMotion(enemy.age);
+  if (phase === 'roll') return;
+  const angle = Math.atan2(ahead.y - y, ahead.x - x);
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  const offset = phase === 'warning' ? 29 : -35;
+  ink.lineStyle(2, ENEMIES.tapeReel.color, 0.76);
+  for (const distance of [offset, offset + 11]) {
+    const front = { x: x + dx * distance, y: y + dy * distance };
+    ink.strokePoints([
+      { x: front.x - dx * 7 + dy * 6, y: front.y - dy * 7 - dx * 6 },
+      front, { x: front.x - dx * 7 - dy * 6, y: front.y - dy * 7 + dx * 6 },
+    ]);
   }
 }
 
@@ -450,7 +502,9 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         const boss = isExam(enemy.kind);
         const urgent = enemy.kind === 'assignment' && enemy.age >= ASSIGNMENT_URGENT_AGE;
         const skin = urgent ? 'assignment-urgent' : enemy.kind === 'exam' && enemy.phase > 1 ? 'exam-rage' : enemy.kind;
-        const elite = enemy.kind === 'armored' || enemy.kind === 'scold' || enemy.kind === 'brash' || enemy.kind === 'record' || enemy.kind === 'schedule';
+        const elite = enemy.kind === 'armored' || enemy.kind === 'scold' || enemy.kind === 'brash' || enemy.kind === 'record'
+          || enemy.kind === 'schedule' || enemy.kind === 'speakerBox' || enemy.kind === 'foldingChair';
+        const airborne = enemy.kind === 'festivalBalloon';
         const size = boss ? 100 : elite ? 65 : enemy.kind === 'answerScrap' ? 32 : 51;
         rings.fillStyle(0x6e473e, 0.13).fillEllipse(
           x, groundY(y, size * frame.aspect.y), size * frame.aspect.x * 0.52, size * frame.aspect.y * 0.13,
@@ -474,6 +528,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
           rings.fillStyle(color, 0.045).fillCircle(x, y, radius);
           rings.lineStyle(1.4, color, 0.37).strokeCircle(x, y, radius);
         }
+        drawEnemyCue(rings, enemy, point, ahead, Boolean(battle.snacks.active.broadcast || battle.snacks.active.extendedBreak));
         activeEnemies.add(enemy.id);
         let token = this.enemies.get(enemy.id);
         if (!token) {
@@ -497,7 +552,7 @@ export function mountBattle(element: HTMLElement, battle: Battle, view: BattleVi
         if (enemy.armorDown) rings.lineStyle(1.55, STUDENTS.delinquent.color, 0.75).lineBetween(x - 6, y + 14, x + 6, y + 14);
         if (enemy.hp < enemy.maxHp && !boss) {
           const width = 23;
-          const barY = y - size / 2 - 4;
+          const barY = y - size / 2 - (airborne ? 19 : 4);
           rings.fillStyle(0xbfada7, 0.85).fillRect(x - width / 2, barY, width, 2.7);
           rings.fillStyle(0xa23535).fillRect(x - width / 2, barY, width * enemy.hp / enemy.maxHp, 2.7);
         }

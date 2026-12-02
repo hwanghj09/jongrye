@@ -1,4 +1,4 @@
-import type { BattleMap, CampaignMission, EnemyId, Point, SpawnGroup } from '../data';
+import type { BattleMap, CampaignMission, Chapter, EnemyId, Point, SpawnGroup } from '../data';
 import type { SchoolEventId } from './school-events';
 
 type Pair = readonly [number, number];
@@ -40,7 +40,7 @@ export const CAMPUS_MAPS = {
     [-22, 145], [190, 145], [190, 405], [478, 405], [478, 133], [778, 133], [778, 353], [988, 353], [988, 497], [1204, 497],
   ], [
     [101, 220], [112, 331], [263, 215], [264, 334], [348, 478], [401, 219], [402, 332],
-    [554, 206], [553, 332], [647, 213], [671, 288], [851, 200], [854, 282], [928, 427],
+    [554, 206], [553, 332], [647, 213], [706, 288], [851, 200], [854, 282], [928, 427],
     [111, 521], [568, 70], [711, 65], [1058, 313], [1068, 427], [1083, 566], [1140, 440],
   ], { size: [1180, 620], entries: [
     { join: 2, points: [[-22, 505], [125, 505], [125, 405]] },
@@ -72,6 +72,24 @@ export const CAMPUS_MAPS = {
     [71, 175], [75, 320], [215, 167], [217, 291], [281, 239], [283, 385], [428, 168], [432, 259],
     [463, 405], [610, 259], [610, 372], [660, 508], [673, 174], [820, 268], [826, 401], [963, 260],
   ]),
+  broadcastRoom: campusMap('방송실', [
+    [-22, 338], [168, 338], [168, 154], [402, 154], [402, 344], [659, 344],
+    [659, 205], [826, 205], [826, 404], [1024, 404],
+  ], [
+    [78, 264], [87, 417], [248, 247], [232, 390], [300, 89], [334, 243], [474, 217], [480, 416],
+    [581, 263], [582, 416], [730, 290], [739, 127], [905, 276], [906, 477], [547, 63], [332, 414],
+  ], { entries: [{ join: 3, points: [[475, -22], [475, 67], [402, 67]] }] }),
+  auditorium: campusMap('강당', [
+    [-22, 175], [194, 175], [194, 399], [408, 399], [475, 399], [475, 241], [535, 241],
+    [711, 241], [711, 430], [952, 430], [952, 182], [1144, 182],
+  ], [
+    [89, 101], [105, 256], [272, 242], [272, 333], [132, 451], [267, 476], [344, 330], [462, 474],
+    [413, 310], [539, 329], [595, 183], [633, 324], [646, 477], [788, 345], [803, 493], [875, 245],
+    [880, 359], [1026, 346], [1036, 106], [1083, 252], [443, 155],
+  ], { size: [1120, 620], entries: [
+    { join: 3, points: [[350, 642], [350, 515], [408, 515]] },
+    { join: 6, points: [[598, -22], [598, 109], [535, 109]] },
+  ] }),
 };
 
 const fullDay = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -88,7 +106,8 @@ export const CAMPAIGN_STEPS = [
     title: '중간고사 전쟁', map: 'corridor',
     story: '교실에서 빠져나간 종이 행렬이 복도에서 거대한 중간고사 시험지로 뭉쳤다. 도서관으로 가는 길을 열어야 한다.',
     rounds: [[3, fullDay], [4, fullDay]],
-    startingCoins: 735, spawnSpacing: { 1: 1.15, 4: 1.12 },
+    startingCoins: 800, spawnSpacing: { 1: 1.29, 2: 1.2, 3: 1.15, 4: 1.29 },
+    enemySwaps: { 3: ['assignment', 'intern', 2], 4: ['assignment', 'intern', 2] },
   },
   {
     title: '학교의 역습', map: 'library',
@@ -101,6 +120,7 @@ export const CAMPAIGN_STEPS = [
     title: '점심시간 소동', map: 'canteen',
     story: '급식실 문이 열리자 과제 더미가 식판 줄에 합류했다. 배식대 사이에 자리를 나누고 줄을 따라 들어오는 적을 막는다.',
     rounds: [[9, [1, 3, 4, 7]], [10, [2, 4, 7]], [11, [1, 3, 7]], [12, [2, 4, 6, 7]]],
+    spawnSpacing: { 4: 1.42 },
     lateEnemyHealth: 1.18,
     enemySwaps: { 3: ['book', 'answerStack', 2], 9: ['book', 'answerStack', 2] },
   },
@@ -108,7 +128,7 @@ export const CAMPAIGN_STEPS = [
     title: '모의고사 주간', map: 'lab',
     story: '과학실의 실험 보고서에서 모의고사 시험지가 솟아올랐다. 실험대 사이를 지켜 다음 구역으로 가는 단서를 찾는다.',
     rounds: [[13, [1, 2, 4, 7]], [14, [1, 4]], [15, [7]], [16, [1, 7]], [17, [5]], [18, [6]], [19, [5]], [20, [6, 7]]],
-    startingCoins: 1_020, spawnSpacing: { 1: 1.15 },
+    startingCoins: 1_020, spawnSpacing: { 1: 1.47, 4: 1.4 },
     enemySwaps: { 2: ['armored', 'filmFolder', 2], 6: ['armored', 'filmFolder', 2] },
   },
   {
@@ -122,9 +142,9 @@ export const CAMPAIGN_STEPS = [
     title: '무너진 시간표', map: 'field',
     story: '떨어진 시간표를 따라 여러 적이 운동장으로 몰려왔다. 트랙을 건너는 동안 시험장으로 향하는 길을 지킨다.',
     rounds: [[27, [1, 3]], [28, [1, 7]], [29, [3]], [30, [1, 4, 7]], [31, [6]], [32, [6, 7]], [33, [3]], [34, [5, 7]]],
-    startingCoins: 1_350, spawnSpacing: { 1: 1.12, 4: 1.5 }, lateEnemyHealth: 1.18,
+    startingCoins: 1_370, spawnSpacing: { 1: 1.38, 2: 1.18, 4: 1.71 }, lateEnemyHealth: 1.18,
     enemySwaps: {
-      2: ['book', 'answerStack', 2], 5: ['intern', 'chalkEraser', 2],
+      2: ['book', 'answerStack', 2], 4: ['assignment', 'intern', 3], 5: ['intern', 'chalkEraser', 2],
       9: ['armored', 'filmFolder', 2], 12: ['intern', 'chalkEraser', 2],
     },
   },
@@ -139,6 +159,49 @@ export const CAMPAIGN_STEPS = [
     },
   },
 ] as const;
+
+export const EXTRA_CHAPTERS: readonly Chapter[] = [
+  {
+    title: '꺼지지 않는 방송', map: 'broadcastRoom', startingCoins: 1_420, reward: 880,
+    story: '마지막 종이 울린 뒤에도 방송실에서 잡음이 새어 나온다. 테이프와 스피커가 밀려드는 두 입구를 지키고 방송을 끝내자.',
+    waves: [
+      { enemyHealth: 1.45, bonus: 124, groups: [['tapeReel', 4, 1.45], ['book', 14, 0.58], ['intern', 5, 0.75]] },
+      { enemyHealth: 1.50, bonus: 128, groups: [['tapeReel', 8, 1.19], ['teacher', 9, 1.15], ['bookEnglish', 8, 0.68]] },
+      { enemyHealth: 1.54, bonus: 135, groups: [['speakerBox', 2, 3.02], ['tapeReel', 7, 1.33], ['assignment', 6, 1.43], ['intern', 8, 0.82]] },
+      { enemyHealth: 1.60, bonus: 142, groups: [['speakerBox', 3, 3.33], ['armored', 6, 1.96], ['tapeReel', 12, 1.14], ['teacher', 8, 1.13]] },
+      { enemyHealth: 1.52, bonus: 140, groups: [['bookScience', 9, 0.67], ['answerStack', 7, 0.94], ['tapeReel', 6, 0.91]] },
+      { enemyHealth: 1.68, bonus: 154, groups: [['speakerBox', 3, 1.58], ['bookScience', 11, 0.58], ['filmFolder', 6, 1.11], ['teacher', 10, 0.67]] },
+      { enemyHealth: 1.74, bonus: 162, groups: [['schedule', 2, 2.1], ['tapeReel', 14, 0.54], ['speakerBox', 4, 1.37], ['assignment', 8, 0.86]] },
+      { enemyHealth: 1.64, bonus: 155, groups: [['bookSocial', 10, 0.64], ['chalkEraser', 8, 0.9], ['tapeReel', 8, 0.7]] },
+      { enemyHealth: 1.81, bonus: 170, groups: [['speakerBox', 4, 1.6], ['armored', 9, 0.87], ['bookEnglish', 14, 0.42], ['scold', 3, 2.06]] },
+      { enemyHealth: 1.88, bonus: 180, groups: [['record', 4, 1.62], ['tapeReel', 15, 0.55], ['filmFolder', 9, 0.76], ['speakerBox', 4, 1.28]] },
+      { enemyHealth: 1.95, bonus: 190, groups: [['speakerBox', 5, 1.4], ['brash', 4, 1.17], ['assignment', 13, 0.62], ['bookEnglish', 15, 0.42]] },
+      { enemyHealth: 2.02, bonus: 202, groups: [['schedule', 3, 1.7], ['tapeReel', 22, 0.46], ['armored', 7, 0.82], ['speakerBox', 5, 1.3]] },
+      { enemyHealth: 1.90, bonus: 196, groups: [['bookMath', 16, 0.55], ['chalkEraser', 10, 0.71], ['answerStack', 10, 0.7]] },
+      { enemyHealth: 2.16, bonus: 0, groups: [['speakerBox', 6, 1.29], ['record', 4, 1.3], ['tapeReel', 24, 0.4], ['armored', 10, 0.71], ['scold', 4, 1.58]] },
+    ],
+  },
+  {
+    title: '축제 전날', map: 'auditorium', startingCoins: 1_540, reward: 980,
+    story: '방송을 마치고 강당으로 가 보니 축제 장식이 살아 움직인다. 세 입구에서 몰려오는 풍선과 의자를 막아 무대를 지키자.',
+    waves: [
+      { enemyHealth: 1.54, bonus: 134, groups: [['festivalBalloon', 7, 0.99], ['book', 12, 0.62], ['intern', 7, 0.78]] },
+      { enemyHealth: 1.58, bonus: 140, groups: [['festivalBalloon', 13, 0.7], ['teacher', 9, 0.73], ['answerStack', 5, 1.14]] },
+      { enemyHealth: 1.64, bonus: 145, groups: [['foldingChair', 3, 2.25], ['festivalBalloon', 10, 0.76], ['bookScience', 10, 0.61]] },
+      { enemyHealth: 1.70, bonus: 154, groups: [['foldingChair', 5, 1.58], ['festivalBalloon', 14, 0.53], ['assignment', 8, 0.8]] },
+      { enemyHealth: 1.60, bonus: 145, groups: [['bookMath', 12, 0.72], ['festivalBalloon', 12, 0.71], ['filmFolder', 5, 1.15]] },
+      { enemyHealth: 1.76, bonus: 164, groups: [['tapeReel', 11, 0.71], ['foldingChair', 6, 1.41], ['festivalBalloon', 14, 0.54], ['speakerBox', 2, 1.84]] },
+      { enemyHealth: 1.82, bonus: 172, groups: [['brash', 4, 1.31], ['festivalBalloon', 19, 0.49], ['foldingChair', 7, 1.25], ['bookEnglish', 9, 0.51]] },
+      { enemyHealth: 1.72, bonus: 164, groups: [['bookSocial', 12, 0.61], ['answerStack', 8, 0.77], ['festivalBalloon', 10, 0.67]] },
+      { enemyHealth: 1.89, bonus: 183, groups: [['foldingChair', 8, 1.14], ['speakerBox', 3, 1.42], ['festivalBalloon', 21, 0.45], ['assignment', 7, 0.88]] },
+      { enemyHealth: 1.95, bonus: 195, groups: [['record', 4, 1.49], ['foldingChair', 8, 1.07], ['chalkEraser', 12, 0.63], ['festivalBalloon', 19, 0.48]] },
+      { enemyHealth: 2.03, bonus: 203, groups: [['schedule', 3, 1.68], ['festivalBalloon', 23, 0.43], ['foldingChair', 8, 1.04], ['armored', 8, 0.82]] },
+      { enemyHealth: 2.10, bonus: 215, groups: [['speakerBox', 5, 1.33], ['foldingChair', 9, 1.01], ['tapeReel', 15, 0.45], ['festivalBalloon', 21, 0.41]] },
+      { enemyHealth: 1.97, bonus: 197, groups: [['bookScience', 17, 0.51], ['filmFolder', 10, 0.77], ['festivalBalloon', 17, 0.52]] },
+      { enemyHealth: 2.25, bonus: 0, groups: [['foldingChair', 12, 0.88], ['speakerBox', 6, 1.07], ['festivalBalloon', 28, 0.38], ['record', 5, 1.28], ['tapeReel', 13, 0.48]] },
+    ],
+  },
+];
 
 const formations = {
   reading: [['book', 12, 0.72], ['intern', 5, 0.9]],

@@ -29,13 +29,14 @@ export function chapterSelect(save: Save) {
     const resumed = save.resume?.chapter === index && Boolean(save.resume.battle);
     const status = resumed ? '진행 중' : cleared ? '재도전' : '시작';
     const stars = chapterStars(save, index);
-    const column = index < columns ? index + 1 : columns * 2 - index;
+    const row = Math.floor(index / columns);
+    const column = row % 2 ? columns - index % columns : index % columns + 1;
     const mobileRow = Math.floor(index / 2);
     const mobileColumn = mobileRow % 2 ? 2 - index % 2 : index % 2 + 1;
     return `<button type="button" class="stage-cell" data-action="select-chapter" data-chapter="${index}"
       data-state="${cleared ? 'cleared' : 'current'}"${resumed ? ' data-saved' : ''}${index === save.revealChapter ? ' data-reveal' : ''}
-      style="--chapter-column: ${column}; --chapter-row: ${index < columns ? 1 : 2}; --chapter-mobile-column: ${mobileColumn}; --chapter-mobile-row: ${mobileRow + 1}"
-      aria-label="${index + 1}챕터, 별 ${stars}개, ${status}">
+      style="--chapter-column: ${column}; --chapter-row: ${row + 1}; --chapter-mobile-column: ${mobileColumn}; --chapter-mobile-row: ${mobileRow + 1}"
+      aria-label="${index + 1}챕터 ${CHAPTERS[index].title}, 별 ${stars}개, ${status}" title="${CHAPTERS[index].title}">
       <span class="stage-anchor"><span class="stage-marker">${chapterArt(index)}</span></span>
       ${stageStars(stars)}
     </button>`;
