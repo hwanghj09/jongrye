@@ -380,6 +380,8 @@ img { display: block; max-width: 100%; }
 .chapter-intro { display: grid; justify-items: center; gap: 13px; text-align: center; }
 .chapter-intro .chapter-art { width: 126px; height: 126px; object-fit: contain; }
 .result-summary { text-align: center; }
+.result-stage { margin-bottom: 6px; color: var(--deep-blue); font-weight: 800; }
+.result-cause { margin-top: 5px; color: #8c403e; font-weight: 750; }
 .result-rewards { display: flex; align-items: center; justify-content: center; gap: 15px; margin-top: 13px; }
 .result-rewards:empty { display: none; }
 .result-reward { display: flex; align-items: center; gap: 4px; color: var(--deep-blue); font-weight: 680; }

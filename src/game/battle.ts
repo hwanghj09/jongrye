@@ -98,7 +98,7 @@ export type BattleEvent =
   | { type: 'enemy-action'; id: number; kind: 'teacher' | 'scold' | 'exam' | 'finalExam'; from: Point; to?: Point }
   | { type: 'ink'; at: Point; color: number; paper?: true }
   | { type: 'splash'; at: Point; color: number; radius: number }
-  | { type: 'leak'; kind: EnemyId }
+  | { type: 'leak'; kind: EnemyId; lane: number; moraleLost: number }
   | { type: 'boss'; phase: Enemy['phase'] }
   | { type: 'boss-warning' }
   | { type: 'schedule-warning' }
@@ -436,7 +436,7 @@ function woundedBreadGuard(battle: Battle, guard: BreadGuard) {
 export function snackSkillUnavailable(battle: Battle, id: SnackSkillId): string | undefined {
   const cooldown = battle.snacks.cooldowns[id];
   if (cooldown) return `대기 ${Math.ceil(cooldown)}초`;
-  if (!isActive(battle) || (id !== 'snackTime' && battle.mode !== 'wave')) return '전투 중 사용';
+  if (!isActive(battle) || (id !== 'snackTime' && battle.mode !== 'wave')) return '전투 시작 후 사용';
   if (battle.snacks.count < SNACK_SKILLS[id].cost) return '간식 부족';
   if (id === 'snackTime' && battle.hp === maxMorale(battle.research) && !battle.guards.some((guard) => woundedBreadGuard(battle, guard))) return '회복할 체력이 없음';
   if (id === 'notes' && !battle.students.length) return '배치한 학생 필요';
@@ -988,9 +988,10 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       const boss = isExam(enemy.kind);
       const damage = ENEMIES[enemy.kind].damage;
       const rested = battle.vacation === 'rest' && !boss;
+      const previousMorale = battle.hp;
       battle.hp = Math.max(0, battle.hp - (rested ? Math.ceil(damage * VACATION_PLANS.rest.moraleDamage) : damage));
       battle.leaks++;
-      events.push({ type: 'leak', kind: enemy.kind });
+      events.push({ type: 'leak', kind: enemy.kind, lane: enemy.lane ?? 0, moraleLost: previousMorale - battle.hp });
       if (battle.hp === 0 || boss) {
         battle.loss = boss ? 'boss' : 'morale';
         battle.mode = 'defeat';

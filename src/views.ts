@@ -2,7 +2,7 @@ import {
   art, BASE_STUDENT_IDS, DAMAGE_LABELS, damageTypeOf, ENEMIES, ENEMY_IDS, enemyDefense, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, CHAPTERS,
   STUDENTS, studentTexture, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
-import { breadGuardStats, BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
+import { BREAD_GUARDS, breadGuardStats, BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
 import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, requiredResearchChapter, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS } from './game/snack-skills';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
@@ -341,6 +341,7 @@ export function battlePage(battle: Battle) {
           <div class="period" id="period" role="progressbar" aria-label="스테이지 진행" aria-valuemin="1" aria-valuemax="${stages}" aria-valuenow="${battle.wave + 1}">
             ${icon('stage', 'period-emblem')}
             <div class="period-track" id="period-track" aria-hidden="true">${CHAPTERS[battle.chapter].waves.map(() => '<i></i>').join('')}</div>
+            <strong class="period-number" id="period-number" aria-hidden="true">${battle.wave + 1} / ${stages}</strong>
             <span class="period-alert" id="period-alert" hidden>${icon('alert')}</span>
           </div>
         </div>
@@ -356,6 +357,9 @@ export function battlePage(battle: Battle) {
             ${icon('play', 'countdown-play')}${icon('clock', 'countdown-wait')}
             <span class="countdown-play">바로 시작</span><span class="countdown-wait">배치 대기</span><strong id="prep-seconds"></strong>
           </button>
+          <div class="wave-briefing" id="wave-briefing" hidden>
+            <span id="wave-entrances"></span><strong id="wave-boss" hidden></strong>
+          </div>
           <div class="school-event" id="school-event" role="status" hidden></div>
           <section class="break-box" id="break-box" aria-label="쉬는 시간" hidden>
             <div class="break-heading"><span id="break-emblem"></span><span id="break-status" role="status"></span></div>
@@ -371,7 +375,8 @@ export function battlePage(battle: Battle) {
         </div>
       </header>
       <div class="map-markers" role="group" aria-label="적의 이동 경로">
-        ${paths.map((_, lane) => `<span class="map-marker" data-map-marker role="img" aria-label="적 입구 ${lane + 1}" hidden>${icon('entry')}</span>`).join('')}
+        ${paths.map((_, lane) => `<span class="map-marker" data-map-marker role="img" aria-label="적 입구 ${lane + 1}" hidden>
+          ${icon('entry')}<span class="map-marker-index" aria-hidden="true">${lane + 1}</span></span>`).join('')}
         <span class="map-marker map-exit" data-map-marker role="img" aria-label="방어선" hidden>${icon('defense')}</span>
       </div>
       <div class="map-zoom" role="group" aria-label="전투 지도 확대·축소" aria-describedby="map-zoom-help">
@@ -391,9 +396,10 @@ export function battlePage(battle: Battle) {
             const effect = id === 'snackTime' ? `정신력과 빵 전사 체력을 ${snackHeal(battle.research)}씩 회복합니다.` : skill.effect;
             return `<button type="button" class="icon-button snack-skill" data-action="snack-skill" data-action-preview data-skill="${id}"
               aria-label="${skill.name}, 간식 ${skill.cost}" aria-describedby="skill-info-${id} skill-state-${id}">
-              ${icon(`skill-${id}`)}<strong>${skill.cost}</strong>
+              <span class="snack-skill-cost">${icon(`skill-${id}`)}<strong>${skill.cost}</strong></span>
+              <span class="snack-skill-name">${skill.name}</span>
               <span class="sr-only" id="skill-info-${id}">${effect} 재사용 ${skill.cooldown}초.</span>
-              <small class="snack-skill-state sr-only" id="skill-state-${id}"></small>
+              <small class="snack-skill-state" id="skill-state-${id}"></small>
             </button>`;
           }).join('')}
         </div>
@@ -410,15 +416,24 @@ export function battlePage(battle: Battle) {
         ${BASE_STUDENT_IDS.map((id, index) => {
           const student = STUDENTS[id];
           const price = deploymentPrice(id, battle.research);
+          const unit = { kind: id, level: 1 };
+          const guards = breadGuardStats(unit);
+          const { damage, range } = studentStats(unit);
+          const type = damageTypeOf(id) === 'magic' ? '마법' : '일반';
+          const combat = guards ? `빵 타격 ${guards.damage} · 길막 ${BREAD_GUARDS.reach}` : `${type} ${damage} · 사거리 ${range}`;
           return `<button type="button" class="placement-option" tabindex="-1" data-action="place" data-student="${id}" style="--angle: ${index * 60 - 90}deg"
-            aria-label="${student.name}, 전투 코인 ${price}" aria-describedby="placement-role-${id} placement-description-${id}">
+            aria-label="${student.name}, 전투 코인 ${price}" aria-describedby="placement-role-${id} placement-combat-${id} placement-description-${id}" aria-pressed="false">
             <img src="${art(id)}" alt="" draggable="false">
             <span class="placement-label">${student.name}<span class="placement-price">${coin()}${price}</span></span>
             <span class="placement-role" id="placement-role-${id}">${student.role}</span>
+            <span class="placement-combat" id="placement-combat-${id}">${combat}</span>
             <span id="placement-description-${id}" hidden>${student.trait}</span>
           </button>`;
         }).join('')}
-        ${iconButton('cancel-placement', 'close', '배치 취소', 'placement-cancel', 'tabindex="-1"')}
+        <div class="placement-controls">
+          ${iconButton('cancel-placement', 'close', '배치 취소', 'placement-cancel', 'tabindex="-1"')}
+          <button type="button" class="button primary placement-confirm" id="placement-confirm" data-action="confirm-placement" hidden disabled>배치</button>
+        </div>
         <div class="battle-preview placement-preview" id="placement-preview" aria-hidden="true" hidden></div>
       </div>
       ${battle.chapter === 0 ? `<div class="tutorial-overlay" id="battle-tutorial" hidden>

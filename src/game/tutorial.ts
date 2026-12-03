@@ -137,10 +137,15 @@ export class BattleTutorial {
   private placementStep(battle: Battle, count: number): Step | undefined {
     const kind = placements.slice(0, count + 1).reverse().find(({ kind }) => battle.coins >= deploymentPrice(kind, battle.research))?.kind;
     if (!kind) return;
-    const card = this.board.querySelector<HTMLButtonElement>(`#placement-menu:not([hidden]) [data-student="${kind}"]:not([aria-disabled="true"])`);
+    const confirm = this.board.querySelector<HTMLButtonElement>('#placement-confirm:not([hidden]):not(:disabled)');
+    if (confirm) return {
+      target: confirm, title: `${STUDENTS[kind].name} 배치`,
+      message: `지도에 표시된 사거리를 확인한 뒤 배치 버튼을 누르세요. 전투 코인 ${deploymentPrice(kind, battle.research)}개를 사용합니다.`,
+    };
+    const card = this.board.querySelector<HTMLButtonElement>(`#placement-menu:not([hidden]) [data-student="${kind}"]:not([data-unaffordable])`);
     if (card) return {
       target: card, title: `${STUDENTS[kind].name} 선택`,
-      message: `${STUDENTS[kind].trait} 아이콘을 눌러 전투 코인 ${deploymentPrice(kind, battle.research)}개로 배치하세요.`,
+      message: `${STUDENTS[kind].trait} 학생을 선택하면 배치 예정 사거리가 표시됩니다.`,
     };
 
     const empty = (slot: HTMLButtonElement) => !slot.disabled && !slot.classList.contains('occupied');
