@@ -93,8 +93,12 @@ export class ResearchDesk {
     return copy;
   }
 
-  remove(id: number) {
-    this.cards = this.cards.filter((card) => card.id !== id);
+  equip(source: CardCopy, returned: ResearchCard | null) {
+    if (returned) {
+      this.cards = this.cards.map((card) => card.id === source.id ? { ...card, ...returned, layer: ++this.layer } : card);
+    } else {
+      this.remove(source.id);
+    }
   }
 
   fuse(source: CardCopy, target: CardCopy) {
@@ -140,6 +144,10 @@ export class ResearchDesk {
     card.layer = ++this.layer;
     this.place(node, card, { x, y }, dimensions);
     this.remember();
+  }
+
+  private remove(id: number) {
+    this.cards = this.cards.filter((card) => card.id !== id);
   }
 
   private layout() {

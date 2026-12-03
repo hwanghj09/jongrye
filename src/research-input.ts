@@ -1,12 +1,17 @@
-import { cardEffect, cardName, isCardRank, isCardType } from './game/research-cards';
+import { cardEffect, cardName, isCardRank, isCardType, SLOT_COUNT, type ResearchCard } from './game/research-cards';
 import type { CardCopy, ResearchDesk } from './research-desk';
+import { cardGhost, cardPose, type CardPose } from './research-motion';
+
+function readCard(element: HTMLElement) {
+  const { cardType, cardRank } = element.dataset;
+  const rank = Number(cardRank);
+  return isCardType(cardType) && isCardRank(rank) ? { type: cardType, rank } : null;
+}
 
 export function readCardCopy(button: HTMLButtonElement): CardCopy | null {
-  const { cardType, cardRank, labCopy } = button.dataset;
-  const rank = Number(cardRank);
-  const id = Number(labCopy);
-  return isCardType(cardType) && isCardRank(rank) && Number.isSafeInteger(id) && id > 0
-    ? { type: cardType, rank, id } : null;
+  const card = readCard(button);
+  const id = Number(button.dataset.labCopy);
+  return card && Number.isSafeInteger(id) && id > 0 ? { ...card, id } : null;
 }
 
 export function copySelector({ id }: CardCopy) {
@@ -17,47 +22,19 @@ function cardAt(target: EventTarget | null) {
   return target instanceof Element ? target.closest<HTMLButtonElement>('button[data-lab-copy]') : null;
 }
 
-export function cardPose(button: HTMLButtonElement) {
-  const rect = button.getBoundingClientRect();
-  return {
-    x: rect.left + rect.width / 2, y: rect.top + rect.height / 2,
-    width: button.offsetWidth, height: button.offsetHeight, tilt: Number(button.dataset.tilt),
-  };
-}
-type CardPose = ReturnType<typeof cardPose>;
-
-function showCopy(button: HTMLButtonElement, pose: CardPose, className: string) {
-  const ghost = document.createElement('div');
-  ghost.className = `lab-card ${className}`;
-  ghost.dataset.rank = button.dataset.rank;
-  ghost.dataset.cardType = button.dataset.cardType;
-  ghost.innerHTML = button.innerHTML;
-  ghost.setAttribute('aria-hidden', 'true');
-  Object.assign(ghost.style, {
-    left: `${pose.x - pose.width / 2}px`, top: `${pose.y - pose.height / 2}px`,
-    width: `${pose.width}px`, height: `${pose.height}px`,
-  });
-  document.body.append(ghost);
-  return ghost;
+function slotAt(target: EventTarget | null) {
+  return target instanceof Element && !target.closest('.lab-slot-remove') ? target.closest<HTMLElement>('[data-lab-slot]') : null;
 }
 
-export function flyToSlot(copy: HTMLButtonElement, from: CardPose, slot: HTMLElement) {
-  if (document.documentElement.hasAttribute('data-reduced-motion') || !copy.animate) return;
-  const goal = slot.getBoundingClientRect();
-  const dx = goal.left + goal.width / 2 - from.x;
-  const dy = goal.top + goal.height / 2 - from.y;
-  const scale = Math.min(.77, goal.width / from.width, goal.height / from.height);
-  const flying = showCopy(copy, from, 'lab-card-flight');
-  slot.setAttribute('data-equipping', '');
-  const animation = flying.animate([
-    { transform: `rotate(${from.tilt}deg)`, opacity: 1 },
-    { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: .8 },
-  ], { duration: 240, easing: 'cubic-bezier(.2,.69,.3,1)' });
-  const cleanUp = () => {
-    flying.remove();
-    slot.removeAttribute('data-equipping');
-  };
-  void animation.finished.then(cleanUp, cleanUp);
+export type SlotDrop = { slot: number; previous: ResearchCard | null };
+
+function readSlot(target: HTMLElement | null): SlotDrop | null {
+  if (!target) return null;
+  const slot = Number(target.dataset.labSlot);
+  if (!Number.isInteger(slot) || slot < 0 || slot >= SLOT_COUNT) return null;
+  const card = target.querySelector<HTMLElement>('.lab-slot-card');
+  const previous = card ? readCard(card) : null;
+  return card && !previous ? null : { slot, previous };
 }
 
 const DRAG_THRESHOLD = 9;
@@ -77,7 +54,7 @@ type Press = {
 export class ResearchInput {
   private press?: Press;
   private keyboardCard?: HTMLButtonElement;
-  private target?: HTMLButtonElement;
+  private target?: HTMLElement;
   private preview?: HTMLElement;
   private scrollFrame = 0;
   private blockClick = false;
@@ -86,8 +63,9 @@ export class ResearchInput {
     private readonly root: HTMLElement,
     private readonly desk: ResearchDesk,
     private readonly merge: (source: CardCopy, target: CardCopy) => void,
+    private readonly equip: (card: CardCopy, drop: SlotDrop, from: CardPose) => void,
     private readonly announce: (text: string) => void,
-    private readonly inspect: (card: HTMLButtonElement) => void,
+    private readonly activate: (button: HTMLButtonElement) => void,
   ) {
     document.addEventListener('pointerdown', (event) => this.pointerDown(event));
     document.addEventListener('pointermove', (event) => this.pointerMove(event), { passive: true });
@@ -107,8 +85,8 @@ export class ResearchInput {
     }, true);
     root.addEventListener('focusin', (event) => {
       if (this.keyboardCard) {
-        const result = this.previewAt(this.keyboardCard, cardAt(event.target));
-        if (result) this.announce(`${cardName(result)} 합성 · ${cardEffect(result)}`);
+        const message = this.previewAt(this.keyboardCard, slotAt(event.target) ?? cardAt(event.target));
+        if (message) this.announce(message);
       }
     });
     window.addEventListener('wheel', () => { if (this.press) this.cancel(true); }, { passive: true });
@@ -123,6 +101,7 @@ export class ResearchInput {
     const source = press?.node ?? this.keyboardCard;
     this.press = undefined;
     this.keyboardCard = undefined;
+    this.root.removeAttribute('data-lab-holding');
     this.clearPreview();
     source?.removeAttribute('data-held');
     source?.removeAttribute('data-dragging');
@@ -136,6 +115,7 @@ export class ResearchInput {
   }
 
   key(event: KeyboardEvent) {
+    if (!event.isTrusted) return false;
     if (event.code === 'Escape' && (this.keyboardCard || this.press)) {
       event.preventDefault();
       this.cancel(true);
@@ -143,13 +123,14 @@ export class ResearchInput {
       return true;
     }
     const target = cardAt(event.target);
-    if (event.code === 'KeyM' && target?.hasAttribute('data-fuse') && this.root.contains(target)) {
+    if (event.code === 'KeyM' && target && this.root.contains(target)) {
       event.preventDefault();
       if (!event.repeat) {
         this.cancel();
         this.keyboardCard = target;
         target.setAttribute('data-held', '');
-        this.announce('같은 종류와 단계의 다른 카드로 이동해 Enter를 누르세요.');
+        this.root.setAttribute('data-lab-holding', '');
+        this.announce('위 방향키로 장착 슬롯에 가거나, 같은 카드로 이동해 Enter를 누르세요.');
       }
       return true;
     }
@@ -161,13 +142,24 @@ export class ResearchInput {
       target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       return true;
     }
-    if (!this.keyboardCard || (event.code !== 'Enter' && event.code !== 'Space')) return false;
+    if (!this.keyboardCard) return false;
+    const slot = slotAt(event.target);
+    if (event.code === 'ArrowUp' && !slot) {
+      event.preventDefault();
+      this.root.querySelector<HTMLElement>('.lab-slot-target')?.focus();
+      return true;
+    }
+    if (event.code !== 'Enter' && event.code !== 'Space') return false;
     event.preventDefault();
     if (!event.repeat) {
-      const pair = this.pair(this.keyboardCard, target);
+      const source = this.keyboardCard;
+      const drop = readSlot(slot);
+      const copy = readCardCopy(source);
+      const pair = this.pair(source, target);
       this.cancel();
-      if (pair) this.merge(...pair);
-      else this.announce('같은 종류와 단계의 다른 미장착 카드가 필요합니다.');
+      if (drop && copy) this.equip(copy, drop, cardPose(source));
+      else if (pair) this.merge(...pair);
+      else this.announce('장착 슬롯이나 같은 종류와 단계의 다른 카드를 선택하세요.');
     }
     return true;
   }
@@ -180,7 +172,10 @@ export class ResearchInput {
     }
     this.cancel();
     this.blockClick = false;
-    const target = cardAt(event.target);
+    const touchControl = event.pointerType === 'touch' && event.target instanceof Element
+      ? event.target.closest<HTMLButtonElement>('button:is([data-action=card-remove], [data-action=card-draw], [data-action=card-expand])')
+      : null;
+    const target = cardAt(event.target) ?? touchControl;
     if (!target || !this.root.contains(target) || event.button !== 0) return;
     const onHandle = event.target instanceof Element && Boolean(event.target.closest('.lab-grab'));
     this.press = {
@@ -196,12 +191,15 @@ export class ResearchInput {
     const dy = event.clientY - press.y;
     if (!press.drag) {
       if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
-      if (!press.verticalDrag && Math.abs(dy) >= Math.abs(dx)) {
+      if (!press.node.hasAttribute('data-lab-copy') || (!press.verticalDrag && Math.abs(dy) >= Math.abs(dx))) {
         this.cancel(true);
         return;
       }
       const pose = cardPose(press.node);
-      press.drag = { ghost: showCopy(press.node, pose, 'lab-card-drag'), pose, x: event.clientX, y: event.clientY };
+      const ghost = cardGhost(press.node, pose, 'lab-card-drag');
+      document.body.append(ghost);
+      press.drag = { ghost, pose, x: event.clientX, y: event.clientY };
+      this.root.setAttribute('data-lab-holding', '');
       press.node.setAttribute('data-dragging', '');
       press.node.setPointerCapture(press.id);
     }
@@ -219,22 +217,27 @@ export class ResearchInput {
     const drag = press.drag;
     const hit = document.elementFromPoint(event.clientX, event.clientY);
     const displaced = Math.hypot(event.clientX - press.x, event.clientY - press.y) >= DRAG_THRESHOLD;
-    const tap = !drag && !displaced && event.pointerType === 'touch' && cardAt(hit) === press.node;
+    const tap = !drag && !displaced && event.pointerType === 'touch' && hit?.closest('button') === press.node;
     if (drag) {
       drag.x = event.clientX;
       drag.y = event.clientY;
+      const slot = readSlot(slotAt(hit));
+      const copy = slot && readCardCopy(press.node);
+      const from = { ...drag.pose, x: drag.pose.x + drag.x - press.x, y: drag.pose.y + drag.y - press.y };
       const drop = this.dropPoint(press, drag, hit);
       const pair = drop && this.pair(press.node, drop.target);
       this.cancel();
-      if (pair) this.merge(...pair);
+      if (slot && copy) this.equip(copy, slot, from);
+      else if (pair) this.merge(...pair);
       else if (drop) this.desk.move(press.node, drop.x, drop.y);
     } else {
       this.cancel(tap || displaced);
-      if (tap) this.inspect(press.node);
+      // A touch immediately after a drag can have pointer events without a synthesized click.
+      if (tap) this.activate(press.node);
     }
   }
 
-  private dropPoint(press: Press, drag: Drag, hit = document.elementFromPoint(drag.x, drag.y)) {
+  private dropPoint(press: Press, drag: Drag, hit: Element | null) {
     const board = press.node.closest('.lab-desk');
     if (!board || hit?.closest('.lab-desk') !== board) return;
     const { pose } = drag;
@@ -254,7 +257,9 @@ export class ResearchInput {
   private scrollAmount(press: Press, drag: Drag) {
     const board = press.node.closest('.lab-desk')?.getBoundingClientRect();
     if (!board || drag.x < board.left || drag.x > board.right) return 0;
-    const upper = Math.max(0, this.root.querySelector('.lab-sockets')?.getBoundingClientRect().bottom ?? 0) + 39;
+    const sockets = this.root.querySelector('.lab-sockets')?.getBoundingClientRect();
+    if (sockets && drag.y >= sockets.top && drag.y <= sockets.bottom) return 0;
+    const upper = Math.max(0, sockets?.bottom ?? 0) + 39;
     const lower = window.innerHeight - 46;
     if (drag.y < upper && board.top < upper) return -Math.min(16, 1 + (upper - drag.y) / 4);
     if (drag.y > lower && board.bottom > lower) return Math.min(16, 1 + (drag.y - lower) / 4);
@@ -275,7 +280,8 @@ export class ResearchInput {
   };
 
   private checkDrop(press: Press, drag: Drag) {
-    this.previewAt(press.node, this.dropPoint(press, drag)?.target ?? null);
+    const hit = document.elementFromPoint(drag.x, drag.y);
+    this.previewAt(press.node, slotAt(hit) ?? this.dropPoint(press, drag, hit)?.target ?? null);
     this.positionPreview();
   }
 
@@ -294,22 +300,29 @@ export class ResearchInput {
     this.preview = undefined;
   }
 
-  private previewAt(source: HTMLButtonElement, target: HTMLButtonElement | null) {
+  private previewAt(source: HTMLButtonElement, target: HTMLElement | null) {
     if (this.target === target) return;
     this.clearPreview();
-    const pair = this.pair(source, target);
-    if (!pair || !target) return;
-    const result = { type: pair[0].type, rank: pair[0].rank + 1 };
+    if (!target) return;
+    const slot = readSlot(target);
+    const pair = this.pair(source, cardAt(target));
+    let message: string;
+    if (slot) {
+      message = slot.previous ? `${slot.slot + 1}번 슬롯 교체 · ${cardName(slot.previous)} 반환` : `${slot.slot + 1}번 슬롯에 장착`;
+    } else if (pair) {
+      const result = { type: pair[0].type, rank: pair[0].rank + 1 };
+      message = `${cardName(result)} · ${cardEffect(result)}`;
+    } else return;
     this.target = target;
     target.setAttribute('data-drop', '');
     const hint = document.createElement('span');
     hint.className = 'lab-drop-preview';
     hint.setAttribute('aria-hidden', 'true');
-    hint.textContent = `${cardName(result)} · ${cardEffect(result)}`;
+    hint.textContent = message;
     document.body.append(hint);
     this.preview = hint;
     this.positionPreview();
-    return result;
+    return message;
   }
 
   private positionPreview() {
