@@ -84,6 +84,35 @@
 .break-choices .break-option { display: grid; justify-items: center; gap: 0; width: clamp(47px, 12vw, 60px); padding: 4px; }
 .break-option > small { display: flex; align-items: center; gap: 2px; font-size: .68rem; font-variant-numeric: tabular-nums; }
 .break-option > small > .icon { width: 12px; height: 12px; }
+.break-box:has(.lunch-choices:not([hidden])) {
+  flex: 0 1 544px; max-width: min(100%, 544px); margin-inline: auto; pointer-events: auto;
+}
+.lunch-choices { display: grid; gap: 8px; margin-top: 6px; }
+.lunch-options { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.lunch-options .lunch-option {
+  display: grid; align-content: center; justify-items: center; gap: 2px; min-width: 0; padding: 4px;
+  -webkit-tap-highlight-color: transparent;
+}
+.lunch-option-name {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 3px;
+  font-size: .8rem; line-height: 1.2; word-break: keep-all;
+}
+.lunch-option-name > .icon { width: 18px; height: 18px; }
+.lunch-option > small { font-size: .71rem; line-height: 1.15; color: var(--ink); white-space: nowrap; }
+.lunch-option.is-previewed { border-color: var(--blue); }
+.lunch-option[aria-pressed='true'] { box-shadow: inset 0 0 0 1px #557c61, 0 0 0 1px #557c61; }
+.lunch-review { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 7px; padding-top: 5px; border-top: 1px solid #b4a17e70; }
+.lunch-details { display: grid; font-size: .83rem; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.lunch-details > p { grid-area: 1 / 1; align-self: center; }
+.lunch-details > p:not([data-active]) { visibility: hidden; }
+.lunch-details strong { color: var(--deep-blue); }
+.lunch-selection { display: grid; align-content: center; gap: 2px; width: 5.75rem; text-align: center; }
+#lunch-pending { min-height: 2.2em; font-size: .73rem; line-height: 1.1; font-weight: 750; color: #426448; word-break: keep-all; }
+@media (max-width: 480px) { .lunch-options { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-height: 380px) and (orientation: landscape) {
+  .lunch-selection { grid-template-columns: 5.75rem auto; align-items: center; width: auto; }
+  #lunch-pending { min-height: 0; }
+}
 
 @media (max-width: 700px) and (orientation: portrait), (max-width: 700px) and (min-height: 481px), (max-width: 544px) {
   .battle-top { --support-space: 64px; grid-template-columns: 1fr auto; gap: 6px 8px; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); }

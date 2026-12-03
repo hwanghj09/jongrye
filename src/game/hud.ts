@@ -1,5 +1,6 @@
 import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type Point, type StudentId } from '../data';
-import { BREAD_GUARDS, breadGuardStats, currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasRevisedFormation, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, remainingLatches, sellValue, snackHeal, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type Enemy, type PromotionProgress, type TargetPriority } from './battle';
+import { BREAD_GUARDS, breadGuardStats, currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasRevisedFormation, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, remainingLatches, sellValue, snackHeal, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type Enemy, type LunchMenuId, type PromotionProgress, type TargetPriority } from './battle';
+import { lunchChoiceText } from './lunch';
 import { keyLabel, type Options } from '../save';
 import { coin, icon, iconButton, type Icon } from '../ui';
 import { screenPoint, withinView, type BoardLayout } from './layout';
@@ -21,6 +22,8 @@ interface Controls {
   placementSlot: number | null;
   placementChoice?: StudentId;
   chosenPlacement: StudentId | null;
+  lunchPreview: LunchMenuId | null;
+  lunchSelection: LunchMenuId | null;
   inspected: number | null;
   enemy?: Enemy;
   actionPreview: ActionPreview | null;
@@ -86,6 +89,12 @@ export class BattleHud {
   private readonly breakEmblem: HTMLElement;
   private readonly breakStatus: HTMLElement;
   private readonly lunchChoices: HTMLElement;
+  private readonly lunchOptions: HTMLButtonElement[];
+  private readonly lunchDetails: HTMLElement[];
+  private readonly lunchConfirm: HTMLButtonElement;
+  private readonly lunchPending: HTMLElement;
+  private readonly iceCreamSummary: HTMLElement;
+  private readonly iceCreamDetail: HTMLElement;
   private readonly vacationChoices: HTMLElement;
   private readonly snackToggle: HTMLButtonElement;
 
@@ -149,6 +158,12 @@ export class BattleHud {
     this.breakEmblem = find('#break-emblem');
     this.breakStatus = find('#break-status');
     this.lunchChoices = find('#lunch-choices');
+    this.lunchOptions = [...this.lunchChoices.querySelectorAll<HTMLButtonElement>('.lunch-option')];
+    this.lunchDetails = [...this.lunchChoices.querySelectorAll<HTMLElement>('[data-lunch-detail]')];
+    this.lunchConfirm = find('#lunch-confirm');
+    this.lunchPending = find('#lunch-pending');
+    this.iceCreamSummary = find('#lunch-summary-iceCream');
+    this.iceCreamDetail = find('#lunch-detail-iceCream span');
     this.vacationChoices = find('#vacation-choices');
     this.snackToggle = find('#snack-toggle');
     this.snackCount = find('#snack-count');
@@ -276,6 +291,25 @@ export class BattleHud {
     (preferred ?? first)?.focus({ preventScroll: true });
   }
 
+  focusedLunch(): LunchMenuId | undefined {
+    return this.lunchOptions.find((option) => option === document.activeElement)?.dataset.menu as LunchMenuId | undefined;
+  }
+
+  private updateLunchChoices(battle: Battle, { lunchPreview, lunchSelection }: Controls) {
+    const iceCream = lunchChoiceText(battle, 'iceCream');
+    if (this.iceCreamSummary.textContent !== iceCream.summary) this.iceCreamSummary.textContent = iceCream.summary;
+    if (this.iceCreamDetail.textContent !== iceCream.detail) this.iceCreamDetail.textContent = iceCream.detail;
+    for (const option of this.lunchOptions) {
+      option.setAttribute('aria-pressed', String(option.dataset.menu === lunchSelection));
+      option.classList.toggle('is-previewed', option.dataset.menu === lunchPreview);
+    }
+    for (const description of this.lunchDetails) description.toggleAttribute('data-active', description.dataset.lunchDetail === (lunchPreview ?? ''));
+    const name = lunchSelection && LUNCH_MENUS[lunchSelection].name;
+    this.lunchConfirm.setAttribute('aria-label', name ? `${name} 선택` : '선택');
+    const status = name ? `${name} 선택 예정` : '';
+    if (this.lunchPending.textContent !== status) this.lunchPending.textContent = status;
+  }
+
   focusSnacks() {
     this.snackToggle.focus({ preventScroll: true });
   }
@@ -380,12 +414,16 @@ export class BattleHud {
       && (battle.mode === 'ready' || (battle.mode === 'wave' && plan === 'rest'));
     this.breakBox.hidden = !tutorial && !lunch && !lunchEffect && !vacation;
     this.lunchChoices.hidden = vacation || !lunch || Boolean(menu);
+    this.lunchConfirm.disabled = this.lunchChoices.hidden || !controls.lunchSelection;
     this.vacationChoices.hidden = !vacation || battle.mode !== 'ready' || Boolean(plan);
+    if (!this.lunchChoices.hidden) this.updateLunchChoices(battle, controls);
     if (!this.breakBox.hidden) {
       const emblem = tutorial ? 'tutorial' : vacation ? 'vacation' : 'lunch';
+      const lunchStatus = !menu ? `점심시간 · 전투 코인 +${LUNCH_BONUS.coins}`
+        : lunchEffect ? `${LUNCH_MENUS[menu].name} · ${lunchChoiceText(battle, menu).summary}` : `${LUNCH_MENUS[menu].name} 선택 완료`;
       const status = tutorial ?? (vacation
         ? plan ? VACATION_PLANS[plan].effect : '방학 계획을 고르세요.'
-        : menu ? LUNCH_MENUS[menu].effect : `전투 코인 +${LUNCH_BONUS.coins}`);
+        : lunchStatus);
       if (this.breakEmblem.dataset.icon !== emblem) {
         this.breakEmblem.dataset.icon = emblem;
         this.breakEmblem.innerHTML = icon(emblem);

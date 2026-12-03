@@ -3,7 +3,7 @@ import './tutorial.css';
 import { GameAudio } from './audio';
 import { mountChapterRoute } from './chapter-route';
 import { BASE_STUDENT_IDS, ENEMIES, isExam, mapOfChapter, mapPaths, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type StudentId } from './data';
-import { BREAD_GUARDS, breadGuardPoint, chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, isBreadGuardTower, newBattle, passedMidterm, promote, sell, setTargetPriority, snackSkillUnavailable, startWave, studentKind, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type VacationPlanId } from './game/battle';
+import { BREAD_GUARDS, breadGuardPoint, chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, isBreadGuardTower, LUNCH_MENU_IDS, newBattle, passedMidterm, promote, sell, setTargetPriority, snackSkillUnavailable, startWave, studentKind, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type VacationPlanId } from './game/battle';
 import { BattleHud, type ActionPreview, type SnackPanel } from './game/hud';
 import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, requiredResearchChapter, researchUnlock, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
@@ -17,7 +17,7 @@ type Screen = 'home' | 'shop' | 'codex' | 'student-codex' | 'research' | 'settin
 type Panel = 'pause' | 'settings' | 'restart' | 'result' | 'chapter' | 'restore' | 'erase';
 type TowerPanel = 'target' | 'promotion' | null;
 type MoraleLeak = Extract<BattleEvent, { type: 'leak' }>;
-type SnackPress = { button: HTMLButtonElement; battle: Battle; wave: number; mode: Battle['mode'] };
+type BattlePress = { button: HTMLButtonElement; battle: Battle; wave: number; mode: Battle['mode']; lunchSelection?: LunchMenuId | null };
 const MAX_SAVE_FILE_BYTES = 1_000_000;
 
 class GameApp {
@@ -49,8 +49,10 @@ class GameApp {
   private towerPanel: TowerPanel = null;
   private hovered: number | null = null;
   private snackPanel: SnackPanel = null;
-  private snackPointer?: SnackPress;
-  private snackKey?: SnackPress;
+  private lunchHover: LunchMenuId | null = null;
+  private lunchSelection: LunchMenuId | null = null;
+  private pointerPress?: BattlePress;
+  private keyPress?: BattlePress;
   private toastTimer = 0;
   private storageError = false;
 
@@ -64,10 +66,10 @@ class GameApp {
 
     root.addEventListener('click', (event) => this.onClick(event));
     root.addEventListener('pointerdown', (event) => {
-      if (event.isPrimary && event.button === 0) this.snackPointer = this.captureSnackPress(event.target);
+      if (event.isPrimary && event.button === 0) this.pointerPress = this.captureBattlePress(event.target);
     });
     root.addEventListener('pointercancel', (event) => {
-      if (event.isPrimary) this.snackPointer = undefined;
+      if (event.isPrimary) this.pointerPress = undefined;
     });
     root.addEventListener('input', (event) => this.onVolume(event));
     root.addEventListener('change', (event) => {
@@ -182,6 +184,7 @@ class GameApp {
     this.boardReady = false;
     this.actionPreview = null;
     this.selectedEnemy = null;
+    this.lunchHover = this.lunchSelection = null;
   }
 
   private begin(chapter: number, previous?: Battle | null, replaying = false) {
@@ -266,6 +269,7 @@ class GameApp {
 
   private updateHud() {
     if (!this.battle || !this.hud) return;
+    if (this.battle.mode !== 'ready' || !this.battle.lunch || this.battle.lunch.menu) this.lunchHover = this.lunchSelection = null;
     if (this.inspected !== null && !this.battle.students.some((unit) => unit.slot === this.inspected)) this.inspectSlot(null);
     const enemy = this.selectedEnemy !== null && this.battle.mode === 'wave'
       ? this.battle.enemies.find((entry) => entry.id === this.selectedEnemy && entry.hp > 0)
@@ -276,6 +280,7 @@ class GameApp {
       ready: this.boardReady, placementSlot: this.placementSlot, inspected: this.inspected, snackPanel: this.snackPanel,
       enemy, actionPreview: this.actionPreview,
       placementChoice, chosenPlacement: this.chosenPlacement,
+      lunchPreview: this.lunchHover ?? this.hud.focusedLunch() ?? this.lunchSelection, lunchSelection: this.lunchSelection,
       speed: this.speed, options: this.save.options, progress: this.save, towerPanel: this.towerPanel,
     });
     this.hud.setRangePreview(this.rangePreview());
@@ -488,23 +493,35 @@ class GameApp {
     if (focusToggle) this.hud?.focusSnacks();
   }
 
-  private captureSnackPress(target: EventTarget | null): SnackPress | undefined {
+  private captureBattlePress(target: EventTarget | null): BattlePress | undefined {
     const battle = this.battle;
     const button = target instanceof Element ? target.closest<HTMLButtonElement>('button[data-action]') : null;
     if (!battle || !button) return;
     const { action } = button.dataset;
-    if (action === 'snack-skill' || (action === 'slot' && this.snackPanel === 'target')) {
-      return { button, battle, wave: battle.wave, mode: battle.mode };
+    if (action === 'snack-skill' || (action === 'slot' && this.snackPanel === 'target') || action === 'preview-lunch' || action === 'choose-lunch') {
+      return { button, battle, wave: battle.wave, mode: battle.mode, lunchSelection: action === 'choose-lunch' ? this.lunchSelection : undefined };
     }
   }
 
-  private interruptedSnackPress(event: MouseEvent, button: HTMLButtonElement | null): boolean {
+  private interruptedBattlePress(event: MouseEvent, button: HTMLButtonElement | null): boolean {
     const keyboard = event.detail === 0;
-    const press = keyboard ? this.snackKey : this.snackPointer;
-    if (keyboard) this.snackKey = undefined;
-    else this.snackPointer = undefined;
+    const press = keyboard ? this.keyPress : this.pointerPress;
+    if (keyboard) this.keyPress = undefined;
+    else this.pointerPress = undefined;
     return Boolean(press && (press.button !== button || press.battle !== this.battle
-      || press.wave !== this.battle.wave || press.mode !== this.battle.mode));
+      || press.wave !== this.battle.wave || press.mode !== this.battle.mode
+      || (press.lunchSelection !== undefined && press.lunchSelection !== this.lunchSelection)));
+  }
+
+  private previewLunch(button: HTMLButtonElement) {
+    const kind = button.dataset.menu as LunchMenuId;
+    const battle = this.battle;
+    if (!battle?.lunch || battle.lunch.menu || battle.mode !== 'ready' || this.panel || !LUNCH_MENU_IDS.includes(kind)) return;
+    this.lunchHover = null;
+    this.lunchSelection = kind;
+    button.focus({ preventScroll: true });
+    this.audio.play('click');
+    this.updateHud();
   }
 
   private chooseSnackSkill(id: SnackSkillId) {
@@ -564,7 +581,7 @@ class GameApp {
           this.audio.play('boss');
           break;
         case 'class-start':
-          if (document.activeElement?.id === 'prep-countdown') {
+          if (document.activeElement?.matches('#prep-countdown, #lunch-choices button')) {
             this.screenRoot.querySelector<HTMLElement>('[data-screen-title]')?.focus({ preventScroll: true });
           }
           this.audio.play('bell');
@@ -790,6 +807,15 @@ class GameApp {
       }
       this.updateHud();
     }
+    const meal = target.closest<HTMLButtonElement>('.lunch-option');
+    if (meal && !this.panel && !(related instanceof Node && meal.contains(related))) {
+      if (event instanceof PointerEvent && event.pointerType !== 'touch') {
+        this.lunchHover = event.type === 'pointerover' ? meal.dataset.menu as LunchMenuId : null;
+      } else if (event.type === 'focusin') {
+        this.lunchHover = null;
+      }
+      this.updateHud();
+    }
     const slot = target.closest<HTMLElement>('.board-slot');
     if (!slot || (related instanceof Node && slot.contains(related))) return;
     this.hovered = event.type === 'pointerover' || event.type === 'focusin' ? Number(slot.dataset.slot) : null;
@@ -800,12 +826,12 @@ class GameApp {
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     const code = event.code || event.key;
     if (code === 'Enter' || code === 'Space') {
-      const press = this.captureSnackPress(event.target);
+      const press = this.captureBattlePress(event.target);
       if (event.repeat && press) {
         event.preventDefault();
         return;
       }
-      this.snackKey = press;
+      this.keyPress = press;
     }
     if (this.tutorial?.active && !this.panel) {
       if (code === 'Tab') {
@@ -910,7 +936,7 @@ class GameApp {
   private onClick(event: MouseEvent) {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>('button[data-action]');
-    if (this.interruptedSnackPress(event, button)) return;
+    if (this.interruptedBattlePress(event, button)) return;
     if (this.tutorial?.active && !this.tutorial.allows(button)) return;
     const action = button?.dataset.action;
     if (action !== 'slot' && action !== 'skip-tutorial' && !event.target.closest('#placement-menu')) this.closePlacement();
@@ -1013,9 +1039,10 @@ class GameApp {
           this.battleEvents(startWave(this.battle));
         }
         break;
+      case 'preview-lunch': this.previewLunch(button); break;
       case 'choose-lunch': case 'choose-vacation':
         if (this.battle && !this.panel) {
-          const chosen = action === 'choose-lunch' ? chooseLunch(this.battle, button.dataset.menu as LunchMenuId)
+          const chosen = action === 'choose-lunch' ? this.lunchSelection && chooseLunch(this.battle, this.lunchSelection)
             : chooseVacation(this.battle, button.dataset.plan as VacationPlanId);
           if (!chosen) break;
           this.audio.play('click');

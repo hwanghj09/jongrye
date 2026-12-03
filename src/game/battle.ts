@@ -130,11 +130,11 @@ export const FINAL_EXAM_TRANSITION = 1.4;
 export const LUNCH_WAVE = 4;
 export const LUNCH_BONUS = { coins: 35, seconds: 16 } as const;
 export const LUNCH_MENUS = {
-  chicken: { name: '치킨', effect: '공격력 +12%', attack: 1.12 },
-  porkCutlet: { name: '돈가스', effect: '코인 +55', coins: 55 },
-  curry: { name: '카레', effect: '공격속도 +12%', rate: 1.12 },
-  iceCream: { name: '아이스크림', effect: 'HP 14 회복', morale: 14 },
-  milk: { name: '우유', effect: '공격 봉인 시간 −35%', stun: 0.65 },
+  chicken: { name: '치킨', attack: 1.12 },
+  porkCutlet: { name: '돈가스', coins: 55 },
+  curry: { name: '카레', rate: 1.12 },
+  iceCream: { name: '아이스크림', morale: 14 },
+  milk: { name: '우유', stun: 0.65 },
 } as const;
 export type LunchMenuId = keyof typeof LUNCH_MENUS;
 export const LUNCH_MENU_IDS = Object.keys(LUNCH_MENUS) as LunchMenuId[];

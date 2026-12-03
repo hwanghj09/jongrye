@@ -3,6 +3,7 @@ import {
   STUDENTS, studentTexture, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
 import { BREAD_GUARDS, breadGuardStats, BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
+import { lunchChoiceText } from './game/lunch';
 import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, requiredResearchChapter, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS } from './game/snack-skills';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
@@ -304,13 +305,27 @@ export function saveRestorePanel(current: Save, incoming: Save) {
     </div>`;
 }
 
-const mealEffects = {
-  chicken: ['damage', `+${Math.round((LUNCH_MENUS.chicken.attack - 1) * 100)}%`],
-  porkCutlet: ['coin', `+${LUNCH_MENUS.porkCutlet.coins}`],
-  curry: ['speed', `+${Math.round((LUNCH_MENUS.curry.rate - 1) * 100)}%`],
-  iceCream: ['heart', `+${LUNCH_MENUS.iceCream.morale}`],
-  milk: ['lock', `−${Math.round((1 - LUNCH_MENUS.milk.stun) * 100)}%`],
-} as const;
+function lunchChoices(battle: Battle) {
+  const choices = LUNCH_MENU_IDS.map((id) => ({ id, name: LUNCH_MENUS[id].name, ...lunchChoiceText(battle, id) }));
+  return `<div class="lunch-choices" id="lunch-choices" hidden>
+    <div class="lunch-options" role="group" aria-label="점심 메뉴">
+      ${choices.map(({ id, name, summary }) => `<button type="button" class="button lunch-option" data-action="preview-lunch" data-menu="${id}"
+        aria-pressed="false" aria-describedby="lunch-detail-${id}">
+        <span class="lunch-option-name">${icon(`meal-${id}`)} ${name}</span><small id="lunch-summary-${id}">${summary}</small>
+      </button>`).join('')}
+    </div>
+    <div class="lunch-review">
+      <div class="lunch-details">
+        <p data-lunch-detail="" data-active>메뉴를 고른 뒤 선택 버튼으로 확정하세요.</p>
+        ${choices.map(({ id, name, detail }) => `<p data-lunch-detail="${id}" id="lunch-detail-${id}"><strong>${name}</strong> <span>${detail}</span></p>`).join('')}
+      </div>
+      <div class="lunch-selection">
+        <span id="lunch-pending"></span>
+        <button type="button" class="button primary" id="lunch-confirm" data-action="choose-lunch" disabled>선택</button>
+      </div>
+    </div>
+  </div>`;
+}
 
 const vacationEffects = {
   homework: ['coin', `+${VACATION_PLANS.homework.coins}`],
@@ -318,8 +333,8 @@ const vacationEffects = {
   rest: ['heart', `−${Math.round((1 - VACATION_PLANS.rest.moraleDamage) * 100)}%`],
 } as const;
 
-function breakChoice(action: 'choose-lunch' | 'choose-vacation', graphic: Icon, label: string, data: string, [effect, value]: readonly [Icon, string]) {
-  return `<button type="button" class="icon-button break-option" data-action="${action}" ${data} aria-label="${label}" title="${label}">
+function vacationChoice(graphic: Icon, label: string, plan: string, [effect, value]: readonly [Icon, string]) {
+  return `<button type="button" class="icon-button break-option" data-action="choose-vacation" data-plan="${plan}" aria-label="${label}" title="${label}">
     ${icon(graphic)}<small>${icon(effect)}${value}</small></button>`;
 }
 
@@ -363,13 +378,10 @@ export function battlePage(battle: Battle) {
           <div class="school-event" id="school-event" role="status" hidden></div>
           <section class="break-box" id="break-box" aria-label="쉬는 시간" hidden>
             <div class="break-heading"><span id="break-emblem"></span><span id="break-status" role="status"></span></div>
-            <div class="break-choices" id="lunch-choices" hidden>
-              ${LUNCH_MENU_IDS.map((id) => breakChoice('choose-lunch', `meal-${id}`,
-                `${LUNCH_MENUS[id].name} · ${LUNCH_MENUS[id].effect}`, `data-menu="${id}"`, mealEffects[id])).join('')}
-            </div>
+            ${lunchChoices(battle)}
             <div class="break-choices vacation-choices" id="vacation-choices" hidden>
-              ${VACATION_PLAN_IDS.map((id) => breakChoice('choose-vacation', `vacation-${id}`,
-                `${VACATION_PLANS[id].name} · ${VACATION_PLANS[id].effect}`, `data-plan="${id}"`, vacationEffects[id])).join('')}
+              ${VACATION_PLAN_IDS.map((id) => vacationChoice(`vacation-${id}`,
+                `${VACATION_PLANS[id].name} · ${VACATION_PLANS[id].effect}`, id, vacationEffects[id])).join('')}
             </div>
           </section>
         </div>
