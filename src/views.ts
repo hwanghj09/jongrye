@@ -358,7 +358,7 @@ export function battlePage(battle: Battle) {
             <span class="countdown-play">바로 시작</span><span class="countdown-wait">배치 대기</span><strong id="prep-seconds"></strong>
           </button>
           <div class="wave-briefing" id="wave-briefing" hidden>
-            <span id="wave-entrances"></span><strong id="wave-boss" hidden></strong>
+            <span id="wave-entrances"></span><span id="wave-opening" hidden></span><strong id="wave-boss" hidden></strong>
           </div>
           <div class="school-event" id="school-event" role="status" hidden></div>
           <section class="break-box" id="break-box" aria-label="쉬는 시간" hidden>

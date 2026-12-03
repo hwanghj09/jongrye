@@ -116,6 +116,33 @@ export const CAMPUS_MAPS = {
 };
 
 const fullDay = [1, 2, 3, 4, 5, 6, 7] as const;
+export type FormationGroup = readonly [...SpawnGroup, lane?: number];
+type StageGroups = Readonly<Partial<Record<number, readonly FormationGroup[]>>>;
+
+// Chapter and stage numbers match the HUD. The optional lane is zero-based.
+export const EARLY_WAVE_GROUPS: Readonly<Partial<Record<number, StageGroups>>> = {
+  2: {
+    2: [['book', 6, 0.62], ['teacher', 4, 1.2], ['book', 6, 0.65], ['teacher', 4, 1.16]],
+    6: [
+      ['teacher', 6, 0.72], ['assignment', 5, 1.24], ['teacher', 4, 0.9], ['assignment', 5, 1.36], ['teacher', 4, 0.92],
+    ],
+  },
+  3: {
+    2: [['armored', 1, 1.8], ['book', 7, 0.8], ['armored', 2, 2.3], ['book', 2, 0.78]],
+  },
+  4: {
+    2: [
+      ['teacher', 3, 1.1, 1], ['intern', 4, 0.82, 0], ['teacher', 2, 1.2, 0], ['intern', 4, 0.85, 1], ['intern', 1, 0.85, 0],
+    ],
+    6: [
+      ['assignment', 2, 1.36, 1], ['intern', 4, 0.72, 0], ['assignment', 2, 1.38, 0], ['assignment', 1, 1.38, 1], ['intern', 4, 0.76, 1],
+    ],
+  },
+  5: {
+    2: [['filmFolder', 2, 2.05], ['book', 4, 0.74], ['armored', 1, 2], ['book', 5, 0.81]],
+    4: [['scold', 1, 2.94], ['assignment', 2, 1.48], ['armored', 3, 2.55], ['assignment', 3, 1.55]],
+  },
+};
 
 // Keep the source mission and period numbers stable for version 1 saves.
 export const CAMPAIGN_STEPS = [

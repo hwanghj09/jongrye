@@ -2,7 +2,7 @@ import {
   BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, isFinaleBoss, LEGACY_CHAPTERS, LEGACY_MISSIONS, mapOfChapter, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
   CHAPTERS, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
 } from './data';
-import { BATTLE_LAYOUT_VERSION, BREAD_GUARDS, breadGuardStats, currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, isBreadGuardTower, isTargetPriority, isVacationStage, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, recruitBreadGuards, studentKind, VACATION_PLAN_IDS, type Battle, type BreadGuard, type Enemy, type Student, type Trap } from './game/battle';
+import { BATTLE_LAYOUT_VERSION, BREAD_GUARDS, breadGuardStats, currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, isBreadGuardTower, isTargetPriority, isVacationStage, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, recruitBreadGuards, studentKind, VACATION_PLAN_IDS, WAVE_FORMATION_VERSION, type Battle, type BreadGuard, type Enemy, type Student, type Trap } from './game/battle';
 import { maxMorale, RESEARCH, RESEARCH_IDS, researchUnlock, type Research } from './game/research';
 import { newSnackSkills, SNACK_SKILL_IDS, SNACK_SKILLS, SNACK_SUPPLY, TIMED_SNACK_SKILLS } from './game/snack-skills';
 
@@ -202,11 +202,14 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
   const map = mapOfChapter(chapter);
   if (battle.layoutVersion !== undefined && battle.layoutVersion !== BATTLE_LAYOUT_VERSION) return null;
   if (map.alternatePaths && battle.layoutVersion === undefined) battle = restartWave(battle, wave);
+  const mode = battle.mode;
+  if (mode !== 'ready' && mode !== 'wave') return null;
+  const formationVersion = mode === 'wave' && battle.formationVersion === WAVE_FORMATION_VERSION ? WAVE_FORMATION_VERSION : undefined;
   const slots = map.positions.length;
-  const plan = currentPlan({ chapter, wave });
+  const plan = currentPlan({ chapter, wave, mode, formationVersion });
   const maxSpawnTime = Math.max(4, ...plan.map(({ delay }) => delay));
   const research = parseResearch(battle.research);
-  if ((battle.mode !== 'ready' && battle.mode !== 'wave') || battle.loss !== null
+  if (battle.loss !== null
     || !integer(battle.hp, 1, maxMorale(research)) || !integer(battle.coins, 0, 100_000)
     || !integer(battle.spawnIndex, 0, 100) || !number(battle.spawnTime, -1000, maxSpawnTime)
     || !integer(battle.nextEnemy, 1, 10_001) || !integer(battle.defeated, 0, 10_000) || !integer(battle.leaks, 0, 10_000)
@@ -217,20 +220,20 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
     || battle.students.some((unit) => !BASE_STUDENT_IDS.includes(unit.kind) && !unlocked.includes(unit.kind))
     || new Set(battle.enemies.map((enemy) => enemy.id)).size !== battle.enemies.length
     || battle.enemies.some((enemy) => enemy.id >= (battle.nextEnemy as number))
-    || (battle.mode === 'ready' && (battle.spawnIndex !== 0 || battle.enemies.length !== 0))) return null;
+    || (mode === 'ready' && (battle.spawnIndex !== 0 || battle.enemies.length !== 0))) return null;
 
   const savedLunch = object(battle.lunch);
   const lunch = savedLunch && (validId(savedLunch.menu, LUNCH_MENU_IDS) ? { menu: savedLunch.menu } : {});
   const vacation = isVacationStage(chapter, wave) && validId(battle.vacation, VACATION_PLAN_IDS) ? battle.vacation : undefined;
   const limit = preparationSeconds(chapter, wave, Boolean(lunch));
-  const preparation = battle.mode === 'ready' ? (number(battle.preparation, 0, limit) ? battle.preparation : limit) : 0;
+  const preparation = mode === 'ready' ? (number(battle.preparation, 0, limit) ? battle.preparation : limit) : 0;
   const students: Student[] = battle.students.map(({ slot, kind, level, cooldown, stunned, specialization, targetPriority, guardRespawn }) => ({
     slot, kind, level, cooldown, stunned, targetPriority: isTargetPriority(targetPriority) ? targetPriority : 'front',
     ...(specialization ? { specialization } : {}),
     ...(isBreadGuardTower(specialization ?? kind) && number(guardRespawn, Number.MIN_VALUE, BREAD_GUARDS.respawn) ? { guardRespawn } : {}),
   }));
   const traps: Trap[] = [];
-  if (battle.mode === 'wave' && Array.isArray(battle.traps)) {
+  if (mode === 'wave' && Array.isArray(battle.traps)) {
     for (const trap of battle.traps) {
       if (validTrap(trap, students, chapter) && !traps.some((entry) => entry.slot === trap.slot)) traps.push(trap);
     }
@@ -243,8 +246,9 @@ function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Ba
   const restored: Battle = {
     chapter, layoutVersion: BATTLE_LAYOUT_VERSION, wave, preparation, lunch, vacation, research, snacks: parseSnacks(battle.snacks, slots),
     students, guards: parseGuards(battle.guards, students, enemies), traps, enemies, loss: null,
-    mode: battle.mode, hp: battle.hp, coins: battle.coins, spawnIndex: battle.spawnIndex, spawnTime: battle.spawnTime,
+    mode, hp: battle.hp, coins: battle.coins, spawnIndex: battle.spawnIndex, spawnTime: battle.spawnTime,
     nextEnemy: battle.nextEnemy, defeated: battle.defeated, leaks: battle.leaks,
+    ...(formationVersion === undefined ? {} : { formationVersion }),
     ...(chapter === 0 && battle.tutorialSkipped === true ? { tutorialSkipped: true } : {}),
   };
   if (!Array.isArray(battle.guards)) for (const student of students) recruitBreadGuards(restored, student);

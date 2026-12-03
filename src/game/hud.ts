@@ -1,5 +1,5 @@
 import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type Point, type StudentId } from '../data';
-import { BREAD_GUARDS, breadGuardStats, currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, remainingLatches, sellValue, snackHeal, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type Enemy, type PromotionProgress, type TargetPriority } from './battle';
+import { BREAD_GUARDS, breadGuardStats, currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasRevisedFormation, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, remainingLatches, sellValue, snackHeal, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type Enemy, type PromotionProgress, type TargetPriority } from './battle';
 import { keyLabel, type Options } from '../save';
 import { coin, icon, iconButton, type Icon } from '../ui';
 import { screenPoint, withinView, type BoardLayout } from './layout';
@@ -74,6 +74,7 @@ export class BattleHud {
   private readonly periodNumber: HTMLElement;
   private readonly waveBriefing: HTMLElement;
   private readonly waveEntrances: HTMLElement;
+  private readonly waveOpening: HTMLElement;
   private readonly waveBoss: HTMLElement;
   private readonly countdown: HTMLButtonElement;
   private readonly seconds: HTMLElement;
@@ -137,6 +138,7 @@ export class BattleHud {
     this.periodNumber = find('#period-number');
     this.waveBriefing = find('#wave-briefing');
     this.waveEntrances = find('#wave-entrances');
+    this.waveOpening = find('#wave-opening');
     this.waveBoss = find('#wave-boss');
     this.countdown = find('#prep-countdown');
     this.seconds = find('#prep-countdown strong');
@@ -304,10 +306,15 @@ export class BattleHud {
 
   private updateWaveBriefing(battle: Battle) {
     const plan = currentPlan(battle);
-    const first = plan[0].lane;
+    const opening = plan[0];
+    const first = opening.lane;
     const lanes = new Set(plan.map(({ lane }) => lane));
     const numbers = [...lanes].sort((a, b) => a - b).map((lane) => lane + 1);
     this.waveEntrances.textContent = lanes.size > 1 ? `입구 ${numbers.join('·')} · ${first + 1}번부터` : `입구 ${first + 1} 사용`;
+    const following = hasRevisedFormation(battle) && plan.find(({ kind, lane }) => kind !== opening.kind || lane !== first);
+    this.waveOpening.hidden = !following;
+    const enemyWithEntrance = ({ kind, lane }: typeof opening) => `${lanes.size > 1 ? `${lane + 1}번 ` : ''}${ENEMIES[kind].name}`;
+    this.waveOpening.textContent = following ? `${enemyWithEntrance(opening)} → ${enemyWithEntrance(following)}` : '';
     const boss = plan.find(({ kind }) => isExam(kind));
     this.waveBoss.hidden = !boss;
     this.waveBoss.textContent = boss ? `보스 ${ENEMIES[boss.kind].name} · 입구 ${boss.lane + 1}` : '';

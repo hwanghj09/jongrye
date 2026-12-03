@@ -2,6 +2,7 @@ import {
   BASE_STUDENT_IDS, chairBraced, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, isTextbook, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentUnlocked, tapeMotion,
   type DamageType, type EnemyId, type Point, type StudentId,
 } from '../data';
+import { EARLY_WAVE_GROUPS, type FormationGroup } from './campaign';
 import { SCHOOL_EVENTS } from './school-events';
 import { maxMorale, RESEARCH, type Research } from './research';
 import { newSnackSkills, SNACK_SKILLS, SNACK_SKILL_IDS, SNACK_SUPPLY, TIMED_SNACK_SKILLS, type SnackSkillId, type SnackSkills } from './snack-skills';
@@ -66,6 +67,7 @@ export interface Trap {
 }
 
 export const BATTLE_LAYOUT_VERSION = 1;
+export const WAVE_FORMATION_VERSION = 1;
 
 export interface Battle {
   chapter: number;
@@ -76,6 +78,7 @@ export interface Battle {
   coins: number;
   spawnIndex: number;
   spawnTime: number;
+  formationVersion?: typeof WAVE_FORMATION_VERSION;
   preparation: number;
   tutorialSkipped?: true;
   lunch?: { menu?: LunchMenuId };
@@ -160,11 +163,21 @@ const routes = CHAPTERS.map((_, index) => mapPaths(mapOfChapter(index)).map((pat
     length: segments.reduce((total, segment) => total + segment.length, 0),
   };
 }));
-const spawnPlans = CHAPTERS.map((chapter, chapterIndex) => chapter.waves.map((wave, waveIndex) =>
-  wave.groups.flatMap(([kind, count, delay]) =>
-    Array.from({ length: count }, () => ({ kind, delay: delay * (wave.schoolEvent === 'nightStudy' ? SCHOOL_EVENTS.nightStudy.spawnDelay : 1) })),
-  ).map((entry, index) => ({ ...entry, lane: isExam(entry.kind) ? 0 : (waveIndex + index) % routes[chapterIndex].length })),
-));
+function buildSpawnPlan(groups: readonly FormationGroup[], wave: number, laneCount: number, spacing: number) {
+  return groups.flatMap(([kind, count, delay, lane]) =>
+    Array.from({ length: count }, () => ({ kind, delay: delay * spacing, lane })),
+  ).map(({ kind, delay, lane }, index) => ({ kind, delay, lane: isExam(kind) ? 0 : lane ?? (wave + index) % laneCount }));
+}
+
+const spawnPlans = CHAPTERS.map((chapter, chapterIndex) => chapter.waves.map((wave, waveIndex) => {
+  const laneCount = routes[chapterIndex].length;
+  const spacing = wave.schoolEvent === 'nightStudy' ? SCHOOL_EVENTS.nightStudy.spawnDelay : 1;
+  const groups = EARLY_WAVE_GROUPS[chapterIndex + 1]?.[waveIndex + 1];
+  return {
+    original: buildSpawnPlan(wave.groups, waveIndex, laneCount, spacing),
+    revised: groups && buildSpawnPlan(groups, waveIndex, laneCount, spacing),
+  };
+}));
 
 export function pathLength(chapter: number, lane = 0): number {
   return routes[chapter][lane].length;
@@ -269,8 +282,15 @@ export function newBattle(chapter = 0, wave = 0, research: Research = {}): Battl
   };
 }
 
-export function currentPlan(battle: Pick<Battle, 'chapter' | 'wave'>) {
-  return spawnPlans[battle.chapter][battle.wave];
+export function currentPlan(battle: Pick<Battle, 'chapter' | 'wave'> & Partial<Pick<Battle, 'mode' | 'formationVersion'>>) {
+  const { original, revised } = spawnPlans[battle.chapter][battle.wave];
+  // An already-running wave from an older save keeps its original spawn index and schedule.
+  const wasStartedBeforeRebalance = battle.mode === 'wave' && battle.formationVersion !== WAVE_FORMATION_VERSION;
+  return wasStartedBeforeRebalance ? original : revised ?? original;
+}
+
+export function hasRevisedFormation(battle: Pick<Battle, 'chapter' | 'wave'>): boolean {
+  return spawnPlans[battle.chapter][battle.wave].revised !== undefined;
 }
 
 export function currentWave(battle: Pick<Battle, 'chapter' | 'wave'>) {
@@ -923,6 +943,7 @@ export function startWave(battle: Battle): BattleEvent[] {
   if (battle.mode !== 'ready' || waitingForTutorialPlacement(battle)) return [];
   battle.preparation = 0;
   battle.mode = 'wave';
+  if (hasRevisedFormation(battle)) battle.formationVersion = WAVE_FORMATION_VERSION;
   battle.spawnTime = 0.38;
   return [{ type: 'class-start' }];
 }
@@ -1079,6 +1100,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       }
       battle.spawnIndex = 0;
       battle.spawnTime = 0;
+      delete battle.formationVersion;
       battle.mode = 'ready';
       battle.preparation = preparationSeconds(battle.chapter, battle.wave, Boolean(battle.lunch));
       events.push({ type: 'clear' });
