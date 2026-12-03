@@ -1,29 +1,23 @@
 import {
-  availableCopies, CARD_IDS, CARD_TYPES, cardEffect, cardName, copyCount, DRAW_PRICE, isCardRank,
+  availableCopies, CARD_TYPES, cardEffect, cardName, DRAW_PRICE, isCardRank,
   RARITIES, type ResearchCard, type ResearchDeck,
 } from './game/research-cards';
+import { cardTilt, type CardCopy } from './research-desk';
 import type { Save } from './save';
 import { coin, icon, iconButton } from './ui';
 
-function inventoryStack(deck: ResearchDeck, card: ResearchCard) {
-  const { type, rank } = card;
+function looseCard(deck: ResearchDeck, card: CardCopy, number: number) {
+  const { type, rank, id } = card;
   const title = cardName(card);
-  const available = availableCopies(deck, card);
-  const equipped = copyCount(deck, card) - available;
-  const canMerge = available >= 2 && isCardRank(rank + 1);
-  // Cards of one kind and rank are interchangeable. Keep two visible copies so a stack can be dragged onto itself.
-  const cards = Array.from({ length: Math.min(available, 2) }, (_, index) =>
-    `<button type="button" class="lab-card" data-action="card-open" data-card-type="${type}" data-card-rank="${rank}"
-        data-lab-copy="${type}-${rank}-${index}" data-copy-index="${index}" data-rank="${Math.min(rank, 4)}"
-        aria-label="${title}, 미장착 카드 ${index + 1}"${canMerge ? ' data-fuse aria-keyshortcuts="M" aria-describedby="lab-gestures"' : ''}>
-        ${icon(CARD_TYPES[type].icon)}<span>${title}</span>
-        ${canMerge ? '<i class="lab-grab" aria-hidden="true"></i>' : ''}
-      </button>`).join('');
-  return `<article class="lab-stack" aria-labelledby="lab-stack-${type}-${rank}">
-    <header><h3 id="lab-stack-${type}-${rank}">${title}</h3>
-      <small>미장착 ${available}장${equipped ? ` · 장착 ${equipped}장` : ''}</small></header>
-    ${cards ? `<div class="lab-copies">${cards}</div>` : ''}
-  </article>`;
+  const tilt = cardTilt(id);
+  const canMerge = availableCopies(deck, card) >= 2 && isCardRank(rank + 1);
+  return `<button type="button" class="lab-card" data-action="card-open" data-card-type="${type}" data-card-rank="${rank}"
+      data-lab-copy="${id}" data-rank="${Math.min(rank, 4)}" data-tilt="${tilt}"
+      style="--card-tilt:${tilt}deg" aria-label="${title}, 미장착 카드 ${number}" aria-describedby="lab-gestures"
+      aria-keyshortcuts="${canMerge ? 'M ' : ''}ArrowUp ArrowDown ArrowLeft ArrowRight"${canMerge ? ' data-fuse' : ''}>
+      <span class="lab-rank">+${rank}</span><i class="lab-grab" aria-hidden="true"></i>
+      ${icon(CARD_TYPES[type].icon, 'lab-face-art')}<span class="lab-face-name">${CARD_TYPES[type].name}</span>
+    </button>`;
 }
 
 export function researchCardDetails(card: ResearchCard, available: number) {
@@ -43,7 +37,7 @@ export function researchReplacement(card: ResearchCard, deck: ResearchDeck) {
       </button>`).join('')}</div>`;
 }
 
-export function researchPage(save: Save, lastDraw: ResearchCard | null) {
+export function researchPage(save: Save, lastDraw: ResearchCard | null, cards: readonly CardCopy[], total: number) {
   const deck = save.deck;
   const slots = deck.slots.map((card, index) => `<li class="lab-slot" data-card-slot="${index}"${card ? ' data-equipped' : ''}>
     <div class="lab-slot-token">
@@ -52,8 +46,7 @@ export function researchPage(save: Save, lastDraw: ResearchCard | null) {
     </div>
     ${card ? iconButton('card-remove', 'close', `${index + 1}번 슬롯 ${cardName(card)} 장착 해제`, 'lab-slot-remove', `data-card-slot="${index}"`) : ''}
   </li>`).join('');
-  const inventory = CARD_IDS.flatMap((type) => Object.keys(deck.inventory[type] ?? {}).map(Number).sort((a, b) => a - b)
-    .map((rank) => inventoryStack(deck, { type, rank }))).join('');
+  const inventory = cards.map((card, index) => looseCard(deck, card, index + 1)).join('');
   const canDraw = save.coins >= DRAW_PRICE;
   const rarity = lastDraw && RARITIES.find(({ rank }) => rank === lastDraw.rank);
 
@@ -79,10 +72,12 @@ export function researchPage(save: Save, lastDraw: ResearchCard | null) {
       </div>` : ''}
     </section>
     <section class="lab-collection" aria-labelledby="lab-collection-title">
-      <h2 id="lab-collection-title">카드 보유함</h2>
-      <p class="lab-guide" id="lab-gestures">같은 카드 두 장을 겹쳐 합성하세요. 키보드는 카드에서 M을 누른 뒤 다른 카드에서 Enter를 누릅니다.</p>
-      <p class="lab-guide">장착 카드는 해제한 뒤 합성할 수 있습니다. 장착 효과는 다음 전투부터 적용됩니다.</p>
-      ${inventory ? `<div class="lab-grid">${inventory}</div>` : '<p>보유한 카드가 없습니다.</p>'}
+      <h2 id="lab-collection-title">카드 보유함 <small>${total.toLocaleString('ko-KR')}장</small></h2>
+      <p class="lab-guide">카드를 끌어서 옮기고, 종류와 단계가 같은 카드 위에 놓아 합성하세요. 터치는 카드 모서리의 점을 잡아 끌 수 있습니다.</p>
+      <p class="lab-guide" id="lab-gestures">키보드 방향키로 카드를 옮깁니다. M으로 카드를 들고 같은 카드에서 Enter를 눌러 합성합니다.</p>
+      <p class="lab-guide">장착 효과는 다음 전투부터 적용됩니다.</p>
+      <div class="lab-desk"${inventory ? '' : ' data-empty'}>${inventory || '<p>보유한 카드가 없습니다.</p>'}</div>
+      ${cards.length < total ? '<button type="button" class="button lab-more" data-action="card-expand">카드 더 펼치기</button>' : ''}
     </section>
   </main>`;
 }

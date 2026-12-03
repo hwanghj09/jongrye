@@ -12,8 +12,9 @@ import {
   addCard, availableCopies, cardEffect, cardName, DRAW_PRICE, equippedLevels, mergeCards, rollCard,
   setCardSlot, type ResearchCard, type ResearchDeck,
 } from './game/research-cards';
+import { ResearchDesk, type CardCopy } from './research-desk';
 import { researchCardDetails, researchPage, researchReplacement } from './research-view';
-import { copySelector, flyToSlot, readCardCopy, ResearchInput, type CardCopy } from './research-input';
+import { cardPose, copySelector, flyToSlot, readCardCopy, ResearchInput } from './research-input';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
 import { BattleTutorial } from './game/tutorial';
 import { canBind, clearSave, defaultKeys, keyLabel, loadSave, newSave, parseSaveBackup, SHORTCUTS, SAVE_KEY, writeSave, type Save, type Shortcut, type Volume } from './save';
@@ -37,7 +38,7 @@ type MoraleLeak = Extract<BattleEvent, { type: 'leak' }>;
 type BattlePress = { button: HTMLButtonElement; battle: Battle; wave: number; mode: Battle['mode']; intent?: number | string | Student | null };
 type PointerPress = BattlePress & { id: number; type: string; x: number; y: number; cancelled: boolean };
 const trackedActions = ['slot', 'place', 'confirm-placement', 'choose-lunch', 'sell', 'snack-skill'];
-const CARD_ACTIONS = ['card-open', 'card-draw', 'card-equip', 'card-remove'];
+const CARD_ACTIONS = ['card-open', 'card-draw', 'card-equip', 'card-remove', 'card-expand'];
 const CARD_INPUT_GAP = 370;
 const MAX_SAVE_FILE_BYTES = 1_000_000;
 
@@ -76,6 +77,7 @@ class GameApp {
   private lunchTouch: LunchMenuId | null = null;
   private pointerPress?: PointerPress;
   private keyPress?: BattlePress;
+  private readonly researchDesk = new ResearchDesk();
   private readonly researchInput: ResearchInput;
   private cardDetails?: { copy: CardCopy; choices?: ResearchDeck['slots'] };
   private lastDraw: ResearchCard | null = null;
@@ -89,7 +91,8 @@ class GameApp {
     this.screenRoot = root.querySelector('#screen')!;
     this.dialog = root.querySelector('#panel')!;
     this.announcement = root.querySelector('#announcement')!;
-    this.researchInput = new ResearchInput(this.screenRoot, (source, target) => this.updateCards({ kind: 'merge', source, target }),
+    this.researchInput = new ResearchInput(this.screenRoot, this.researchDesk,
+      (source, target) => this.updateCards({ kind: 'merge', source, target }),
       (text) => this.notify(text), (button) => this.inspectCard(button));
     this.applyMotionPreference();
     this.renderScreen(false);
@@ -155,6 +158,7 @@ class GameApp {
 
   private renderScreen(focus = true, entry?: ScreenEntry) {
     this.researchInput.cancel();
+    this.researchDesk.unmount();
     this.disposeChapterRoute?.();
     this.disposeChapterRoute = undefined;
     if (this.screen === 'home') {
@@ -166,7 +170,11 @@ class GameApp {
     }
     if (this.screen === 'shop' || this.screen === 'codex') this.screenRoot.innerHTML = catalog(this.screen, this.save, this.flipped);
     if (this.screen === 'student-codex') this.screenRoot.innerHTML = studentCodex(this.save, this.flipped);
-    if (this.screen === 'research') this.screenRoot.innerHTML = researchPage(this.save, this.lastDraw);
+    if (this.screen === 'research') {
+      const { cards, total } = this.researchDesk.sync(this.save.deck);
+      this.screenRoot.innerHTML = researchPage(this.save, this.lastDraw, cards, total);
+      this.researchDesk.mount(this.screenRoot);
+    }
     if (this.screen === 'settings') this.screenRoot.innerHTML = settingsPage(this.save.options, this.capture);
     if (this.screen === 'battle' && this.battle) {
       this.screenRoot.innerHTML = battlePage(this.battle);
@@ -830,10 +838,18 @@ class GameApp {
     if (focus) this.screenRoot.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
   }
 
+  private expandResearch() {
+    if (this.screen !== 'research' || this.updatingCards) return;
+    const shown = this.screenRoot.querySelectorAll('[data-lab-copy]').length;
+    this.researchDesk.expand();
+    this.refreshResearch();
+    this.screenRoot.querySelectorAll<HTMLElement>('[data-lab-copy]')[shown]?.focus();
+  }
+
   private inspectCard(button: HTMLButtonElement) {
     if (this.screen !== 'research' || this.panel || this.updatingCards) return;
     const copy = readCardCopy(button);
-    if (!copy || copy.index >= availableCopies(this.save.deck, copy)) return;
+    if (!copy || !this.researchDesk.has(copy)) return;
     this.audio.unlock();
     this.cardDetails = { copy };
     this.showPanel('research-card', cardName(copy), researchCardDetails(copy, availableCopies(this.save.deck, copy)));
@@ -861,12 +877,14 @@ class GameApp {
     const commit = () => {
       if (this.screen !== 'research' || (change.kind === 'equip' && this.cardDetails?.copy !== change.card)) return;
       const current = loadSave();
+      this.researchDesk.sync(current.deck);
       let deck: ResearchDeck | null = null;
       let coins = current.coins;
       let drawn: ResearchCard | null = null;
+      let returned: ResearchCard | null = null;
       let message = '';
       let focus = '#lab-sockets-title';
-      let animation: { copy: HTMLButtonElement; from: DOMRect; slot: number } | undefined;
+      let animation: { copy: HTMLButtonElement; from: ReturnType<typeof cardPose>; slot: number } | undefined;
 
       switch (change.kind) {
         case 'draw':
@@ -884,18 +902,17 @@ class GameApp {
           break;
         case 'merge': {
           const { source, target } = change;
-          if (source.index !== target.index && sameCard(source, target)
-            && Math.max(source.index, target.index) < availableCopies(current.deck, source)) {
+          if (source.id !== target.id && sameCard(source, target)
+            && this.researchDesk.has(source) && this.researchDesk.has(target)) {
             deck = mergeCards(current.deck, source);
           }
           const result = { type: source.type, rank: source.rank + 1 };
           message = `${cardName(result)} 합성 완료 · ${cardEffect(result)}`;
-          focus = copySelector({ ...result, index: 0 });
           break;
         }
         case 'equip': {
           const { card } = change;
-          if (card.index >= availableCopies(current.deck, card)) break;
+          if (!this.researchDesk.has(card)) break;
           const slot = change.slot ?? current.deck.slots.indexOf(null);
           if (slot < 0) {
             this.cardDetails!.choices = current.deck.slots;
@@ -909,16 +926,17 @@ class GameApp {
             return;
           }
           deck = setCardSlot(current.deck, slot, card);
+          returned = current.deck.slots[slot];
           message = `${slot + 1}번 슬롯 · ${cardName(card)} 장착`;
           focus = `[data-action=card-remove][data-card-slot="${slot}"]`;
           const copy = this.screenRoot.querySelector<HTMLButtonElement>(copySelector(card));
-          if (copy) animation = { copy, from: copy.getBoundingClientRect(), slot };
+          if (copy) animation = { copy, from: cardPose(copy), slot };
           break;
         }
         case 'remove':
           if (sameCard(current.deck.slots[change.slot], change.previous)) deck = setCardSlot(current.deck, change.slot, null);
           message = `${change.slot + 1}번 슬롯 장착 해제`;
-          focus = copySelector({ ...change.previous, index: 0 });
+          returned = change.previous;
           break;
       }
       if (!deck) {
@@ -934,7 +952,16 @@ class GameApp {
       }
 
       this.save = next;
-      if (drawn) this.lastDraw = drawn;
+      if (drawn) {
+        this.lastDraw = drawn;
+        this.researchDesk.add(drawn);
+      }
+      if (change.kind === 'merge') focus = copySelector(this.researchDesk.fuse(change.source, change.target));
+      if (change.kind === 'equip') this.researchDesk.remove(change.card.id);
+      if (returned) {
+        const returnedCopy = this.researchDesk.add(returned);
+        if (change.kind === 'remove') focus = copySelector(returnedCopy);
+      }
       if (change.kind === 'equip') this.hidePanel();
       this.audio.play(change.kind === 'draw' || change.kind === 'merge' ? 'purchase' : 'click');
       this.refreshResearch(focus);
@@ -1015,6 +1042,7 @@ class GameApp {
   private applySave(save: Save) {
     this.save = save;
     this.lastDraw = null;
+    this.researchDesk.reset();
     this.storageError = false;
     this.audio.apply(save.options);
     this.applyMotionPreference();
@@ -1248,6 +1276,9 @@ class GameApp {
       case 'buy': this.purchase(card as StudentId); break;
       case 'card-open':
         if (event.isTrusted) this.inspectCard(button);
+        break;
+      case 'card-expand':
+        if (event.isTrusted) this.expandResearch();
         break;
       case 'card-draw':
         if (event.isTrusted && event.detail <= 1) this.updateCards({ kind: 'draw' }, button);
