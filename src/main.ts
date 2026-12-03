@@ -2,8 +2,9 @@ import './styles.css';
 import './tutorial.css';
 import { GameAudio } from './audio';
 import { mountChapterRoute } from './chapter-route';
-import { BASE_STUDENT_IDS, ENEMIES, isExam, mapOfChapter, mapPaths, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type StudentId } from './data';
+import { BASE_STUDENT_IDS, chapterOf, ENEMIES, isExam, mapOfChapter, mapPaths, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type ChapterId, type StudentId } from './data';
 import { BREAD_GUARDS, breadGuardPoint, chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, isBreadGuardTower, LUNCH_MENU_IDS, newBattle, passedMidterm, promote, sell, setTargetPriority, snackSkillUnavailable, startWave, studentKind, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type VacationPlanId } from './game/battle';
+import { BRANCH_CHAPTERS, BRANCH_IDS, isBranchId } from './game/branches';
 import { BattleHud, type ActionPreview, type SnackPanel } from './game/hud';
 import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, requiredResearchChapter, researchUnlock, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
@@ -187,13 +188,17 @@ class GameApp {
     this.lunchHover = this.lunchSelection = null;
   }
 
-  private begin(chapter: number, previous?: Battle | null, replaying = false) {
+  private begin(chapter: ChapterId, previous?: Battle | null, replaying = false) {
     this.releaseBoard();
     this.hidePanel();
     const battle = previous ?? newBattle(chapter, 0, this.save.research);
     this.battle = battle;
-    this.replaying = replaying;
-    if (!replaying) this.save.resume = { chapter, battle };
+    this.replaying = typeof chapter === 'number' && replaying;
+    if (typeof chapter !== 'number') {
+      this.save.branches[chapter] = { record: this.save.branches[chapter]?.record ?? null, battle };
+    } else if (!replaying) {
+      this.save.resume = { chapter, battle };
+    }
     this.speed = 1;
     this.placementSlot = null;
     this.hoveredChoice = null;
@@ -208,9 +213,11 @@ class GameApp {
     window.scrollTo(0, 0);
 
     if (!previous && !replaying) {
-      this.showPanel('chapter', '방어 시작', `<div class="chapter-intro">${chapterArt(chapter)}
-        <p class="panel-note">${CHAPTERS[chapter].story}</p></div>
-        <div class="panel-actions">${iconButton('resume', 'play', '방어 시작', 'primary')}</div>`, false, 'map');
+      const { title, story } = chapterOf(chapter);
+      const main = typeof chapter === 'number';
+      this.showPanel('chapter', main ? '방어 시작' : title, `<div class="chapter-intro">${chapterArt(chapter)}
+        <p class="panel-note">${story}</p></div>
+        <div class="panel-actions">${iconButton('resume', 'play', '방어 시작', 'primary')}</div>`, false, main ? 'map' : undefined);
     }
 
     const canvas = this.screenRoot.querySelector<HTMLElement>('#game-canvas')!;
@@ -260,11 +267,23 @@ class GameApp {
     }
   }
 
+  private selectBranch(id: unknown) {
+    if (this.screen !== 'home' || this.panel || !isBranchId(id) || this.save.cleared < BRANCH_CHAPTERS[id].requiredClear) return;
+    this.begin(id, this.save.branches[id]?.battle);
+  }
+
   private exitBattle() {
+    const fromBranch = typeof this.battle?.chapter === 'string';
     if (this.isBattleActive()) this.persist();
     this.releaseBoard();
     this.hidePanel();
     this.navigate('home');
+    if (fromBranch) {
+      const chapter = this.save.resume?.chapter ?? Math.min(this.save.cleared, CHAPTERS.length - 1);
+      const main = this.screenRoot.querySelector<HTMLElement>(`[data-action="select-chapter"][data-chapter="${chapter}"]`);
+      main?.focus();
+      main?.scrollIntoView({ block: 'center' });
+    }
   }
 
   private updateHud() {
@@ -608,53 +627,67 @@ class GameApp {
 
   private finish(victory: boolean, lastLeak?: MoraleLeak) {
     const battle = this.battle!;
-    const chapter = CHAPTERS[battle.chapter];
-    const next = victory && battle.chapter + 1 < CHAPTERS.length ? battle.chapter + 1 : null;
+    const id = battle.chapter;
+    const chapter = chapterOf(id);
     const record = { morale: battle.hp, maxMorale: maxMorale(battle.research), leaks: battle.leaks };
     const moraleRatio = record.morale / record.maxMorale;
-    const previousRecord = this.save.chapterRecords[battle.chapter];
+    const previousRecord = typeof id === 'number' ? this.save.chapterRecords[id] : this.save.branches[id]?.record;
     const previousRatio = previousRecord ? previousRecord.morale / previousRecord.maxMorale : 0;
     const recordImproved = victory && (!previousRecord || moraleRatio > previousRatio
       || (moraleRatio === previousRatio && record.leaks < previousRecord.leaks));
     const stars = victory ? defenseStars(record.morale, record.maxMorale) : 0;
-    const previousStars = this.save.stars[battle.chapter];
-    const credits = Math.max(0, stars - previousStars);
-    if (victory) this.save.stars[battle.chapter] = previousStars + credits;
-    if (recordImproved) this.save.chapterRecords[battle.chapter] = record;
+    let credits = 0;
     let reward = 0;
-    if (!this.replaying) {
-      if (victory && this.save.cleared <= battle.chapter) {
-        reward = chapter.reward;
-        this.save.coins += reward;
-        this.save.cleared = battle.chapter + 1;
-        if (next !== null) this.save.revealChapter = next;
+    let lastClear = false;
+    let unlockedResearch: ResearchId[] = [];
+    let unlockedBranch: string | undefined;
+    if (typeof id === 'number') {
+      credits = Math.max(0, stars - this.save.stars[id]);
+      if (victory) this.save.stars[id] += credits;
+      if (recordImproved) this.save.chapterRecords[id] = record;
+      if (!this.replaying) {
+        const next = victory && id + 1 < CHAPTERS.length ? id + 1 : null;
+        lastClear = victory && next === null;
+        if (victory && this.save.cleared <= id) {
+          reward = chapter.reward;
+          this.save.cleared = id + 1;
+          if (next !== null) this.save.revealChapter = next;
+          unlockedResearch = RESEARCH_IDS.filter((research) => requiredResearchChapter(research, id) === id + 1);
+          const branch = BRANCH_IDS.find((key) => BRANCH_CHAPTERS[key].requiredClear === id + 1);
+          if (branch) unlockedBranch = BRANCH_CHAPTERS[branch].title;
+        }
+        this.save.resume = victory ? (next === null ? null : { chapter: next, battle: null }) : { chapter: id, battle: null };
       }
-      this.save.resume = victory ? (next === null ? null : { chapter: next, battle: null }) : { chapter: battle.chapter, battle: null };
+    } else {
+      if (victory && !previousRecord) reward = chapter.reward;
+      const best = recordImproved ? record : previousRecord;
+      if (best) this.save.branches[id] = { record: best, battle: null };
+      else delete this.save.branches[id];
     }
+    this.save.coins += reward;
     this.persist();
     if (victory) this.audio.play('page-turn');
     this.audio.play(victory ? 'win' : 'lose');
-    const lastClear = victory && next === null && !this.replaying;
-    const unlockedResearch = reward > 0
-      ? RESEARCH_IDS.filter((id) => requiredResearchChapter(id, battle.chapter) === battle.chapter + 1)
-      : [];
-    const title = victory ? (lastClear ? '최후의 종례' : '종례가 울렸다') : '전투 패배';
-    const note = victory ? (lastClear ? '모든 챕터를 완료했습니다.' : '')
+    const branch = typeof id === 'string';
+    const title = victory ? (lastClear ? '최후의 종례' : branch ? '선택 챕터 클리어' : '종례가 울렸다') : '전투 패배';
+    const note = victory ? (lastClear ? '모든 메인 챕터를 완료했습니다.' : '')
       : battle.loss === 'boss' ? '보스가 방어선에 도달했습니다.' : 'HP를 모두 잃었습니다.';
+    const name = branch ? chapter.title : `${id + 1}챕터 · ${chapter.title}`;
     const entrance = lastLeak && mapPaths(mapOfChapter(battle.chapter)).length > 1 ? `입구 ${lastLeak.lane + 1} · ` : '';
     const cause = !victory && lastLeak ? `${entrance}${ENEMIES[lastLeak.kind].name} 통과 · HP ${lastLeak.moraleLost} 손실` : '';
     this.showPanel('result', title, `<div class="result-summary">
-      ${victory ? '' : `<p class="result-stage">${battle.chapter + 1}챕터 · ${chapter.title}<br>도달 스테이지 ${battle.wave + 1} / ${chapter.waves.length}</p>`}
+      ${!victory || branch ? `<p class="result-stage">${name}${victory ? '' : `<br>도달 스테이지 ${battle.wave + 1} / ${chapter.waves.length}`}</p>` : ''}
       ${note ? `<p class="panel-note">${note}</p>` : ''}
       ${cause ? `<p class="result-cause">${cause}</p>` : ''}
       ${unlockedResearch.length ? `<p class="panel-note">연구실에 ${unlockedResearch.map((id) => RESEARCH[id].name).join('·')} 연구가 열렸습니다.</p>` : ''}
+      ${unlockedBranch ? `<p class="panel-note">선택 챕터 ‘${unlockedBranch}’이 열렸습니다.</p>` : ''}
       ${victory ? `<div class="result-stars">${stageStars(stars)}</div>` : ''}
       <div class="result-rewards">
         ${reward > 0 ? `<span class="result-reward" title="상점 코인">${coin()}<span class="sr-only">상점 코인 </span><strong>+${reward}</strong></span>` : ''}
         ${credits > 0 ? `<span class="result-reward" title="학점">${icon('credit')}<span class="sr-only">학점 </span><strong>+${credits}</strong></span>` : ''}
       </div></div>
       <div class="panel-actions">
-        <button type="button" class="button${victory ? ' primary' : ''}" data-action="exit">${icon('map')} 챕터 지도</button>
+        <button type="button" class="button${victory ? ' primary' : ''}" data-action="exit">${icon('map')} ${branch ? '메인 줄기로' : '챕터 지도'}</button>
         <button type="button" class="button${victory ? '' : ' primary'}" data-action="retry">${icon('retry')} 다시 도전</button>
       </div>`, false, victory ? 'victory' : 'defeat');
     if (victory) this.dialog.classList.add('victory-page');
@@ -963,6 +996,7 @@ class GameApp {
     const card = button.dataset.card!;
     switch (action) {
       case 'select-chapter': this.audio.play('click'); this.selectChapter(Number(button.dataset.chapter)); break;
+      case 'select-branch': this.audio.play('click'); this.selectBranch(button.dataset.branch); break;
       case 'confirm-chapter': {
         const chapter = Number(button.dataset.chapter);
         if (this.screen === 'home' && this.panel === 'restart' && chapter === this.save.cleared && CHAPTERS[chapter]) this.begin(chapter);

@@ -1,4 +1,6 @@
+import type { ChapterId } from './data';
 import type { ResearchId } from './game/research';
+import { BRANCH_CHAPTERS } from './game/branches';
 import type { SchoolEventId } from './game/school-events';
 import type { SnackSkillId } from './game/snack-skills';
 import type { LunchMenuId, VacationPlanId, TargetPriority } from './game/battle';
@@ -20,8 +22,9 @@ export function icon(name: Icon, className = '') {
 
 export const coin = () => icon('coin', 'coin-icon');
 
-export function chapterArt(chapter: number) {
-  return `<img class="chapter-art" src="${uiArt(`chapter-${chapter + 1}`)}" alt="" draggable="false">`;
+export function chapterArt(chapter: ChapterId) {
+  const illustration = typeof chapter === 'number' ? chapter + 1 : BRANCH_CHAPTERS[chapter].artChapter;
+  return `<img class="chapter-art" src="${uiArt(`chapter-${illustration}`)}" alt="" draggable="false">`;
 }
 
 export function iconButton(action: string, art: Icon, label: string, className = '', attributes = '') {

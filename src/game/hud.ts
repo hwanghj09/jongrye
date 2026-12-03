@@ -1,4 +1,4 @@
-import { art, DAMAGE_LABELS, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentTexture, type Point, type StudentId } from '../data';
+import { art, chapterOf, DAMAGE_LABELS, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, STUDENTS, studentTexture, type ChapterId, type Point, type StudentId } from '../data';
 import { BREAD_GUARDS, breadGuardStats, currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasRevisedFormation, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, remainingLatches, sellValue, snackHeal, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type Enemy, type LunchMenuId, type PromotionProgress, type TargetPriority } from './battle';
 import { lunchChoiceText } from './lunch';
 import { keyLabel, type Options } from '../save';
@@ -131,7 +131,7 @@ export class BattleHud {
   private detailKey = '';
   private layout?: BoardLayout;
 
-  constructor(root: HTMLElement, chapter: number) {
+  constructor(root: HTMLElement, chapter: ChapterId) {
     const map = mapOfChapter(chapter);
     this.positions = map.positions;
     const markerPoints = mapPaths(map).map((_, lane) => pointOnPath(chapter, 67, lane));
@@ -361,7 +361,7 @@ export class BattleHud {
   }
 
   update(battle: Battle, controls: Controls) {
-    const total = CHAPTERS[battle.chapter].waves.length;
+    const total = chapterOf(battle.chapter).waves.length;
     this.morale.textContent = String(battle.hp);
     this.coins.textContent = battle.coins.toLocaleString('ko-KR');
     this.period.setAttribute('aria-valuenow', String(battle.wave + 1));

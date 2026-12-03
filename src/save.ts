@@ -1,8 +1,9 @@
 import {
-  BASE_STUDENT_IDS, canRestorePromotion, ENEMIES, ENEMY_IDS, isFinaleBoss, LEGACY_CHAPTERS, LEGACY_MISSIONS, mapOfChapter, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
-  CHAPTERS, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type EnemyId, type StudentId,
+  BASE_STUDENT_IDS, canRestorePromotion, chapterOf, ENEMIES, ENEMY_IDS, isFinaleBoss, LEGACY_CHAPTERS, LEGACY_MISSIONS, mapOfChapter, MAX_UNIT_LEVEL, SHOP_STUDENT_IDS,
+  CHAPTERS, STUDENT_IDS, studentUnlocked, UPGRADEABLE_STUDENT_IDS, type ChapterId, type EnemyId, type StudentId,
 } from './data';
 import { BATTLE_LAYOUT_VERSION, BREAD_GUARDS, breadGuardStats, currentPlan, finalExamPhase, FINAL_EXAM_SHIELD, FINAL_EXAM_TRANSITION, isBreadGuardTower, isTargetPriority, isVacationStage, LUNCH_MENU_IDS, newBattle, pathLength, preparationSeconds, PROMOTION_EFFECTS, recruitBreadGuards, studentKind, VACATION_PLAN_IDS, WAVE_FORMATION_VERSION, type Battle, type BreadGuard, type Enemy, type Student, type Trap } from './game/battle';
+import { BRANCH_CHAPTERS, BRANCH_IDS, isBranchId, type BranchId } from './game/branches';
 import { maxMorale, RESEARCH, RESEARCH_IDS, researchUnlock, type Research } from './game/research';
 import { newSnackSkills, SNACK_SKILL_IDS, SNACK_SKILLS, SNACK_SUPPLY, TIMED_SNACK_SKILLS } from './game/snack-skills';
 
@@ -24,6 +25,11 @@ export interface ChapterRecord {
   leaks: number;
 }
 
+interface BranchProgress {
+  record: ChapterRecord | null;
+  battle: Battle | null;
+}
+
 export interface Save {
   version: 2;
   coins: number;
@@ -36,6 +42,7 @@ export interface Save {
   midtermCleared: boolean;
   research: Research;
   resume: { chapter: number; battle: Battle | null } | null;
+  branches: Partial<Record<BranchId, BranchProgress>>;
   options: Options;
 }
 
@@ -62,6 +69,7 @@ export function newSave(): Save {
   return {
     version: 2, coins: STARTING_COINS, unlocked: BASE_STUDENT_IDS.filter((kind) => studentUnlocked(kind, [])), seen: [],
     cleared: 0, stars: CHAPTERS.map(() => 0), chapterRecords: CHAPTERS.map(() => null), midtermCleared: false, research: {}, resume: null,
+    branches: {},
     options: { master: 85, music: 62, effects: 78, muted: false, reduceMotion: false, keys: defaultKeys() },
   };
 }
@@ -121,7 +129,7 @@ function parseGuards(value: unknown, students: Student[], enemies: Enemy[]): Bre
   return guards;
 }
 
-function validEnemy(value: unknown, slots: number, chapter: number, wave: number): value is Enemy {
+function validEnemy(value: unknown, slots: number, chapter: ChapterId, wave: number): value is Enemy {
   const enemy = object(value);
   if (!enemy || !validId(enemy.kind, ENEMY_IDS)) return false;
   const finale = isFinaleBoss(chapter, wave, enemy.kind);
@@ -142,7 +150,7 @@ function validEnemy(value: unknown, slots: number, chapter: number, wave: number
     && (enemy.rewound === undefined || (enemy.kind === 'rewindStopwatch' && enemy.rewound === true));
 }
 
-function validTrap(value: unknown, students: Student[], chapter: number): value is Trap {
+function validTrap(value: unknown, students: Student[], chapter: ChapterId): value is Trap {
   const trap = object(value);
   const lane = trap?.lane === undefined ? 0 : trap.lane;
   return !!trap && students.some((unit) => unit.slot === trap.slot && studentKind(unit) === 'prankMaster')
@@ -190,9 +198,9 @@ function restartWave(battle: Record<string, unknown>, wave: number): Record<stri
   };
 }
 
-function parseBattle(value: unknown, chapter: number, unlocked: StudentId[]): Battle | null {
+function parseBattle(value: unknown, chapter: ChapterId, unlocked: StudentId[]): Battle | null {
   let battle = object(value);
-  const lastWave = CHAPTERS[chapter].waves.length - 1;
+  const lastWave = chapterOf(chapter).waves.length - 1;
   if (chapter === 0 && battle?.chapter === chapter && (battle.mode === 'ready' || battle.mode === 'wave')
     && integer(battle.wave, lastWave + 1, 13)) {
     battle = restartWave({ ...battle, lunch: undefined }, lastWave);
@@ -311,6 +319,16 @@ function decodeSave(source: Record<string, unknown> | undefined): Save | null {
   } else if (resume && integer(resume.chapter, 0, Math.min(result.cleared, CHAPTERS.length - 1))) {
     result.resume = { chapter: resume.chapter, battle: parseBattle(resume.battle, resume.chapter, result.unlocked) };
   }
+  const branches = !legacy && object(source.branches);
+  if (branches) {
+    for (const id of BRANCH_IDS) {
+      const progress = object(branches[id]);
+      if (!progress || result.cleared < BRANCH_CHAPTERS[id].requiredClear) continue;
+      const record = parseChapterRecord(progress.record);
+      const battle = parseBattle(progress.battle, id, result.unlocked);
+      if (record || battle) result.branches[id] = { record, battle };
+    }
+  }
 
   const options = object(source.options);
   if (!options) return result;
@@ -359,10 +377,19 @@ export function parseSaveBackup(text: string): Save | null {
       }
     }
     const save = decodeSave(source);
-    if (!legacy && resume && resume.battle !== null && !save?.resume?.battle) return null;
+    if (!save) return null;
+    if (!legacy && resume && resume.battle !== null && !save.resume?.battle) return null;
     const records = source.chapterRecords;
     if (!legacy && records !== undefined && (!Array.isArray(records)
-      || records.some((record, chapter) => record !== null && !save?.chapterRecords[chapter]))) return null;
+      || records.some((record, chapter) => record !== null && !save.chapterRecords[chapter]))) return null;
+    if (!legacy && source.branches !== undefined) {
+      const branches = object(source.branches);
+      if (!branches || Object.entries(branches).some(([id, value]) => {
+        const progress = object(value);
+        if (!isBranchId(id) || !progress || save.cleared < BRANCH_CHAPTERS[id].requiredClear) return true;
+        return (progress.record !== null && !save.branches[id]?.record) || (progress.battle !== null && !save.branches[id]?.battle);
+      })) return null;
+    }
     return save;
   } catch {
     return null;

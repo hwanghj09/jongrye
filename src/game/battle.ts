@@ -1,7 +1,8 @@
 import {
-  BASE_STUDENT_IDS, chairBraced, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, isTextbook, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentUnlocked, tapeMotion,
-  type DamageType, type EnemyId, type Point, type StudentId,
+  BASE_STUDENT_IDS, chairBraced, chapterOf, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, isTextbook, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentUnlocked, tapeMotion,
+  type ChapterId, type DamageType, type EnemyId, type Point, type StudentId,
 } from '../data';
+import { BRANCH_IDS } from './branches';
 import { EARLY_WAVE_GROUPS, type FormationGroup } from './campaign';
 import { SCHOOL_EVENTS } from './school-events';
 import { maxMorale, RESEARCH, type Research } from './research';
@@ -70,7 +71,7 @@ export const BATTLE_LAYOUT_VERSION = 1;
 export const WAVE_FORMATION_VERSION = 1;
 
 export interface Battle {
-  chapter: number;
+  chapter: ChapterId;
   layoutVersion: typeof BATTLE_LAYOUT_VERSION;
   wave: number;
   mode: 'ready' | 'wave' | 'victory' | 'defeat';
@@ -153,7 +154,8 @@ export const PROMOTION_EFFECTS = {
   sleepStop: 0.95, trapLifetime: 8, trapTrigger: 14, trapRadius: 62,
 } as const;
 
-const routes = CHAPTERS.map((_, index) => mapPaths(mapOfChapter(index)).map((path) => {
+const chapterIds: readonly ChapterId[] = [...CHAPTERS.map((_, index) => index), ...BRANCH_IDS];
+const routes = Object.fromEntries(chapterIds.map((chapter) => [chapter, mapPaths(mapOfChapter(chapter)).map((path) => {
   const segments = path.slice(1).map((end, segmentIndex) => {
     const start = path[segmentIndex];
     return { start, end, length: Math.hypot(end.x - start.x, end.y - start.y) };
@@ -162,28 +164,28 @@ const routes = CHAPTERS.map((_, index) => mapPaths(mapOfChapter(index)).map((pat
     segments, end: path[path.length - 1],
     length: segments.reduce((total, segment) => total + segment.length, 0),
   };
-}));
+})] as const));
 function buildSpawnPlan(groups: readonly FormationGroup[], wave: number, laneCount: number, spacing: number) {
   return groups.flatMap(([kind, count, delay, lane]) =>
     Array.from({ length: count }, () => ({ kind, delay: delay * spacing, lane })),
   ).map(({ kind, delay, lane }, index) => ({ kind, delay, lane: isExam(kind) ? 0 : lane ?? (wave + index) % laneCount }));
 }
 
-const spawnPlans = CHAPTERS.map((chapter, chapterIndex) => chapter.waves.map((wave, waveIndex) => {
-  const laneCount = routes[chapterIndex].length;
+const spawnPlans = Object.fromEntries(chapterIds.map((chapter) => [chapter, chapterOf(chapter).waves.map((wave, waveIndex) => {
+  const laneCount = routes[chapter].length;
   const spacing = wave.schoolEvent === 'nightStudy' ? SCHOOL_EVENTS.nightStudy.spawnDelay : 1;
-  const groups = EARLY_WAVE_GROUPS[chapterIndex + 1]?.[waveIndex + 1];
+  const groups = typeof chapter === 'number' ? EARLY_WAVE_GROUPS[chapter + 1]?.[waveIndex + 1] : undefined;
   return {
     original: buildSpawnPlan(wave.groups, waveIndex, laneCount, spacing),
     revised: groups && buildSpawnPlan(groups, waveIndex, laneCount, spacing),
   };
-}));
+})] as const));
 
-export function pathLength(chapter: number, lane = 0): number {
+export function pathLength(chapter: ChapterId, lane = 0): number {
   return routes[chapter][lane].length;
 }
 
-export function pointOnPath(chapter: number, distance: number, lane = 0): Point {
+export function pointOnPath(chapter: ChapterId, distance: number, lane = 0): Point {
   const route = routes[chapter][lane];
   let remaining = Math.max(0, distance);
   for (const segment of route.segments) {
@@ -199,13 +201,13 @@ export function pointOnPath(chapter: number, distance: number, lane = 0): Point 
   return route.end;
 }
 
-export function routePoint(chapter: number, entry: { distance: number; lane?: number }): Point {
+export function routePoint(chapter: ChapterId, entry: { distance: number; lane?: number }): Point {
   return pointOnPath(chapter, entry.distance, entry.lane);
 }
 
-const guardPosts = routes.map((paths, chapter) => mapOfChapter(chapter).positions.map((position) => {
+const guardPosts = Object.fromEntries(chapterIds.map((chapter) => [chapter, mapOfChapter(chapter).positions.map((position) => {
   let nearest = { lane: 0, distance: 0, gap: Infinity };
-  for (const [lane, path] of paths.entries()) {
+  for (const [lane, path] of routes[chapter].entries()) {
     let distance = 0;
     for (const { start, end, length } of path.segments) {
       const dx = end.x - start.x;
@@ -218,9 +220,9 @@ const guardPosts = routes.map((paths, chapter) => mapOfChapter(chapter).position
   }
   const front = Math.max(35, Math.min(nearest.distance, pathLength(chapter, nearest.lane) - 88));
   return Array.from({ length: MAX_UNIT_LEVEL }, (_, post) => pointOnPath(chapter, front + post * 27, nearest.lane));
-}));
+})] as const));
 
-export function breadGuardPoint(chapter: number, guard: Pick<BreadGuard, 'slot' | 'post'>): Point {
+export function breadGuardPoint(chapter: ChapterId, guard: Pick<BreadGuard, 'slot' | 'post'>): Point {
   return guardPosts[chapter][guard.slot][guard.post];
 }
 
@@ -228,15 +230,15 @@ function within(from: Point, to: Point, range: number): boolean {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2 <= range ** 2;
 }
 
-export function isVacationStage(chapter: number, wave: number): boolean {
-  return wave === 0 && Boolean(CHAPTERS[chapter].vacation);
+export function isVacationStage(chapter: ChapterId, wave: number): boolean {
+  return wave === 0 && Boolean(chapterOf(chapter).vacation);
 }
 
-export function preparationSeconds(chapter: number, wave: number, lunch = false): number {
+export function preparationSeconds(chapter: ChapterId, wave: number, lunch = false): number {
   if (wave === 0) return isVacationStage(chapter, wave) ? VACATION_SECONDS : 18;
   if (lunch) return LUNCH_BONUS.seconds;
   if (chapter === 0) return 12;
-  return CHAPTERS[chapter].waves[wave].schoolEvent === 'examSeason' ? SCHOOL_EVENTS.examSeason.breakSeconds : 8;
+  return chapterOf(chapter).waves[wave].schoolEvent === 'examSeason' ? SCHOOL_EVENTS.examSeason.breakSeconds : 8;
 }
 
 export function chooseLunch(battle: Battle, menu: LunchMenuId): boolean {
@@ -271,11 +273,11 @@ function stunArea(battle: Battle, at: Point, { radius, stun, color }: { radius: 
   events.push({ type: 'splash', at, color, radius });
 }
 
-export function newBattle(chapter = 0, wave = 0, research: Research = {}): Battle {
+export function newBattle(chapter: ChapterId = 0, wave = 0, research: Research = {}): Battle {
   const lunch = wave === LUNCH_WAVE;
   return {
     chapter, layoutVersion: BATTLE_LAYOUT_VERSION, wave, mode: 'ready', hp: maxMorale(research),
-    coins: CHAPTERS[chapter].startingCoins + 200 * wave + (research.preparation ?? 0) * RESEARCH.preparation.coins + (lunch ? LUNCH_BONUS.coins : 0),
+    coins: chapterOf(chapter).startingCoins + 200 * wave + (research.preparation ?? 0) * RESEARCH.preparation.coins + (lunch ? LUNCH_BONUS.coins : 0),
     lunch: lunch ? {} : undefined, research: { ...research }, snacks: newSnackSkills(),
     spawnIndex: 0, spawnTime: 0, preparation: preparationSeconds(chapter, wave, lunch), nextEnemy: 1, students: [], enemies: [],
     guards: [], traps: [], defeated: 0, leaks: 0, loss: null,
@@ -294,7 +296,7 @@ export function hasRevisedFormation(battle: Pick<Battle, 'chapter' | 'wave'>): b
 }
 
 export function currentWave(battle: Pick<Battle, 'chapter' | 'wave'>) {
-  return CHAPTERS[battle.chapter].waves[battle.wave];
+  return chapterOf(battle.chapter).waves[battle.wave];
 }
 
 export function hasScheduleWarning(battle: Battle): boolean {
@@ -812,7 +814,7 @@ function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: Battl
   }
 }
 
-function prefersTarget(chapter: number, enemy: Enemy, current: Enemy, priority: TargetPriority): boolean {
+function prefersTarget(chapter: ChapterId, enemy: Enemy, current: Enemy, priority: TargetPriority): boolean {
   if (enemy.hp !== current.hp) {
     if (priority === 'highHp') return enemy.hp > current.hp;
     if (priority === 'lowHp') return enemy.hp < current.hp;
@@ -1077,7 +1079,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   if (battle.spawnIndex === plan.length && battle.enemies.length === 0) {
     for (const guard of battle.guards) delete guard.enemyId;
     battle.traps = [];
-    const chapter = CHAPTERS[battle.chapter];
+    const chapter = chapterOf(battle.chapter);
     if (battle.wave === chapter.waves.length - 1) {
       battle.mode = 'victory';
       events.push({ type: 'finish', victory: true });

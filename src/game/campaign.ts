@@ -5,7 +5,7 @@ type Pair = readonly [number, number];
 
 export type EnemySwap = readonly [from: EnemyId, to: EnemyId, count: number];
 
-function campusMap(name: string, path: readonly Pair[], positions: readonly Pair[], layout: {
+export function campusMap(name: string, path: readonly Pair[], positions: readonly Pair[], layout: {
   size?: Pair;
   entries?: readonly { join: number; points: readonly Pair[] }[];
 } = {}): BattleMap {

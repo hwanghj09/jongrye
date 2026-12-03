@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import {
-  art, chairBraced, ENEMIES, ENEMY_IDS, enemyDefense, isExam, mapOfChapter, mapPaths, MAP_WIDTH, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS, CHAPTERS,
-  STUDENT_IDS, STUDENTS, studentTexture, tapeMotion, type Point,
+  art, chairBraced, chapterOf, ENEMIES, ENEMY_IDS, enemyDefense, isExam, mapOfChapter, mapPaths, MAP_WIDTH, MAX_UNIT_LEVEL, UPGRADEABLE_STUDENT_IDS,
+  STUDENT_IDS, STUDENTS, studentTexture, tapeMotion, type ChapterId, type Point,
 } from '../data';
 import { ASSIGNMENT_URGENT_AGE, breadGuardPoint, breadGuardStats, MIDTERM_AURA, pointOnPath, remainingLatches, routePoint, stepBattle, studentKind, SYNERGIES, synergyLinks, type Battle, type BattleEvent, type Enemy, type Student } from './battle';
 import {
@@ -42,8 +42,8 @@ function edge(path: readonly Point[], side: 1 | -1): Point[] {
   });
 }
 
-function drawRoute(canvas: Phaser.GameObjects.Graphics, path: readonly Point[], chapter: number, lane: number) {
-  const random = new Phaser.Math.RandomDataGenerator([`${CHAPTERS[chapter].map}-${lane}`]);
+function drawRoute(canvas: Phaser.GameObjects.Graphics, path: readonly Point[], chapter: ChapterId, lane: number, startDistance: number) {
+  const random = new Phaser.Math.RandomDataGenerator([`${chapterOf(chapter).map}-${lane}`]);
   const a = edge(path, 1);
   const b = edge(path, -1);
   canvas.fillStyle(0xe1dfd5, 0.61).fillPoints([...a, ...b.slice().reverse()], true);
@@ -72,8 +72,8 @@ function drawRoute(canvas: Phaser.GameObjects.Graphics, path: readonly Point[], 
 
   const length = path.slice(1).reduce((total, point, index) => total + Math.hypot(point.x - path[index].x, point.y - path[index].y), 0);
   for (let distance = 91; distance < length - 32; distance += 218) {
-    const p = pointOnPath(chapter, distance, lane);
-    const next = pointOnPath(chapter, distance + 12, lane);
+    const p = pointOnPath(chapter, startDistance + distance, lane);
+    const next = pointOnPath(chapter, startDistance + distance + 12, lane);
     const x = (next.x - p.x) / 12;
     const y = (next.y - p.y) / 12;
     canvas.lineStyle(1.8, 0x8e3e40, 0.31);
@@ -85,14 +85,49 @@ function drawRoute(canvas: Phaser.GameObjects.Graphics, path: readonly Point[], 
   }
 }
 
-function drawNotebook(canvas: Phaser.GameObjects.Graphics, chapter: number) {
+function drawNotebook(canvas: Phaser.GameObjects.Graphics, chapter: ChapterId) {
   const battlefield = mapOfChapter(chapter);
+  const drawn = new Map<Point, Set<Point>>();
   for (const [lane, path] of mapPaths(battlefield).entries()) {
-    const join = lane === 0 ? path.length - 1 : path.findIndex((point) => battlefield.path.includes(point));
-    drawRoute(canvas, path.slice(0, join + 1), chapter, lane);
+    let start = 0;
+    let startDistance = 0;
+    let distance = 0;
+    // Shared stretches are drawn once, even when a lane splits off again further along.
+    for (let index = 1; index < path.length; index++) {
+      const from = path[index - 1];
+      const to = path[index];
+      const ends = drawn.get(from) ?? new Set<Point>();
+      const shared = ends.has(to);
+      if (shared && index - 1 > start) drawRoute(canvas, path.slice(start, index), chapter, lane, startDistance);
+      distance += Math.hypot(to.x - from.x, to.y - from.y);
+      if (shared) {
+        start = index;
+        startDistance = distance;
+      } else {
+        ends.add(to);
+        drawn.set(from, ends);
+      }
+    }
+    if (start < path.length - 1) drawRoute(canvas, path.slice(start), chapter, lane, startDistance);
   }
-  const map = CHAPTERS[chapter].map;
+  const map = chapterOf(chapter).map;
   switch (map) {
+    case 'libraryReturn':
+      drawShelves(canvas, 41, 37, 5);
+      drawShelves(canvas, 231, 305, 2);
+      drawShelves(canvas, 412, 349, 3);
+      drawShelves(canvas, 617, 76, 3);
+      break;
+    case 'gymStorage':
+      drawLockers(canvas, 224, 203, 3);
+      drawLockers(canvas, 561, 65, 4);
+      for (const [x, y] of [[272, 285], [299, 284], [324, 291]]) {
+        canvas.lineStyle(1.1, 0xa15a39, .62).strokeCircle(x, y, 9).lineBetween(x - 7, y + 4, x + 7, y - 5);
+      }
+      break;
+    case 'nightStudyRoom':
+      drawDesks(canvas, [[111, 56], [279, 57], [376, 97], [703, 45], [802, 61], [808, 163], [750, 212], [462, 416], [220, 455]]);
+      break;
     case 'corridor':
       drawLockers(canvas, 490, 27, 9);
       drawLockers(canvas, 43, 453, 7);

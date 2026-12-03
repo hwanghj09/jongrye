@@ -1,4 +1,5 @@
 import { CAMPUS_MAPS, CAMPAIGN_EXPANSION, CAMPAIGN_STEPS, EXTRA_CHAPTERS, type EnemySwap } from './game/campaign';
+import { BRANCH_CHAPTERS, BRANCH_MAPS, type BranchId } from './game/branches';
 import type { SchoolEventId } from './game/school-events';
 
 const breadGuardTowerStats = { damage: 36, range: 0, interval: 0 } as const;
@@ -160,6 +161,7 @@ export interface BattleMap {
 
 const MAPS = {
   ...CAMPUS_MAPS,
+  ...BRANCH_MAPS,
   classroom: {
     name: '교실',
     path: [
@@ -308,16 +310,22 @@ export const LEGACY_CHAPTERS = CAMPAIGN_STEPS.map((step) => {
 
 export const CHAPTERS: readonly Chapter[] = [...LEGACY_CHAPTERS, ...EXTRA_CHAPTERS];
 
-export function mapOfChapter(chapter: number): BattleMap {
-  return MAPS[CHAPTERS[chapter].map];
+export type ChapterId = number | BranchId;
+
+export function chapterOf(chapter: ChapterId): Chapter {
+  return typeof chapter === 'number' ? CHAPTERS[chapter] : BRANCH_CHAPTERS[chapter];
+}
+
+export function mapOfChapter(chapter: ChapterId): BattleMap {
+  return MAPS[chapterOf(chapter).map];
 }
 
 export function mapPaths(map: BattleMap): readonly (readonly Point[])[] {
   return [map.path, ...(map.alternatePaths ?? [])];
 }
 
-export function isFinaleBoss(chapter: number, wave: number, kind: EnemyId): boolean {
-  return kind === 'finalExam' && CHAPTERS[chapter].waves[wave].finale === true;
+export function isFinaleBoss(chapter: ChapterId, wave: number, kind: EnemyId): boolean {
+  return kind === 'finalExam' && chapterOf(chapter).waves[wave].finale === true;
 }
 
 export const art = (id: string) => `${import.meta.env.BASE_URL}art/${id}.webp`;

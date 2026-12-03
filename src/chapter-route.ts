@@ -4,11 +4,23 @@ export function mountChapterRoute(root: HTMLElement, onReveal: () => void): () =
   const trail = root.querySelector<HTMLElement>('.chapter-trail')!;
   const canvas = trail.querySelector<HTMLCanvasElement>('canvas')!;
   const context = canvas.getContext('2d');
-  const anchors = Array.from(trail.querySelectorAll<HTMLElement>('.stage-anchor'));
+  const main = Array.from(trail.querySelectorAll<HTMLButtonElement>('.stage-cell'));
+  const branches = Array.from(trail.querySelectorAll<HTMLButtonElement>('.branch-cell'));
   const reveal = trail.querySelector<HTMLButtonElement>('[data-reveal]');
   const reducedMotion = document.documentElement.hasAttribute('data-reduced-motion');
   let frame = 0;
   let progress = reveal && !reducedMotion ? 0 : 1;
+
+  function connect(from: Point, to: Point, bend: Point, t = 1) {
+    if (!context || t <= 0) return;
+    const u = 1 - t;
+    context.beginPath();
+    context.moveTo(from.x, from.y);
+    context.quadraticCurveTo(u * from.x + t * bend.x, u * from.y + t * bend.y,
+      u * u * from.x + 2 * u * t * bend.x + t * t * to.x,
+      u * u * from.y + 2 * u * t * bend.y + t * t * to.y);
+    context.stroke();
+  }
 
   function paint() {
     if (!context) return;
@@ -22,35 +34,41 @@ export function mountChapterRoute(root: HTMLElement, onReveal: () => void): () =
     }
     context.setTransform(scale, 0, 0, scale, 0, 0);
     context.clearRect(0, 0, width, height);
-    const points: Point[] = anchors.map((anchor) => {
-      const bounds = anchor.getBoundingClientRect();
-      return { x: bounds.left - left + bounds.width / 2, y: bounds.top - top + bounds.height / 2 };
-    });
-    context.strokeStyle = '#9b6743';
-    context.lineWidth = 2.5;
+    context.translate(-left, -top);
+    const markers = main.map((node) => node.querySelector('.stage-anchor')!.getBoundingClientRect());
+    const centerX = (bounds: DOMRect) => bounds.left + bounds.width / 2;
+    const centerY = (bounds: DOMRect) => bounds.top + bounds.height / 2;
+    context.lineWidth = 2;
     context.lineCap = 'round';
-    context.setLineDash([3.5, 8.5]);
-    for (let index = 1; index < points.length; index++) {
-      const from = points[index - 1];
-      const to = points[index];
-      const bend = Math.min(27, Math.hypot(to.x - from.x, to.y - from.y) * 0.22);
-      const middle = {
-        x: (from.x + to.x) / 2 + (Math.abs(to.x - from.x) < 20 ? bend : 0),
-        y: (from.y + to.y) / 2 + (index % 2 ? -bend : bend),
-      };
-      const t = index === points.length - 1 ? progress : 1;
-      const u = 1 - t;
-      context.beginPath();
-      context.moveTo(from.x, from.y);
-      context.quadraticCurveTo(u * from.x + t * middle.x, u * from.y + t * middle.y,
-        u * u * from.x + 2 * u * t * middle.x + t * t * to.x,
-        u * u * from.y + 2 * u * t * middle.y + t * t * to.y);
-      context.stroke();
+    context.setLineDash([]);
+    for (let index = 1; index < main.length; index++) {
+      const a = markers[index - 1];
+      const b = markers[index];
+      const horizontal = Math.abs(a.top - b.top) < 4;
+      const right = a.left < b.left;
+      const from = horizontal ? { x: right ? a.right + 2 : a.left - 2, y: centerY(a) }
+        : { x: centerX(a), y: main[index - 1].getBoundingClientRect().bottom + 3 };
+      const to = horizontal ? { x: right ? b.left - 2 : b.right + 2, y: centerY(b) }
+        : { x: centerX(b), y: b.top - 3 };
+      context.strokeStyle = main[index].dataset.state === 'locked' ? '#ac9475' : '#8e6348';
+      connect(from, to, { x: (from.x + to.x) / 2 + (horizontal ? 0 : 10), y: (from.y + to.y) / 2 - (horizontal ? 10 : 0) },
+        main[index] === reveal ? progress : 1);
+    }
+    context.setLineDash([5, 5]);
+    for (const branch of branches) {
+      const origin = markers[Number(branch.dataset.branchFrom)];
+      const box = branch.getBoundingClientRect();
+      const right = origin.left < box.left;
+      const from = { x: right ? origin.right + 2 : origin.left - 2, y: centerY(origin) };
+      const to = { x: right ? box.left - 2 : box.right + 2, y: box.top + Math.min(62, box.height * .44) };
+      context.strokeStyle = branch.dataset.state === 'locked' ? '#8b8a6d' : '#52776d';
+      connect(from, to, { x: (from.x + to.x) / 2, y: from.y });
     }
   }
 
   const resize = new ResizeObserver(paint);
   resize.observe(trail);
+  for (const node of [...main, ...branches]) resize.observe(node);
   if (reveal) {
     frame = requestAnimationFrame((first) => {
       reveal.scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'instant' : 'smooth' });
