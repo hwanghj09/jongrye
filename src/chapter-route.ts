@@ -25,7 +25,11 @@ const mainLocations: readonly MapLocation[] = [
 const branchLocations: Record<BranchId, MapLocation> = {
   'library-return': { wide: [674, 108], narrow: [259, 462] },
   'gym-storage': { wide: [1080, 601], narrow: [78, 964] },
-  'night-study': { wide: [580, 642], narrow: [278, 1463] },
+  'night-study': { wide: [580, 642], narrow: [278, 1506] },
+  'relay-festival': { wide: [321, 286], wideApproach: 'vertical', narrow: [77, 292] },
+  'presentation-contest': { wide: [1005, 127], narrow: [83, 792] },
+  'museum-trip': { wide: [926, 655], narrow: [266, 1247] },
+  'school-trip': { wide: [1138, 421], narrow: [270, 1374], wideApproach: 'vertical' },
 };
 
 export function chapterLocation(id: ChapterId) {
@@ -65,7 +69,7 @@ export function mountChapterRoute(root: HTMLElement, onReveal: () => void): () =
       const dx = b.left - a.left;
       const dy = b.top - a.top;
       const approach = path.dataset.wideApproach;
-      const horizontal = narrow ? to.node.hasAttribute('data-branch')
+      const horizontal = narrow ? to.node.hasAttribute('data-branch') && !from.node.hasAttribute('data-branch')
         : approach ? approach === 'horizontal' : Math.abs(dx) > Math.abs(dy);
       const direction = Math.sign(horizontal ? dx : dy);
       const crossDistance = horizontal ? dy : dx;
@@ -79,7 +83,11 @@ export function mountChapterRoute(root: HTMLElement, onReveal: () => void): () =
       const ay = start.y - top;
       const bx = end.x - left;
       const by = end.y - top;
-      path.setAttribute('d', `M ${ax} ${ay} C ${ax + x} ${ay + y}, ${bx - x} ${by - y}, ${bx} ${by}`);
+      // On the wide atlas, follow the museum's west side before turning toward the bus stop.
+      const turnsAfterGym = !narrow && to.node.dataset.branch === 'school-trip';
+      const bendX = turnsAfterGym ? ax : bx - x;
+      const bendY = turnsAfterGym ? by - Math.min(38, span * .7) : by - y;
+      path.setAttribute('d', `M ${ax} ${ay} C ${ax + x} ${ay + y}, ${bendX} ${bendY}, ${bx} ${by}`);
     }
   }
 

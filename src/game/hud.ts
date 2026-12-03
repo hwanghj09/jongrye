@@ -78,6 +78,7 @@ export class BattleHud {
   private readonly periodNumber: HTMLElement;
   private readonly waveBriefing: HTMLElement;
   private readonly waveEntrances: HTMLElement;
+  private readonly eventCues: HTMLElement;
   private readonly waveOpening: HTMLElement;
   private readonly waveBoss: HTMLElement;
   private readonly countdown: HTMLButtonElement;
@@ -134,11 +135,11 @@ export class BattleHud {
   private detailKey = '';
   private layout?: BoardLayout;
 
-  constructor(root: HTMLElement, chapter: ChapterId) {
-    const map = mapOfChapter(chapter);
+  constructor(root: HTMLElement, chapter: ChapterId, wave = 0) {
+    const map = mapOfChapter(chapter, wave);
     this.positions = map.positions;
-    const markerPoints = mapPaths(map).map((_, lane) => pointOnPath(chapter, 67, lane));
-    markerPoints.push(pointOnPath(chapter, pathLength(chapter) - 71));
+    const markerPoints = mapPaths(map).map((_, lane) => pointOnPath(chapter, 67, lane, wave));
+    markerPoints.push(pointOnPath(chapter, pathLength(chapter, 0, wave) - 71, 0, wave));
     this.mapMarkers = [...root.querySelectorAll<HTMLElement>('[data-map-marker]')]
       .map((element, index) => ({ element, point: markerPoints[index] }));
     const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
@@ -149,6 +150,7 @@ export class BattleHud {
     this.period = find('#period');
     this.periodNumber = find('#period-number');
     this.waveBriefing = find('#wave-briefing');
+    this.eventCues = find('#wave-event-cues');
     this.waveEntrances = find('#wave-entrances');
     this.waveOpening = find('#wave-opening');
     this.waveBoss = find('#wave-boss');
@@ -350,11 +352,23 @@ export class BattleHud {
     const first = opening.lane;
     const lanes = new Set(plan.map(({ lane }) => lane));
     const numbers = [...lanes].sort((a, b) => a - b).map((lane) => lane + 1);
-    this.waveEntrances.textContent = lanes.size > 1 ? `입구 ${numbers.join('·')} · ${first + 1}번부터` : `입구 ${first + 1} 사용`;
-    const following = hasRevisedFormation(battle) && plan.find(({ kind, lane }) => kind !== opening.kind || lane !== first);
+    const labels = mapOfChapter(battle.chapter, battle.wave).laneNames;
+    const counts = plan.reduce((tally, { lane }) => tally.set(lane, (tally.get(lane) ?? 0) + 1), new Map<number, number>());
+    const primary = [...lanes].reduce((most, lane) => counts.get(lane)! > counts.get(most)! ? lane : most, first);
+    this.waveEntrances.textContent = labels
+      ? (battle.chapter === 'presentation-contest' ? `주 진입 · ${primary + 1}번 ${labels[primary]}`
+        : lanes.size > 1 ? `입구 ${numbers.join('·')} · ${first + 1}번 ${labels[first]}부터` : `입구 · ${labels[first]}`)
+      : lanes.size > 1 ? `입구 ${numbers.join('·')} · ${first + 1}번부터` : `입구 ${first + 1} 사용`;
+    const following = (labels || hasRevisedFormation(battle)) && plan.find(({ kind, lane }) => kind !== opening.kind || lane !== first);
     this.waveOpening.hidden = !following;
     const enemyWithEntrance = ({ kind, lane }: typeof opening) => `${lanes.size > 1 ? `${lane + 1}번 ` : ''}${ENEMIES[kind].name}`;
     this.waveOpening.textContent = following ? `${enemyWithEntrance(opening)} → ${enemyWithEntrance(following)}` : '';
+    const cues = [...new Set(plan.map(({ kind }) => kind))].flatMap((kind) => {
+      const enemy = ENEMIES[kind];
+      return 'cue' in enemy ? [`<span><b>${enemy.name}</b> · ${enemy.cue}</span>`] : [];
+    });
+    this.eventCues.hidden = cues.length === 0;
+    this.eventCues.innerHTML = cues.join('');
     const boss = plan.find(({ kind }) => isExam(kind));
     this.waveBoss.hidden = !boss;
     this.waveBoss.textContent = boss ? `보스 ${ENEMIES[boss.kind].name} · 입구 ${boss.lane + 1}` : '';
@@ -362,7 +376,7 @@ export class BattleHud {
       if (element.classList.contains('map-exit')) continue;
       const state = lane === first ? 'first' : lanes.has(lane) ? 'active' : 'idle';
       element.dataset.incoming = state;
-      element.setAttribute('aria-label', `적 입구 ${lane + 1} · ${state === 'first' ? '첫 출현' : state === 'active' ? '사용' : '이번 스테이지 미사용'}`);
+      element.setAttribute('aria-label', `적 입구 ${lane + 1}${labels ? ` ${labels[lane]}` : ''} · ${state === 'first' ? '첫 출현' : state === 'active' ? '사용' : '이번 스테이지 미사용'}`);
     }
   }
 

@@ -7,12 +7,15 @@ export type EnemySwap = readonly [from: EnemyId, to: EnemyId, count: number];
 
 export function campusMap(name: string, path: readonly Pair[], positions: readonly Pair[], layout: {
   size?: Pair;
+  laneNames?: BattleMap['laneNames'];
+  detail?: BattleMap['detail'];
   entries?: readonly { join: number; points: readonly Pair[] }[];
 } = {}): BattleMap {
   const points = (pairs: readonly Pair[]): Point[] => pairs.map(([x, y]) => ({ x, y }));
   const mainPath = points(path);
   return {
     name, path: mainPath, positions: points(positions), width: layout.size?.[0], height: layout.size?.[1],
+    laneNames: layout.laneNames, detail: layout.detail,
     alternatePaths: layout.entries?.map((entry) => [...points(entry.points), ...mainPath.slice(entry.join)]),
   };
 }
@@ -116,7 +119,7 @@ export const CAMPUS_MAPS = {
 };
 
 const fullDay = [1, 2, 3, 4, 5, 6, 7] as const;
-export type FormationGroup = readonly [...SpawnGroup, lane?: number];
+export type FormationGroup = SpawnGroup;
 type StageGroups = Readonly<Partial<Record<number, readonly FormationGroup[]>>>;
 
 // Chapter and stage numbers match the HUD. The optional lane is zero-based.

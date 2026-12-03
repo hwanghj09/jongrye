@@ -1,5 +1,6 @@
 import { CAMPUS_MAPS, CAMPAIGN_EXPANSION, CAMPAIGN_STEPS, EXTRA_CHAPTERS, type EnemySwap } from './game/campaign';
 import { BRANCH_CHAPTERS, BRANCH_MAPS, type BranchId } from './game/branches';
+import { EVENT_MAPS, tripLegAt } from './game/event-chapters';
 import type { SchoolEventId } from './game/school-events';
 
 const breadGuardTowerStats = { damage: 36, range: 0, interval: 0 } as const;
@@ -59,6 +60,14 @@ export const ENEMIES = {
   milkCarton: { name: '새는 우유팩', damage: 7, hp: 104, speed: 58, reward: 16, radius: 78, stun: 0.8, role: '처치 시 공격 봉인', trait: '쓰러지면 우유가 튀어 동그라미 안의 학생 공격을 0.8초 동안 봉인합니다. 원 밖에서 사거리가 긴 학생으로 공격하세요.', color: 0xa45450 },
   gradingStamp: { name: '채점 도장', damage: 10, hp: 175, speed: 57, reward: 23, repeatResistance: 0.35, role: '연속 공격 적응', trait: '직전과 같은 유형의 공격에 맞으면 피해를 35% 덜 받습니다. 일반 피해와 마법 피해를 섞어 공격하세요.', color: 0x923f45 },
   rewindStopwatch: { name: '되감기 초시계', damage: 12, hp: 186, speed: 70, reward: 24, threshold: 0.5, rewind: 76, healing: 0.25, role: '한 번 되감기', trait: '체력이 절반 이하로 떨어진 뒤 살아 있으면 한 번 뒤로 돌아가 최대 체력의 25%를 회복합니다. 큰 피해를 한 번에 주면 회복하기 전에 쓰러뜨릴 수 있습니다.', color: 0x9d4843 },
+  relayRunner: { name: '계주 주자', damage: 8, hp: 103, speed: 69, reward: 17, role: '초반 가속', trait: '출발 뒤 1.4초 동안 65% 빨라집니다. 초반 두 레인에 대비하세요.', color: 0xa13c35, cue: '출발 가속', sprint: 1.4, multiplier: 1.65 },
+  cheerDrum: { name: '응원단 북', damage: 12, hp: 215, speed: 48, reward: 29, role: '가속 지원', trait: '북소리 원 안에 들어온 다른 일반 적의 속도를 25% 높입니다.', color: 0x9d4038, cue: '주변 가속', radius: 116, multiplier: 1.25 },
+  pitchTimer: { name: '발표 타이머', damage: 8, hp: 132, speed: 58, reward: 23, role: '예고 후 질주', trait: '분침 표시로 예고한 뒤 0.8초 동안 85% 빨라집니다. 감속과 정지로 돌진을 끊을 수 있습니다.', color: 0x98423d, cue: '분침 예고 후 질주', cycle: 4.6, warning: 0.8, sprint: 0.8, multiplier: 1.85 },
+  judge: { name: '심사위원', damage: 16, hp: 348, speed: 38, reward: 38, role: '고체력 심사', trait: '두꺼운 심사표를 들고 느리게 전진합니다. 긴 경로를 이용해 일찍 공격하세요.', color: 0x813b39, cue: '느린 고체력 적' },
+  scatteredGroup: { name: '흩어진 관람조', damage: 7, hp: 99, speed: 62, reward: 16, role: '분산 진입', trait: '여러 입구에 흩어져 들어옵니다. 중앙 집결지에서 서로 다른 입구의 무리가 만납니다.', color: 0xa5454f, cue: '여러 입구로 분산' },
+  exhibitCart: { name: '이동식 전시 카트', damage: 16, hp: 320, speed: 36, reward: 35, armor: 10, role: '전시 엄폐', trait: '유리 진열대가 일반 피해를 타격당 최대 10 줄입니다.', color: 0x874047, cue: '전시대 방어력 10' },
+  luggageCart: { name: '짐수레', damage: 13, hp: 254, speed: 39, reward: 34, armor: 13, role: '느린 중장갑', trait: '포개진 여행 가방이 일반 피해를 타격당 최대 13 줄입니다.', color: 0x813631, cue: '짐칸 방어력 13' },
+  lastBusCountdown: { name: '막차 카운트다운', damage: 11, hp: 105, speed: 100, reward: 25, role: '막판 고속 돌입', trait: '마지막 웨이브에 붉은 종선을 남기며 빠르게 진입합니다. 감속이나 긴 사거리로 대응하세요.', color: 0xad3934, cue: '마지막 고속 돌입' },
 } as const;
 
 export type StudentId = keyof typeof STUDENTS;
@@ -77,6 +86,13 @@ export function tapeMotion(age: number): 'roll' | 'warning' | 'dash' {
   const elapsed = age % cycle;
   if (elapsed >= cycle - dash) return 'dash';
   return elapsed >= cycle - dash - warning ? 'warning' : 'roll';
+}
+
+export function pitchTimerMotion(age: number): 'roll' | 'warning' | 'dash' {
+  const { cycle, warning, sprint } = ENEMIES.pitchTimer;
+  const elapsed = age % cycle;
+  if (elapsed >= cycle - sprint) return 'dash';
+  return elapsed >= cycle - sprint - warning ? 'warning' : 'roll';
 }
 
 export function chairBraced(age: number): boolean {
@@ -157,11 +173,14 @@ export interface BattleMap {
   width?: number;
   height?: number;
   alternatePaths?: readonly (readonly Point[])[];
+  laneNames?: readonly string[];
+  detail?: 'relay' | 'presentation' | 'museum' | 'rest-stop' | 'lodging' | 'bus-bay';
 }
 
 const MAPS = {
   ...CAMPUS_MAPS,
   ...BRANCH_MAPS,
+  ...EVENT_MAPS,
   classroom: {
     name: '교실',
     path: [
@@ -193,7 +212,7 @@ const MAPS = {
   },
 } satisfies Record<string, BattleMap>;
 
-export type SpawnGroup = readonly [enemy: EnemyId, count: number, delay: number];
+export type SpawnGroup = readonly [enemy: EnemyId, count: number, delay: number, lane?: number];
 type Wave = { groups: readonly SpawnGroup[]; bonus: number };
 
 export interface CampaignMission {
@@ -316,8 +335,8 @@ export function chapterOf(chapter: ChapterId): Chapter {
   return typeof chapter === 'number' ? CHAPTERS[chapter] : BRANCH_CHAPTERS[chapter];
 }
 
-export function mapOfChapter(chapter: ChapterId): BattleMap {
-  return MAPS[chapterOf(chapter).map];
+export function mapOfChapter(chapter: ChapterId, wave = 0): BattleMap {
+  return MAPS[tripLegAt(chapter, wave)?.map ?? chapterOf(chapter).map];
 }
 
 export function mapPaths(map: BattleMap): readonly (readonly Point[])[] {

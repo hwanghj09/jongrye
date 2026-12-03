@@ -1,5 +1,5 @@
 import { BASE_STUDENT_IDS, CHAPTERS, ENEMY_IDS, LEGACY_CHAPTERS, LEGACY_MISSIONS, SHOP_STUDENT_IDS, studentUnlocked, type EnemyId, type StudentId } from './data';
-import { BRANCH_CHAPTERS, BRANCH_IDS, isBranchId, type BranchId } from './game/branches';
+import { branchAvailable, BRANCH_IDS, isBranchId, type BranchId } from './game/branches';
 import { RESEARCH, RESEARCH_IDS, researchUnlock, type Research } from './game/research';
 
 const KEY = 'jongrye.save.v1';
@@ -133,7 +133,7 @@ function decodeSave(source: Record<string, unknown> | undefined): Save | null {
   if (branches) {
     for (const id of BRANCH_IDS) {
       const progress = object(branches[id]);
-      if (!progress || result.cleared < BRANCH_CHAPTERS[id].requiredClear) continue;
+      if (!progress || !branchAvailable(id, result)) continue;
       const record = parseChapterRecord(progress.record);
       if (record) result.branches[id] = { record };
     }
@@ -192,7 +192,7 @@ export function parseSaveBackup(text: string): Save | null {
       const branches = object(source.branches);
       if (!branches || Object.entries(branches).some(([id, value]) => {
         const progress = object(value);
-        if (!isBranchId(id) || !progress || save.cleared < BRANCH_CHAPTERS[id].requiredClear) return true;
+        if (!isBranchId(id) || !progress || !branchAvailable(id, save)) return true;
         return progress.record != null && !save.branches[id]?.record;
       })) return null;
     }

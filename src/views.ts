@@ -4,7 +4,8 @@ import {
 } from './data';
 import { chapterLocation } from './chapter-route';
 import { BREAD_GUARDS, breadGuardStats, BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
-import { BRANCH_CHAPTERS, BRANCH_IDS } from './game/branches';
+import { branchAvailable, branchLabel, branchParent, BRANCH_CHAPTERS, BRANCH_IDS } from './game/branches';
+import { tripLegAt } from './game/event-chapters';
 import { lunchChoiceText } from './game/lunch';
 import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, requiredResearchChapter, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS } from './game/snack-skills';
@@ -26,7 +27,7 @@ function chapterStars(save: Save, chapter: number) {
 
 interface ChapterMarker {
   id: ChapterId;
-  from?: number;
+  from?: ChapterId;
   name: string;
   label: string;
   stars: number;
@@ -50,25 +51,22 @@ function chapterMarker({ id, name, label, stars, cleared, revealed }: ChapterMar
 }
 
 export function chapterSelect(save: Save) {
-  const branches = BRANCH_IDS.filter((id) => BRANCH_CHAPTERS[id].requiredClear <= save.cleared);
-  const chapters = CHAPTERS.slice(0, save.cleared + 1).flatMap<ChapterMarker>(({ title }, index) => {
-    const markers: ChapterMarker[] = [{
-      id: index, from: index > 0 ? index - 1 : undefined,
-      name: `${index + 1}. ${mapOfChapter(index).name}`, label: `${index + 1}챕터 ${title}`,
-      stars: chapterStars(save, index), cleared: index < save.cleared,
-      revealed: index === save.revealChapter,
-    }];
-    const id = branches.find((branch) => BRANCH_CHAPTERS[branch].requiredClear === index + 1);
-    if (id) {
-      const record = save.branches[id]?.record;
-      const name = BRANCH_CHAPTERS[id].title;
-      markers.push({
-        id, from: index, name, label: name, stars: record ? defenseStars(record.morale, record.maxMorale) : 0,
-        cleared: Boolean(record), revealed: index + 1 === save.revealChapter,
-      });
-    }
-    return markers;
+  const branches = BRANCH_IDS.filter((id) => branchAvailable(id, save));
+  const markersFrom = (parent: ChapterId): ChapterMarker[] => branches.filter((id) => branchParent(id) === parent).flatMap((id) => {
+    const record = save.branches[id]?.record;
+    const chapter = BRANCH_CHAPTERS[id];
+    return [{
+      id, from: parent, name: 'event' in chapter ? chapter.event : chapter.title, label: branchLabel(id),
+      stars: record ? defenseStars(record.morale, record.maxMorale) : 0, cleared: Boolean(record),
+      revealed: typeof parent === 'number' && parent + 1 === save.revealChapter,
+    }, ...markersFrom(id)];
   });
+  const chapters = CHAPTERS.slice(0, save.cleared + 1).flatMap<ChapterMarker>(({ title }, index) => [{
+    id: index, from: index > 0 ? index - 1 : undefined,
+    name: `${index + 1}. ${mapOfChapter(index).name}`, label: `${index + 1}챕터 ${title}`,
+    stars: chapterStars(save, index), cleared: index < save.cleared,
+    revealed: index === save.revealChapter,
+  }, ...markersFrom(index)]);
   const narrowHeight = Math.max(490, ...chapters.map(({ id }) => chapterLocation(id).narrow[1] + 128));
   const paths = chapters.filter(({ from }) => from !== undefined).map(({ id, from, revealed }) => {
     const { wideApproach } = chapterLocation(id);
@@ -259,6 +257,7 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
       ${combat}
       ${defense ? stat('shield', '방어력', `${defense.armor}${filmDefense ? ` → ${filmDefense.armor}` : ''}`)
       + stat('resistance', '마법 저항', `${Math.round(defense.magicResistance * 100)}%${filmDefense ? ` → ${Math.round(filmDefense.magicResistance * 100)}%` : ''}`) : ''}
+      ${!shop && 'cue' in data ? `<span class="card-trait">등장 예고 · ${data.cue}</span>` : ''}
       <span class="card-trait">${data.trait}</span>
     ` }, flipped);
   }).join('');
@@ -369,16 +368,17 @@ function vacationChoice(graphic: Icon, label: string, plan: string, [effect, val
 }
 
 export function battlePage(battle: Battle) {
-  const map = mapOfChapter(battle.chapter);
+  const map = mapOfChapter(battle.chapter, battle.wave);
+  const leg = tripLegAt(battle.chapter, battle.wave);
   const paths = mapPaths(map);
   const chapter = chapterOf(battle.chapter);
   const stages = chapter.waves.length;
   const id = battle.chapter;
   const branch = typeof id === 'string';
-  const label = branch ? `선택 챕터 ${chapter.title}` : `${id + 1}챕터`;
+  const label = branch ? `선택 챕터 ${branchLabel(id)}` : `${id + 1}챕터`;
   return `<main class="battle">
     <h1 class="sr-only" data-screen-title tabindex="-1">${branch ? label : '전투'}</h1>
-    <section class="board" aria-label="${label} 배치 지도">
+    <section class="board" aria-label="${label} 배치 지도${leg ? ` · ${leg.name}` : ''}">
       <div id="game-canvas" aria-hidden="true"></div>
       <div class="range-preview" id="range-preview" aria-hidden="true" hidden></div>
       <header class="battle-top${battle.chapter === 0 ? ' battle-top--tutorial' : ''}">
@@ -399,6 +399,7 @@ export function battlePage(battle: Battle) {
           ${iconButton('pause', 'pause', '일시정지', 'pause-button')}
         </div>
         <div class="battle-context">
+          ${leg ? `<span class="trip-location">${leg.index + 1} / ${leg.count} 구간 · ${leg.name}</span>` : ''}
           <div class="boss-meter" id="boss-meter" hidden>${icon('enemy', 'boss-emblem')}
             <progress max="1" value="1" aria-label="보스 체력"></progress><span class="boss-phases" aria-hidden="true"></span>
           </div>
@@ -407,7 +408,7 @@ export function battlePage(battle: Battle) {
             <span class="countdown-play">바로 시작</span><span class="countdown-wait">배치 대기</span><strong id="prep-seconds"></strong>
           </button>
           <div class="wave-briefing" id="wave-briefing" hidden>
-            <span id="wave-entrances"></span><span id="wave-opening" hidden></span><strong id="wave-boss" hidden></strong>
+            <span id="wave-entrances"></span><span id="wave-opening" hidden></span><span id="wave-event-cues" hidden></span><strong id="wave-boss" hidden></strong>
           </div>
           <div class="school-event" id="school-event" role="status" hidden></div>
           <section class="break-box" id="break-box" aria-label="쉬는 시간" hidden>

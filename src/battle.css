@@ -400,3 +400,24 @@
   .hud-value .icon { width: 22px; height: 22px; }
   .hud-value small { display: none; }
 }
+
+.trip-location {
+  align-self: center;
+  padding: 4px 8px;
+  border: 1px solid #9f8264;
+  border-radius: 6px 7px 5px 7px;
+  background: #f8eccc;
+  color: #58372b;
+  font-size: .78rem;
+  font-weight: 750;
+}
+
+#wave-event-cues:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  padding-top: 2px;
+  border-top: 1px dashed #b28a73;
+  color: #67423c;
+  font-size: .74rem;
+}

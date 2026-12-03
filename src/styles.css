@@ -181,7 +181,7 @@ img { display: block; max-width: 100%; }
 }
 .chapter-dock .icon-button { width: clamp(47px, 5vw, 55px); height: clamp(47px, 5vw, 55px); border-color: #b8a585; }
 .chapter-dock .icon-button > .icon { width: 79%; height: 79%; }
-@media (max-width: 870px) {
+@media (max-width: 1100px) {
   .chapter-paper { max-width: 560px; }
   .chapter-trail {
     --map-layout: narrow;

@@ -3,8 +3,9 @@ import './tutorial.css';
 import { GameAudio } from './audio';
 import { mountChapterRoute } from './chapter-route';
 import { BASE_STUDENT_IDS, chapterOf, ENEMIES, isExam, mapOfChapter, mapPaths, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type ChapterId, type StudentId } from './data';
-import { BREAD_GUARDS, breadGuardPoint, chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, isBreadGuardTower, LUNCH_MENU_IDS, newBattle, passedMidterm, promote, sell, setTargetPriority, snackSkillUnavailable, startWave, studentKind, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type Student, type VacationPlanId } from './game/battle';
-import { BRANCH_CHAPTERS, BRANCH_IDS, isBranchId } from './game/branches';
+import { BREAD_GUARDS, breadGuardPoint, chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, isBreadGuardTower, LUNCH_BONUS, LUNCH_MENU_IDS, newBattle, passedMidterm, promote, sell, setTargetPriority, snackSkillUnavailable, startWave, studentKind, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type Student, type VacationPlanId } from './game/battle';
+import { branchAvailable, branchLabel, branchParent, BRANCH_IDS, isBranchId } from './game/branches';
+import { tripLegAt, TRIP_RULE } from './game/event-chapters';
 import { BattleHud, type ActionPreview, type SnackPanel } from './game/hud';
 import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, requiredResearchChapter, researchUnlock, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
@@ -139,7 +140,7 @@ class GameApp {
     if (this.screen === 'settings') this.screenRoot.innerHTML = settingsPage(this.save.options, this.capture);
     if (this.screen === 'battle' && this.battle) {
       this.screenRoot.innerHTML = battlePage(this.battle);
-      this.hud = new BattleHud(this.screenRoot, this.battle.chapter);
+      this.hud = new BattleHud(this.screenRoot, this.battle.chapter, this.battle.wave);
       if (this.battle.chapter === 0) this.tutorial = new BattleTutorial(this.screenRoot);
       this.updateHud();
     }
@@ -220,41 +221,45 @@ class GameApp {
     this.updateMusic();
     window.scrollTo(0, 0);
 
-    if (!replaying) {
-      const { title, story } = chapterOf(chapter);
+    if (!replaying || tripLegAt(chapter, 0)) {
+      const { story } = chapterOf(chapter);
       const main = typeof chapter === 'number';
-      this.showPanel('chapter', main ? '방어 시작' : title, `<div class="chapter-intro">${chapterArt(chapter)}
+      this.showPanel('chapter', main ? '방어 시작' : branchLabel(chapter), `<div class="chapter-intro">${chapterArt(chapter)}
         <p class="panel-note">${story}</p></div>
         <div class="panel-actions">${iconButton('resume', 'play', '방어 시작', 'primary')}</div>`, false, main ? 'map' : undefined);
     }
 
+    this.mountBoard(battle);
+  }
+
+  private mountBoard(battle: Battle) {
     const canvas = this.screenRoot.querySelector<HTMLElement>('#game-canvas')!;
     void import('./game/scene').then(({ mountBattle }) => {
-      if (this.battle !== battle) return;
+      if (this.battle !== battle || !canvas.isConnected) return;
       this.disposeBoard = mountBattle(canvas, battle, {
-        active: () => this.battle === battle && this.isBattleActive() && !this.panel && !document.hidden,
+        active: () => this.battle === battle && canvas.isConnected && this.isBattleActive() && !this.panel && !document.hidden,
         tutorialActive: () => this.tutorial?.active ?? false,
         speed: () => this.speed,
         reducedMotion: () => document.documentElement.hasAttribute('data-reduced-motion'),
         layout: (layout) => {
-          if (this.battle !== battle) return;
+          if (this.battle !== battle || !canvas.isConnected) return;
           this.hud?.resize(layout);
           this.updateTutorial();
         },
         ready: () => {
-          if (this.battle !== battle) return;
+          if (this.battle !== battle || !canvas.isConnected) return;
           this.boardReady = true;
           this.screenRoot.querySelector('#board-loading')?.remove();
           this.updateHud();
         },
         events: (events) => {
-          if (this.battle === battle) this.battleEvents(events);
+          if (this.battle === battle && canvas.isConnected) this.battleEvents(events);
         },
         inspectEnemy: (id) => this.battle === battle && this.inspectEnemy(id),
         selectedEnemy: () => this.selectedEnemy,
       });
     }).catch(() => {
-      if (this.battle !== battle) return;
+      if (this.battle !== battle || !canvas.isConnected) return;
       const loading = this.screenRoot.querySelector('#board-loading');
       if (loading) loading.textContent = '지도를 불러오지 못했습니다. 메뉴로 나갔다가 다시 열어 주세요.';
     });
@@ -266,7 +271,7 @@ class GameApp {
   }
 
   private selectBranch(id: unknown) {
-    if (this.screen !== 'home' || this.panel || !isBranchId(id) || this.save.cleared < BRANCH_CHAPTERS[id].requiredClear) return;
+    if (this.screen !== 'home' || this.panel || !isBranchId(id) || !branchAvailable(id, this.save)) return;
     this.begin(id);
   }
 
@@ -321,14 +326,14 @@ class GameApp {
     if (!this.battle || this.panel) return null;
     const slot = this.placementSlot ?? this.hovered ?? this.inspected;
     if (slot === null) return null;
-    const point = mapOfChapter(this.battle.chapter).positions[slot];
+    const point = mapOfChapter(this.battle.chapter, this.battle.wave).positions[slot];
     if (!point) return null;
     if (this.snackPanel === 'target') return { point, range: SNACK_SKILLS.notes.range };
     if (this.placementSlot !== null) {
       const kind = this.placementChoice();
       if (!kind) return null;
       return isBreadGuardTower(kind)
-        ? { point: breadGuardPoint(this.battle.chapter, { slot, post: 0 }), range: BREAD_GUARDS.reach }
+        ? { point: breadGuardPoint(this.battle.chapter, { slot, post: 0 }, this.battle.wave), range: BREAD_GUARDS.reach }
         : { point, range: STUDENTS[kind].range };
     }
     const unit = this.battle.students.find((entry) => entry.slot === slot);
@@ -438,7 +443,7 @@ class GameApp {
   }
 
   private chooseSlot(slot: number, keyboard: boolean) {
-    if (!this.battle || !this.boardReady || !this.isBattleActive() || this.panel || !mapOfChapter(this.battle.chapter).positions[slot]) return;
+    if (!this.battle || !this.boardReady || !this.isBattleActive() || this.panel || !mapOfChapter(this.battle.chapter, this.battle.wave).positions[slot]) return;
     const used = this.battle.students.find((unit) => unit.slot === slot);
     if (this.snackPanel === 'target') {
       if (used) this.castSnackSkill('notes', slot);
@@ -601,6 +606,27 @@ class GameApp {
     else this.updateHud();
   }
 
+  private enterTripLeg(battle: Battle) {
+    const leg = tripLegAt(battle.chapter, battle.wave);
+    if (!leg) return;
+    // Let the old Phaser frame complete before disposing its canvas.
+    queueMicrotask(() => {
+      if (this.battle !== battle) return;
+      this.releaseBoard();
+      this.battle = battle;
+      this.placementSlot = this.hovered = null;
+      this.hoveredChoice = this.chosenPlacement = null;
+      this.snackPanel = null;
+      this.inspectSlot(null);
+      this.renderScreen(false);
+      this.showPanel('chapter', `${leg.index + 1} / ${leg.count} 구간 · ${leg.name}`,
+        `<p class="panel-note">${TRIP_RULE}</p>
+         <p class="panel-note">가져온 전투 코인 ${battle.coins - (battle.lunch ? LUNCH_BONUS.coins : 0)}${battle.lunch ? ` · 점심시간 보상 +${LUNCH_BONUS.coins}` : ''}</p>
+         <div class="panel-actions">${iconButton('resume', 'play', '배치 준비', 'primary')}</div>`);
+      this.mountBoard(battle);
+    });
+  }
+
   private battleEvents(events: BattleEvent[]) {
     if (events.some(({ type }) => type === 'class-start' || type === 'clear')) {
       // A touch preview from the previous phase must be confirmed in the new phase.
@@ -654,12 +680,19 @@ class GameApp {
           }
           this.audio.play('clear');
           break;
+        case 'trip-leg':
+          this.audio.play('clear');
+          break;
         case 'finish':
           this.finish(event.victory, lastLeak);
           break;
       }
     }
     if (progressChanged) this.persist();
+    if (this.battle && events.some(({ type }) => type === 'trip-leg')) {
+      this.enterTripLeg(this.battle);
+      return;
+    }
     this.updateHud();
     this.updateMusic();
   }
@@ -692,12 +725,16 @@ class GameApp {
           this.save.cleared = id + 1;
           if (next !== null) this.save.revealChapter = next;
           unlockedResearch = RESEARCH_IDS.filter((research) => requiredResearchChapter(research, id) === id + 1);
-          const branch = BRANCH_IDS.find((key) => BRANCH_CHAPTERS[key].requiredClear === id + 1);
-          if (branch) unlockedBranch = BRANCH_CHAPTERS[branch].title;
+          const branch = BRANCH_IDS.find((key) => branchParent(key) === id);
+          if (branch) unlockedBranch = branchLabel(branch);
         }
       }
     } else {
-      if (victory && !previousRecord) reward = chapter.reward;
+      if (victory && !previousRecord) {
+        reward = chapter.reward;
+        const next = BRANCH_IDS.find((key) => branchParent(key) === id);
+        if (next) unlockedBranch = branchLabel(next);
+      }
       if (recordImproved) this.save.branches[id] = { record };
     }
     this.save.coins += reward;
@@ -709,7 +746,7 @@ class GameApp {
     const note = victory ? (lastClear ? '모든 메인 챕터를 완료했습니다.' : '')
       : battle.loss === 'boss' ? '보스가 방어선에 도달했습니다.' : 'HP를 모두 잃었습니다.';
     const name = branch ? chapter.title : `${id + 1}챕터 · ${chapter.title}`;
-    const entrance = lastLeak && mapPaths(mapOfChapter(battle.chapter)).length > 1 ? `입구 ${lastLeak.lane + 1} · ` : '';
+    const entrance = lastLeak && mapPaths(mapOfChapter(battle.chapter, battle.wave)).length > 1 ? `입구 ${lastLeak.lane + 1} · ` : '';
     const cause = !victory && lastLeak ? `${entrance}${ENEMIES[lastLeak.kind].name} 통과 · HP ${lastLeak.moraleLost} 손실` : '';
     this.showPanel('result', title, `<div class="result-summary">
       ${!victory || branch ? `<p class="result-stage">${name}${victory ? '' : `<br>도달 스테이지 ${battle.wave + 1} / ${chapter.waves.length}`}</p>` : ''}
