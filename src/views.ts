@@ -206,7 +206,7 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
     const guards = unit && breadGuardStats(unit);
     const secondary = stats?.range ?? ENEMIES[id as EnemyId].hp;
     const combat = guards ? guardStats(guards)
-      : stat('damage', '공격력', (stats?.damage ?? data.damage).toLocaleString('ko-KR'))
+      : stat('damage', shop ? '공격력' : '통과 시 HP 피해', (stats?.damage ?? data.damage).toLocaleString('ko-KR'))
         + stat(shop ? 'range' : 'heart', shop ? '사거리' : '체력', secondary.toLocaleString('ko-KR'));
     const defense = shop ? null : enemyDefense(id as EnemyId);
     const filmDefense = id === 'filmFolder' ? enemyDefense(id, ENEMIES.filmFolder.filmThreshold) : null;
@@ -334,7 +334,7 @@ export function battlePage(battle: Battle) {
       <div class="range-preview" id="range-preview" aria-hidden="true" hidden></div>
       <header class="battle-top${battle.chapter === 0 ? ' battle-top--tutorial' : ''}">
         <div class="battle-resources">
-          <span class="hud-value" title="정신력">${icon('heart')}<span class="sr-only">정신력 </span><strong id="morale">${battle.hp}</strong><small>/${maxMorale(battle.research)}</small></span>
+          <span class="hud-value" title="HP">${icon('heart')}<span>HP</span> <strong id="morale">${battle.hp}</strong><small>/${maxMorale(battle.research)}</small></span>
           <span class="hud-value" title="전투 코인">${coin()}<span class="sr-only">전투 코인 </span><strong id="field-coins">${battle.coins}</strong></span>
         </div>
         <div class="battle-stage">
@@ -393,7 +393,7 @@ export function battlePage(battle: Battle) {
         <div class="snack-options" id="snack-options" role="group" aria-label="간식 스킬" hidden>
           ${SNACK_SKILL_IDS.map((id) => {
             const skill = SNACK_SKILLS[id];
-            const effect = id === 'snackTime' ? `정신력과 빵 전사 체력을 ${snackHeal(battle.research)}씩 회복합니다.` : skill.effect;
+            const effect = id === 'snackTime' ? `HP와 빵 전사의 체력을 각각 ${snackHeal(battle.research)} 회복합니다.` : skill.effect;
             return `<button type="button" class="icon-button snack-skill" data-action="snack-skill" data-action-preview data-skill="${id}"
               aria-label="${skill.name}, 간식 ${skill.cost}" aria-describedby="skill-info-${id} skill-state-${id}">
               <span class="snack-skill-cost">${icon(`skill-${id}`)}<strong>${skill.cost}</strong></span>

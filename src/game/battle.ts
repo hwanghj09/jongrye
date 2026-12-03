@@ -130,7 +130,7 @@ export const LUNCH_MENUS = {
   chicken: { name: '치킨', effect: '공격력 +12%', attack: 1.12 },
   porkCutlet: { name: '돈가스', effect: '코인 +55', coins: 55 },
   curry: { name: '카레', effect: '공격속도 +12%', rate: 1.12 },
-  iceCream: { name: '아이스크림', effect: '정신력 +14', morale: 14 },
+  iceCream: { name: '아이스크림', effect: 'HP 14 회복', morale: 14 },
   milk: { name: '우유', effect: '공격 봉인 시간 −35%', stun: 0.65 },
 } as const;
 export type LunchMenuId = keyof typeof LUNCH_MENUS;
@@ -139,7 +139,7 @@ export const VACATION_SECONDS = 24;
 export const VACATION_PLANS = {
   homework: { name: '방학 숙제', effect: '전투 코인 +90', coins: 90 },
   picnic: { name: '간식 나들이', effect: '간식 +3', snacks: 3 },
-  rest: { name: '푹 쉬기', effect: '1스테이지 정신력 손실 절반', moraleDamage: 0.5 },
+  rest: { name: '푹 쉬기', effect: '1스테이지 HP 손실 절반', moraleDamage: 0.5 },
 } as const;
 export type VacationPlanId = keyof typeof VACATION_PLANS;
 export const VACATION_PLAN_IDS = Object.keys(VACATION_PLANS) as VacationPlanId[];
@@ -438,7 +438,7 @@ export function snackSkillUnavailable(battle: Battle, id: SnackSkillId): string 
   if (cooldown) return `대기 ${Math.ceil(cooldown)}초`;
   if (!isActive(battle) || (id !== 'snackTime' && battle.mode !== 'wave')) return '전투 시작 후 사용';
   if (battle.snacks.count < SNACK_SKILLS[id].cost) return '간식 부족';
-  if (id === 'snackTime' && battle.hp === maxMorale(battle.research) && !battle.guards.some((guard) => woundedBreadGuard(battle, guard))) return '회복할 체력이 없음';
+  if (id === 'snackTime' && battle.hp === maxMorale(battle.research) && !battle.guards.some((guard) => woundedBreadGuard(battle, guard))) return '회복 대상 없음';
   if (id === 'notes' && !battle.students.length) return '배치한 학생 필요';
   if (id === 'deadline' && !battle.enemies.some((enemy) => enemy.kind === 'assignment' && enemy.hp > 0)) return '수행평가 등장 후 사용';
 }

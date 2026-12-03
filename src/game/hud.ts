@@ -516,7 +516,7 @@ export class BattleHud {
     } else {
       const id = button.dataset.skill as SnackSkillId;
       const { name, effect, cost, cooldown } = SNACK_SKILLS[id];
-      const description = id === 'snackTime' ? `정신력과 빵 전사의 체력을 각각 ${snackHeal(battle.research)} 회복합니다.` : effect;
+      const description = id === 'snackTime' ? `HP와 빵 전사의 체력을 각각 ${snackHeal(battle.research)} 회복합니다.` : effect;
       const status = button.querySelector('.snack-skill-state')?.textContent ?? '';
       const duration = TIMED_SNACK_SKILLS.find((skill) => skill === id);
       const remaining = duration ? battle.snacks.active[duration] : undefined;
@@ -555,7 +555,7 @@ export class BattleHud {
       <div class="enemy-health"><span>체력</span><progress max="${maxHp}" value="${hp}" aria-label="적 체력"></progress>
         <strong>${hp.toLocaleString('ko-KR')} / ${maxHp.toLocaleString('ko-KR')}</strong></div>
       <dl class="enemy-stats">
-        ${enemyStat('damage', '공격력', damage)}
+        ${enemyStat('damage', '통과 시 HP 피해', damage)}
         ${enemyStat('speed', '기본 속도', speed)}
         ${armor ? enemyStat('shield', '방어력', armor) : ''}
         ${magicResistance ? enemyStat('resistance', '마법 저항', `${Math.round(magicResistance * 100)}%`) : ''}

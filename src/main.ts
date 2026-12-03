@@ -623,9 +623,9 @@ class GameApp {
       : [];
     const title = victory ? (lastClear ? '최후의 종례' : '종례가 울렸다') : '전투 패배';
     const note = victory ? (lastClear ? '모든 챕터를 완료했습니다.' : '')
-      : battle.loss === 'boss' ? '보스가 방어선에 도달했습니다.' : '정신력을 모두 잃었습니다.';
+      : battle.loss === 'boss' ? '보스가 방어선에 도달했습니다.' : 'HP를 모두 잃었습니다.';
     const entrance = lastLeak && mapPaths(mapOfChapter(battle.chapter)).length > 1 ? `입구 ${lastLeak.lane + 1} · ` : '';
-    const cause = !victory && lastLeak ? `${entrance}${ENEMIES[lastLeak.kind].name} 통과 · 정신력 ${lastLeak.moraleLost} 손실` : '';
+    const cause = !victory && lastLeak ? `${entrance}${ENEMIES[lastLeak.kind].name} 통과 · HP ${lastLeak.moraleLost} 손실` : '';
     this.showPanel('result', title, `<div class="result-summary">
       ${victory ? '' : `<p class="result-stage">${battle.chapter + 1}챕터 · ${chapter.title}<br>도달 스테이지 ${battle.wave + 1} / ${chapter.waves.length}</p>`}
       ${note ? `<p class="panel-note">${note}</p>` : ''}
