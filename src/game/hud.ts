@@ -1,8 +1,8 @@
 import { art, chapterOf, DAMAGE_LABELS, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, STUDENTS, studentTexture, type ChapterId, type Point, type StudentId } from '../data';
-import { BREAD_GUARDS, breadGuardStats, currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasRevisedFormation, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, remainingLatches, sellValue, snackHeal, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type Enemy, type LunchMenuId, type PromotionProgress, type Student, type TargetPriority } from './battle';
+import { breadGuardStats, currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasRevisedFormation, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, remainingLatches, sellValue, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type Enemy, type LunchMenuId, type PromotionProgress, type Student, type TargetPriority } from './battle';
 import { lunchChoiceText } from './lunch';
 import { keyLabel, type Options } from '../save';
-import { coin, icon, iconButton, type Icon } from '../ui';
+import { coin, formatRange, icon, iconButton, type Icon } from '../ui';
 import { screenPoint, withinView, type BoardLayout } from './layout';
 import { SCHOOL_EVENTS } from './school-events';
 import { SNACK_SKILLS, TIMED_SNACK_SKILLS, type SnackSkillId } from './snack-skills';
@@ -489,14 +489,14 @@ export class BattleHud {
     const availableSlot = this.placementSlot !== null && !bySlot.has(this.placementSlot) && deploymentSlotAllowed(battle, this.placementSlot);
     const confirmable = selected !== null && controls.placementChoice === selected && !this.placement.hidden;
     this.placementConfirm.hidden = !confirmable;
-    this.placementConfirm.disabled = !confirmable || !availableSlot || battle.coins < deploymentPrice(selected, battle.research);
+    this.placementConfirm.disabled = !confirmable || !availableSlot || battle.coins < deploymentPrice(selected);
     if (selected) {
-      this.placementConfirm.setAttribute('aria-label', `${STUDENTS[selected].name} 배치, 전투 코인 ${deploymentPrice(selected, battle.research)}`);
+      this.placementConfirm.setAttribute('aria-label', `${STUDENTS[selected].name} 배치, 전투 코인 ${deploymentPrice(selected)}`);
     }
     if (this.placementSlot !== null) {
       for (const button of this.options) {
         const kind = button.dataset.student as StudentId;
-        const price = deploymentPrice(kind, battle.research);
+        const price = deploymentPrice(kind);
         const unaffordable = battle.coins < price;
         button.toggleAttribute('data-unaffordable', unaffordable);
         button.setAttribute('aria-label', `${STUDENTS[kind].name}, 전투 코인 ${price}${unaffordable ? ', 코인 부족' : ''}`);
@@ -535,7 +535,7 @@ export class BattleHud {
       return false;
     }
     const { name, role, trait } = STUDENTS[kind];
-    const price = deploymentPrice(kind, battle.research);
+    const price = deploymentPrice(kind);
     const shortfall = price - battle.coins;
     const unavailable = !availableSlot || shortfall > 0;
     const note = !availableSlot ? '이 자리에 배치할 수 없습니다.' : shortfall > 0 ? `전투 코인 ${shortfall}개 부족` : '';
@@ -544,10 +544,10 @@ export class BattleHud {
     this.placementPreviewKey = key;
     this.placementPreview.hidden = false;
     const unit = { kind, level: 1 };
-    const { damage, range, interval } = studentStats(unit);
-    const guards = breadGuardStats(unit);
-    const stats = guards ? `빵 전사 타격 ${guards.damage} · 길막 반경 ${BREAD_GUARDS.reach}`
-      : `${DAMAGE_LABELS[damageTypeOf(kind)]} ${damage} · 사거리 ${range} · ${interval.toFixed(2)}초 간격`;
+    const { damage, range, interval } = studentStats(unit, battle.cards);
+    const guards = breadGuardStats(unit, battle.cards);
+    const stats = guards ? `빵 전사 타격 ${guards.damage} · 길막 반경 ${formatRange(guards.range)}`
+      : `${DAMAGE_LABELS[damageTypeOf(kind)]} ${damage} · 사거리 ${formatRange(range)} · ${interval.toFixed(2)}초 간격`;
     this.placementInfo.innerHTML = previewMarkup({
       name, role, description: trait, stats, cost: `${coin()} 전투 코인 ${price}`, note, unavailable,
     });
@@ -580,7 +580,7 @@ export class BattleHud {
     } else {
       const id = button.dataset.skill as SnackSkillId;
       const { name, effect, cost, cooldown } = SNACK_SKILLS[id];
-      const description = id === 'snackTime' ? `HP와 빵 전사의 체력을 각각 ${snackHeal(battle.research)} 회복합니다.` : effect;
+      const description = id === 'snackTime' ? `HP와 빵 전사의 체력을 각각 ${SNACK_SKILLS.snackTime.heal} 회복합니다.` : effect;
       const status = button.querySelector('.snack-skill-state')?.textContent ?? '';
       const duration = TIMED_SNACK_SKILLS.find((skill) => skill === id);
       const remaining = duration ? battle.snacks.active[duration] : undefined;
@@ -617,7 +617,7 @@ export class BattleHud {
           <span class="enemy-role">${role}${isExam(kind) ? ` · ${phase}페이즈` : ''}</span></div>
       </div>
       <div class="enemy-health"><span>체력</span><progress max="${maxHp}" value="${hp}" aria-label="적 체력"></progress>
-        <strong>${hp.toLocaleString('ko-KR')} / ${maxHp.toLocaleString('ko-KR')}</strong></div>
+        <strong>${Math.ceil(hp).toLocaleString('ko-KR')} / ${maxHp.toLocaleString('ko-KR')}</strong></div>
       <dl class="enemy-stats">
         ${enemyStat('damage', '통과 시 HP 피해', damage)}
         ${enemyStat('speed', '기본 속도', speed)}
@@ -644,20 +644,20 @@ export class BattleHud {
     const canUpgrade = unit.level < MAX_UNIT_LEVEL;
     const promotion = canUpgrade || unit.specialization ? undefined : promotionFor(unit.kind);
     const panel = controls.towerPanel;
-    const cost = canUpgrade ? upgradeCost(unit, battle.research) : promotion?.cost;
+    const cost = canUpgrade ? upgradeCost(unit, battle.cards) : promotion?.cost;
     const key = `${unit.slot}:${kind}:${unit.level}:${unit.targetPriority}:${panel}`;
     const changed = key !== this.detailKey;
     const wasFocused = changed && this.detail.contains(document.activeElement);
-    const refund = sellValue(unit, battle.research);
+    const refund = sellValue(unit);
     const { name, role, trait } = STUDENTS[kind];
-    const guards = breadGuardStats(unit);
+    const guards = breadGuardStats(unit, battle.cards);
     if (changed) {
       this.detailKey = key;
       this.detail.classList.toggle('is-promoting', panel === 'promotion');
-      const { damage, range, interval } = studentStats(unit);
+      const { damage, range, interval } = studentStats(unit, battle.cards);
       const combat = guards
-        ? `빵 전사 공격력 ${guards.damage} · 사거리 ${BREAD_GUARDS.reach} (길막 반경) · 최대 ${guards.count}기`
-        : `공격력 ${damage} · 사거리 ${range} · ${interval.toFixed(2)}초 간격`;
+        ? `빵 전사 공격력 ${guards.damage} · 사거리 ${formatRange(guards.range)} (길막 반경) · 최대 ${guards.count}기`
+        : `공격력 ${damage} · 사거리 ${formatRange(range)} · ${interval.toFixed(2)}초 간격`;
       this.detail.innerHTML = `<div class="battle-preview tower-info" id="tower-info"${panel ? ' hidden' : ''}>
         ${previewMarkup({ name, titleId: 'tower-name', role, description: trait, stats: `레벨 ${unit.level} · ${combat}` })}
         <p class="sell-description" id="sell-description" hidden>${name} 판매 · 전투 코인 ${refund}개 환급</p>

@@ -1,12 +1,12 @@
 import {
-  BASE_STUDENT_IDS, chairBraced, chapterOf, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, isTextbook, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentUnlocked, tapeMotion, pitchTimerMotion,
+  BASE_STUDENT_IDS, chairBraced, chapterOf, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, isTextbook, mapOfChapter, mapPaths, MAX_MORALE, MAX_UNIT_LEVEL, promotionFor, CHAPTERS, STUDENTS, studentUnlocked, tapeMotion, pitchTimerMotion,
   type ChapterId, type DamageType, type EnemyId, type Point, type StudentId,
 } from '../data';
 import { BRANCH_IDS } from './branches';
 import { tripLegAt } from './event-chapters';
 import { EARLY_WAVE_GROUPS, type FormationGroup } from './campaign';
 import { SCHOOL_EVENTS } from './school-events';
-import { maxMorale, RESEARCH, type Research } from './research';
+import { cardAmount, NO_CARDS, type CardLevels } from './research-cards';
 import { newSnackSkills, SNACK_SKILLS, SNACK_SKILL_IDS, SNACK_SUPPLY, TIMED_SNACK_SKILLS, type SnackSkillId, type SnackSkills } from './snack-skills';
 
 export const TARGET_PRIORITY_LABELS = { front: '선두', highHp: '체력 높음', lowHp: '체력 낮음' } as const;
@@ -24,6 +24,7 @@ export interface Student {
   level: number;
   cooldown: number;
   stunned: number;
+  paid: number;
   targetPriority: TargetPriority;
 }
 
@@ -85,7 +86,8 @@ export interface Battle {
   tutorialSkipped?: true;
   lunch?: { menu?: LunchMenuId };
   vacation?: VacationPlanId;
-  research: Research;
+  cards: CardLevels;
+  emergencyUsed: boolean;
   snacks: SnackSkills;
   nextEnemy: number;
   students: Student[];
@@ -110,6 +112,7 @@ export type BattleEvent =
   | { type: 'enemy-status' }
   | { type: 'countdown' }
   | { type: 'snack-update' }
+  | { type: 'emergency-heal'; amount: number }
   | { type: 'class-start' }
   | { type: 'clear' }
   | { type: 'trip-leg' }
@@ -257,7 +260,7 @@ export function chooseLunch(battle: Battle, menu: LunchMenuId): boolean {
     || !LUNCH_MENU_IDS.includes(menu)) return false;
   battle.lunch.menu = menu;
   if (menu === 'porkCutlet') battle.coins += LUNCH_MENUS.porkCutlet.coins;
-  if (menu === 'iceCream') battle.hp = Math.min(maxMorale(battle.research), battle.hp + LUNCH_MENUS.iceCream.morale);
+  if (menu === 'iceCream') battle.hp = Math.min(maxBattleHp(battle.cards), battle.hp + LUNCH_MENUS.iceCream.morale);
   return true;
 }
 
@@ -272,8 +275,7 @@ export function chooseVacation(battle: Battle, plan: VacationPlanId): boolean {
 
 function applyStun(battle: Battle, student: Student, duration: number) {
   const milkFactor = battle.lunch?.menu === 'milk' ? LUNCH_MENUS.milk.stun : 1;
-  const reduction = (battle.research.resilience ?? 0) * RESEARCH.resilience.reduction;
-  student.stunned = Math.max(student.stunned, duration * milkFactor * ((100 - reduction) / 100));
+  student.stunned = Math.max(student.stunned, duration * milkFactor);
 }
 
 function stunArea(battle: Battle, at: Point, { radius, stun, color }: { radius: number; stun: number; color: number }, events: BattleEvent[]) {
@@ -284,12 +286,16 @@ function stunArea(battle: Battle, at: Point, { radius, stun, color }: { radius: 
   events.push({ type: 'splash', at, color, radius });
 }
 
-export function newBattle(chapter: ChapterId = 0, wave = 0, research: Research = {}): Battle {
+export function maxBattleHp(cards: CardLevels) {
+  return MAX_MORALE + cardAmount(cards, 'hp');
+}
+
+export function newBattle(chapter: ChapterId = 0, wave = 0, cards: CardLevels = NO_CARDS): Battle {
   const lunch = wave === LUNCH_WAVE;
   return {
-    chapter, layoutVersion: BATTLE_LAYOUT_VERSION, wave, mode: 'ready', hp: maxMorale(research),
-    coins: chapterOf(chapter).startingCoins + 200 * wave + (research.preparation ?? 0) * RESEARCH.preparation.coins + (lunch ? LUNCH_BONUS.coins : 0),
-    lunch: lunch ? {} : undefined, research: { ...research }, snacks: newSnackSkills(),
+    chapter, layoutVersion: BATTLE_LAYOUT_VERSION, wave, mode: 'ready', hp: maxBattleHp(cards),
+    coins: chapterOf(chapter).startingCoins + 200 * wave + (wave === 0 ? cardAmount(cards, 'openingCoins') : 0) + (lunch ? LUNCH_BONUS.coins : 0),
+    lunch: lunch ? {} : undefined, cards: Object.freeze({ ...cards }), emergencyUsed: false, snacks: newSnackSkills(),
     spawnIndex: 0, spawnTime: 0, preparation: preparationSeconds(chapter, wave, lunch), nextEnemy: 1, students: [], enemies: [],
     guards: [], traps: [], defeated: 0, leaks: 0, loss: null,
   };
@@ -356,9 +362,8 @@ interface SynergyLink {
   to: number;
 }
 
-export function synergyLinks(battle: Pick<Battle, 'chapter' | 'wave' | 'students' | 'research'>): SynergyLink[] {
+export function synergyLinks(battle: Pick<Battle, 'chapter' | 'wave' | 'students'>): SynergyLink[] {
   const { positions } = mapOfChapter(battle.chapter, battle.wave);
-  const range = SYNERGY_LINK_RANGE + (battle.research.cooperation ?? 0) * RESEARCH.cooperation.range;
   const units = battle.students.map((student) => ({ slot: student.slot, kind: studentKind(student) }));
   const links: SynergyLink[] = [];
   for (const id of synergyIds) {
@@ -367,7 +372,7 @@ export function synergyLinks(battle: Pick<Battle, 'chapter' | 'wave' | 'students
     for (const unit of units) {
       if (unit.kind !== first) continue;
       for (const partner of partners) {
-        if (within(positions[unit.slot], positions[partner.slot], range)) {
+        if (within(positions[unit.slot], positions[partner.slot], SYNERGY_LINK_RANGE)) {
           links.push({ id, from: unit.slot, to: partner.slot });
         }
       }
@@ -383,40 +388,31 @@ export function synergyApplies(link: SynergyLink, slot: number, positions: reado
     || within(positions[link.to], positions[slot], range));
 }
 
-export function studentStats(student: Pick<Student, 'kind' | 'specialization' | 'level'>) {
+export function studentStats(student: Pick<Student, 'kind' | 'specialization' | 'level'>, cards: CardLevels = NO_CARDS) {
   const { damage, range, interval } = STUDENTS[studentKind(student)];
   const upgrades = student.level - 1;
   return {
-    damage: Math.round(damage * (1 + 0.44 * upgrades)),
-    range: range + 13 * upgrades,
-    interval: interval * (1 - 0.11 * upgrades),
+    damage: Math.round(damage * (1 + 0.44 * upgrades)) + cardAmount(cards, 'attack'),
+    range: (range + 13 * upgrades) * (1 + cardAmount(cards, 'range') / 100),
+    interval: interval * (1 - 0.11 * upgrades) / (1 + cardAmount(cards, 'attackSpeed') / 100),
   };
 }
 
-export function upgradeCost(student: Pick<Student, 'kind' | 'level'>, research: Research): number {
+export function upgradeCost(student: Pick<Student, 'kind' | 'level'>, cards: CardLevels): number {
   const base = Math.round(STUDENTS[student.kind].price * (student.level === 1 ? 0.65 : 1.05));
-  const discount = (research.training ?? 0) * RESEARCH.training.discount;
-  return Math.round(base * (100 - discount) / 100);
+  return Math.max(1, Math.round(base * (100 - cardAmount(cards, 'upgradeDiscount')) / 100));
 }
 
-export function deploymentPrice(kind: StudentId, research: Research): number {
-  const discount = (research.placement ?? 0) * RESEARCH.placement.discount;
-  return Math.round(STUDENTS[kind].price * (100 - discount) / 100);
+export function deploymentPrice(kind: StudentId): number {
+  return STUDENTS[kind].price;
 }
 
-export function sellValue(student: Student, research: Research): number {
-  const paid = deploymentPrice(student.kind, research) + (student.level > 1 ? upgradeCost({ kind: student.kind, level: 1 }, research) : 0)
-    + (student.level > 2 ? upgradeCost({ kind: student.kind, level: 2 }, research) : 0)
-    + (student.specialization ? promotionFor(student.kind)?.cost ?? 0 : 0);
-  return Math.floor(paid * 0.55);
+export function sellValue(student: Pick<Student, 'paid'>): number {
+  return Math.floor(student.paid * 55 / 100);
 }
 
 function isActive(battle: Battle): boolean {
   return battle.mode === 'ready' || battle.mode === 'wave';
-}
-
-export function snackHeal(research: Research): number {
-  return SNACK_SKILLS.snackTime.heal + (research.recovery ?? 0) * RESEARCH.recovery.heal;
 }
 
 export const BREAD_GUARDS = { respawn: 9, courierRespawn: 7, interval: 0.85, reach: 22 } as const;
@@ -425,14 +421,20 @@ export function isBreadGuardTower(kind: StudentId): boolean {
   return kind === 'snack' || (promotionFor('snack')?.options.includes(kind) ?? false);
 }
 
-export function breadGuardStats(student: Pick<Student, 'kind' | 'specialization' | 'level'>) {
+export function breadGuardRange(cards: CardLevels) {
+  return BREAD_GUARDS.reach * (1 + cardAmount(cards, 'range') / 100);
+}
+
+export function breadGuardStats(student: Pick<Student, 'kind' | 'specialization' | 'level'>, cards: CardLevels = NO_CARDS) {
   const kind = studentKind(student);
   if (!isBreadGuardTower(kind)) return undefined;
   const attackMultiplier = kind === 'snackSpender' ? 1.3 : 1;
   return {
     count: student.level,
     hp: [136, 184, 224][student.level - 1] + (kind === 'snackSupplier' ? 24 : 0),
-    damage: Math.round(studentStats(student).damage * attackMultiplier),
+    damage: Math.round(studentStats(student).damage * attackMultiplier) + cardAmount(cards, 'attack'),
+    interval: BREAD_GUARDS.interval / (1 + cardAmount(cards, 'attackSpeed') / 100),
+    range: breadGuardRange(cards),
     respawn: kind === 'snackCourier' ? BREAD_GUARDS.courierRespawn : BREAD_GUARDS.respawn,
   };
 }
@@ -471,7 +473,7 @@ export function snackSkillUnavailable(battle: Battle, id: SnackSkillId): string 
   if (cooldown) return `대기 ${Math.ceil(cooldown)}초`;
   if (!isActive(battle) || (id !== 'snackTime' && battle.mode !== 'wave')) return '전투 시작 후 사용';
   if (battle.snacks.count < SNACK_SKILLS[id].cost) return '간식 부족';
-  if (id === 'snackTime' && battle.hp === maxMorale(battle.research) && !battle.guards.some((guard) => woundedBreadGuard(battle, guard))) return '회복 대상 없음';
+  if (id === 'snackTime' && battle.hp === maxBattleHp(battle.cards) && !battle.guards.some((guard) => woundedBreadGuard(battle, guard))) return '회복 대상 없음';
   if (id === 'notes' && !battle.students.length) return '배치한 학생 필요';
   if (id === 'deadline' && !battle.enemies.some((enemy) => enemy.kind === 'assignment' && enemy.hp > 0)) return '수행평가 등장 후 사용';
 }
@@ -481,8 +483,8 @@ export function useSnackSkill(battle: Battle, id: SnackSkillId, slot?: number): 
   if (id === 'notes' && !battle.students.some((unit) => unit.slot === slot)) return false;
   const { snacks } = battle;
   if (id === 'snackTime') {
-    const heal = snackHeal(battle.research);
-    battle.hp = Math.min(maxMorale(battle.research), battle.hp + heal);
+    const heal = SNACK_SKILLS.snackTime.heal;
+    battle.hp = Math.min(maxBattleHp(battle.cards), battle.hp + heal);
     for (const guard of battle.guards) {
       const owner = battle.students.find((student) => student.slot === guard.slot);
       const stats = owner && breadGuardStats(owner);
@@ -527,10 +529,10 @@ function tickSnackSkills(battle: Battle, seconds: number, events: BattleEvent[])
 export function deploy(battle: Battle, kind: StudentId, slot: number): boolean {
   if (!isActive(battle) || !BASE_STUDENT_IDS.includes(kind) || !deploymentSlotAllowed(battle, slot)
     || battle.students.some((student) => student.slot === slot)) return false;
-  const price = deploymentPrice(kind, battle.research);
+  const price = deploymentPrice(kind);
   if (battle.coins < price) return false;
   battle.coins -= price;
-  const student: Student = { slot, kind, level: 1, cooldown: 0, stunned: 0, targetPriority: 'front' };
+  const student: Student = { slot, kind, level: 1, cooldown: 0, stunned: 0, targetPriority: 'front', paid: price };
   battle.students.push(student);
   recruitBreadGuards(battle, student);
   return true;
@@ -552,10 +554,11 @@ export function setTargetPriority(battle: Battle, slot: number, priority: unknow
 export function upgrade(battle: Battle, slot: number): boolean {
   const student = battle.students.find((entry) => entry.slot === slot);
   if (!isActive(battle) || !student || student.level >= MAX_UNIT_LEVEL) return false;
-  const cost = upgradeCost(student, battle.research);
+  const cost = upgradeCost(student, battle.cards);
   if (battle.coins < cost) return false;
   const previousGuardHp = breadGuardStats(student)?.hp;
   battle.coins -= cost;
+  student.paid += cost;
   student.level += 1;
   increaseBreadGuardHealth(battle, student, previousGuardHp);
   recruitBreadGuards(battle, student);
@@ -600,6 +603,7 @@ export function promote(battle: Battle, slot: number, kind: StudentId, progress:
     || promotionRequirement(battle, slot, kind, progress)) return false;
   const previousGuardHp = breadGuardStats(student)?.hp;
   battle.coins -= promotion.cost;
+  student.paid += promotion.cost;
   student.specialization = kind;
   increaseBreadGuardHealth(battle, student, previousGuardHp);
   return true;
@@ -608,7 +612,7 @@ export function promote(battle: Battle, slot: number, kind: StudentId, progress:
 export function sell(battle: Battle, slot: number): boolean {
   const index = battle.students.findIndex((entry) => entry.slot === slot);
   if (!isActive(battle) || index === -1) return false;
-  battle.coins += sellValue(battle.students[index], battle.research);
+  battle.coins += sellValue(battle.students[index]);
   battle.students.splice(index, 1);
   battle.guards = battle.guards.filter((guard) => guard.slot !== slot);
   battle.traps = battle.traps.filter((trap) => trap.slot !== slot);
@@ -789,6 +793,7 @@ function damageEnemy(battle: Battle, enemy: Enemy, damage: number, events: Battl
   const multiplier = enemy.mark && enemy.mark.slot !== slot ? PROMOTION_EFFECTS.markMultiplier : 1;
   const adapted = kind === 'gradingStamp' && enemy.lastDamageType === type ? 1 - ENEMIES.gradingStamp.repeatResistance : 1;
   let received = damageAfterDefense(damage, type, armor, defense.magicResistance, multiplier * adapted);
+  if (isExam(kind)) received *= 1 + cardAmount(battle.cards, 'bossDamage') / 100;
   if (kind === 'gradingStamp') enemy.lastDamageType = type;
   if (kind === 'pencilCase') {
     const latches = remainingLatches(enemy);
@@ -837,7 +842,7 @@ function prefersTarget({ chapter, wave }: Battle, enemy: Enemy, current: Enemy, 
 
 function attack(battle: Battle, student: Student, power: number, sugar: boolean, events: BattleEvent[]) {
   const kind = studentKind(student);
-  const stats = studentStats(student);
+  const stats = studentStats(student, battle.cards);
   const from = mapOfChapter(battle.chapter, battle.wave).positions[student.slot];
   let target: Enemy | undefined;
   let to: Point | undefined;
@@ -889,6 +894,7 @@ function attack(battle: Battle, student: Student, power: number, sugar: boolean,
 }
 
 function applyPromotionEffects(battle: Battle, slot: number, kind: StudentId, target: Enemy, from: Point, to: Point, range: number, sugar: boolean) {
+  const longerSlow = 1 + cardAmount(battle.cards, 'slowDuration') / 100;
   if (target.hp > 0) {
     if (kind === 'infoSpecialist') target.mark = { slot, remaining: PROMOTION_EFFECTS.markTime };
     if (kind === 'delinquent') target.armorDown = PROMOTION_EFFECTS.armorTime;
@@ -898,7 +904,7 @@ function applyPromotionEffects(battle: Battle, slot: number, kind: StudentId, ta
       }
       if (kind === 'sleeper' || kind === 'sleepKing') {
         const duration = kind === 'sleepKing' ? 2.8 : 1.35;
-        target.slow = Math.max(target.slow, duration * (sugar ? synergyMultiplier('sugar', battle) : 1));
+        target.slow = Math.max(target.slow, duration * (sugar ? synergyMultiplier('sugar', battle) : 1) * longerSlow);
       }
       if (kind === 'sleepwalker') target.stopped = PROMOTION_EFFECTS.sleepStop;
     }
@@ -907,7 +913,7 @@ function applyPromotionEffects(battle: Battle, slot: number, kind: StudentId, ta
   for (const enemy of battle.enemies) {
     if (enemy.hp <= 0 || enemy.distance < 23 || isExam(enemy.kind)) continue;
     const point = routePoint(battle.chapter, enemy, battle.wave);
-    if (kind === 'yawnSpreader' && within(to, point, 66)) enemy.slow = Math.max(enemy.slow, 1.35);
+    if (kind === 'yawnSpreader' && within(to, point, 66)) enemy.slow = Math.max(enemy.slow, 1.35 * longerSlow);
     if (kind === 'alleyCaptain' && within(from, point, range)) enemy.distance = Math.max(22, enemy.distance - 32);
   }
 }
@@ -916,17 +922,17 @@ function blockWithBreadGuard(battle: Battle, enemy: Enemy, nextDistance: number,
   if (!battle.guards.length || enemy.distance < 23 || enemy.kind === 'festivalBalloon') return false;
   const point = pointOnPath(battle.chapter, nextDistance, enemy.lane, battle.wave);
   const near = battle.guards.filter((guard) => guard.hp > 0
-    && within(point, breadGuardPoint(battle.chapter, guard, battle.wave), BREAD_GUARDS.reach));
+    && within(point, breadGuardPoint(battle.chapter, guard, battle.wave), breadGuardRange(battle.cards)));
   const guard = battle.guards.find((entry) => entry.hp > 0 && entry.enemyId === enemy.id)
     ?? near.find((entry) => entry.enemyId === undefined);
   if (!guard) return near.length > 0;
   guard.enemyId = enemy.id;
   if (guard.cooldown > 0) return true;
   const owner = battle.students.find((student) => student.slot === guard.slot)!;
-  const stats = breadGuardStats(owner)!;
+  const stats = breadGuardStats(owner, battle.cards)!;
   damageEnemy(battle, enemy, stats.damage, events, guard.slot, 'snack');
   if (enemySeconds > 0) guard.hp = Math.max(0, guard.hp - Math.max(8, ENEMIES[enemy.kind].damage * 3));
-  guard.cooldown = BREAD_GUARDS.interval;
+  guard.cooldown = stats.interval;
   if (guard.hp === 0) owner.guardRespawn = stats.respawn;
   events.push({ type: 'ink', at: breadGuardPoint(battle.chapter, guard, battle.wave), color: STUDENTS.snack.color });
   return true;
@@ -951,7 +957,7 @@ function triggerTraps(battle: Battle, seconds: number, events: BattleEvent[]) {
 
 export function waitingForTutorialPlacement(battle: Battle): boolean {
   return battle.chapter === 0 && battle.wave === 0 && battle.students.length === 0
-    && battle.coins >= deploymentPrice('standard', battle.research);
+    && battle.coins >= deploymentPrice('standard');
 }
 
 export function startWave(battle: Battle): BattleEvent[] {
@@ -969,7 +975,7 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   for (const guard of battle.guards) {
     guard.cooldown = Math.max(0, guard.cooldown - seconds);
     const target = battle.enemies.find((enemy) => enemy.id === guard.enemyId && enemy.hp > 0);
-    if (!target || !within(routePoint(battle.chapter, target, battle.wave), breadGuardPoint(battle.chapter, guard, battle.wave), BREAD_GUARDS.reach + 8)) delete guard.enemyId;
+    if (!target || !within(routePoint(battle.chapter, target, battle.wave), breadGuardPoint(battle.chapter, guard, battle.wave), breadGuardRange(battle.cards) + 8)) delete guard.enemyId;
   }
   if (battle.mode === 'ready') {
     if (waitingForTutorialPlacement(battle)) return [];
@@ -1100,6 +1106,14 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
   if (battle.spawnIndex === plan.length && battle.enemies.length === 0) {
     for (const guard of battle.guards) delete guard.enemyId;
     battle.traps = [];
+    const maxHp = maxBattleHp(battle.cards);
+    const heal = cardAmount(battle.cards, 'emergencyHeal');
+    if (heal > 0 && !battle.emergencyUsed && battle.hp > 0 && battle.hp * 2 <= maxHp) {
+      const amount = Math.min(heal, maxHp - battle.hp);
+      battle.hp += amount;
+      battle.emergencyUsed = true;
+      events.push({ type: 'emergency-heal', amount });
+    }
     const chapter = chapterOf(battle.chapter);
     if (battle.wave === chapter.waves.length - 1) {
       battle.mode = 'victory';
@@ -1110,10 +1124,10 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       const nextWave = battle.wave + 1;
       const leg = tripLegAt(battle.chapter, nextWave);
       if (leg?.start === nextWave) {
-        const fresh = newBattle(battle.chapter, nextWave, battle.research);
+        const fresh = newBattle(battle.chapter, nextWave, battle.cards);
         Object.assign(battle, fresh, {
           coins: battle.coins + (fresh.lunch ? LUNCH_BONUS.coins : 0),
-          leaks: battle.leaks,
+          leaks: battle.leaks, emergencyUsed: battle.emergencyUsed,
         });
         events.push({ type: 'trip-leg' });
         return events;
@@ -1122,9 +1136,8 @@ export function stepBattle(battle: Battle, seconds: number): BattleEvent[] {
       battle.wave += 1;
       delete battle.vacation;
       const vendor = battle.students.some((unit) => isBreadGuardTower(studentKind(unit)));
-      const researchBonus = battle.wave % 3 === 0 ? battle.research.supply ?? 0 : 0;
       const snackReward = SNACK_SUPPLY.stage + (vendor ? SNACK_SUPPLY.vendor : 0)
-        + (battle.wave === LUNCH_WAVE ? SNACK_SUPPLY.lunch : 0) + researchBonus;
+        + (battle.wave === LUNCH_WAVE ? SNACK_SUPPLY.lunch : 0);
       battle.snacks.count = Math.min(SNACK_SUPPLY.capacity, battle.snacks.count + snackReward);
       if (battle.wave === LUNCH_WAVE) {
         battle.lunch = {};

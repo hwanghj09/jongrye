@@ -2,7 +2,9 @@ import { BASE_STUDENT_IDS, CHAPTERS, ENEMY_IDS, LEGACY_CHAPTERS, LEGACY_MISSIONS
 import { branchAvailable, BRANCH_IDS, isBranchId, type BranchId } from './game/branches';
 import { RESEARCH, RESEARCH_IDS, researchUnlock, type Research } from './game/research';
 
-const KEY = 'jongrye.save.v1';
+import { isCardRank, isCardType, newDeck, copyCount, SLOT_COUNT, usedSlots, type ResearchCard, type ResearchDeck } from './game/research-cards';
+
+export const SAVE_KEY = 'jongrye.save.v1';
 const STARTING_COINS = 145;
 
 export const SHORTCUTS = {
@@ -21,7 +23,7 @@ export interface ChapterRecord {
 }
 
 export interface Save {
-  version: 2;
+  version: 3;
   coins: number;
   unlocked: StudentId[];
   seen: EnemyId[];
@@ -31,6 +33,7 @@ export interface Save {
   chapterRecords: (ChapterRecord | null)[];
   midtermCleared: boolean;
   research: Research;
+  deck: ResearchDeck;
   branches: Partial<Record<BranchId, { record: ChapterRecord }>>;
   options: Options;
 }
@@ -56,9 +59,9 @@ export function canBind(code: string): boolean {
 
 export function newSave(): Save {
   return {
-    version: 2, coins: STARTING_COINS, unlocked: BASE_STUDENT_IDS.filter((kind) => studentUnlocked(kind, [])), seen: [],
+    version: 3, coins: STARTING_COINS, unlocked: BASE_STUDENT_IDS.filter((kind) => studentUnlocked(kind, [])), seen: [],
     cleared: 0, stars: CHAPTERS.map(() => 0), chapterRecords: CHAPTERS.map(() => null), midtermCleared: false, research: {},
-    branches: {},
+    branches: {}, deck: newDeck(),
     options: { master: 85, music: 62, effects: 78, muted: false, reduceMotion: false, keys: defaultKeys() },
   };
 }
@@ -78,7 +81,7 @@ function integer(value: unknown, min: number, max: number): value is number {
 
 function parseChapterRecord(value: unknown): ChapterRecord | null {
   const record = object(value);
-  if (!record || !integer(record.maxMorale, 1, 10_000) || !integer(record.morale, 1, record.maxMorale)
+  if (!record || !integer(record.maxMorale, 1, Number.MAX_SAFE_INTEGER) || !integer(record.morale, 1, record.maxMorale)
     || !integer(record.leaks, 0, 10_000)) return null;
   return { morale: record.morale, maxMorale: record.maxMorale, leaks: record.leaks };
 }
@@ -99,10 +102,42 @@ function parseResearch(value: unknown): Research {
   return research;
 }
 
-function decodeSave(source: Record<string, unknown> | undefined): Save | null {
-  if (!source || (source.version !== 1 && source.version !== 2)) return null;
+function parseDeck(value: unknown): ResearchDeck | null {
+  const source = object(value);
+  const inventory = object(source?.inventory);
+  if (!inventory || !Array.isArray(source?.slots) || source.slots.length !== SLOT_COUNT) return null;
+  const deck = newDeck();
+  for (const [type, value] of Object.entries(inventory)) {
+    const ranks = object(value);
+    if (!isCardType(type) || !ranks) return null;
+    const counts: Record<number, number> = {};
+    for (const [key, quantity] of Object.entries(ranks)) {
+      const rank = Number(key);
+      if (!isCardRank(rank) || String(rank) !== key || !integer(quantity, 1, Number.MAX_SAFE_INTEGER)) return null;
+      counts[rank] = quantity;
+    }
+    deck.inventory[type] = counts;
+  }
+  for (const [index, entry] of source.slots.entries()) {
+    if (entry === null) continue;
+    const card = object(entry);
+    if (!isCardType(card?.type) || !isCardRank(card.rank)) return null;
+    const selection: ResearchCard = { type: card.type, rank: card.rank };
+    if (copyCount(deck, selection) <= usedSlots(deck, selection).length) return null;
+    deck.slots[index] = selection;
+  }
+  return deck;
+}
+
+function decodeSave(source: Record<string, unknown> | undefined, strictDeck = false): Save | null {
+  if (!source || (source.version !== 1 && source.version !== 2 && source.version !== 3)) return null;
   const result = newSave();
   const legacy = source.version === 1;
+  if (source.version === 3) {
+    const deck = parseDeck(source.deck);
+    if (!deck && strictDeck) return null;
+    if (deck) result.deck = deck;
+  }
   if (integer(source.coins, 0, 100_000)) result.coins = source.coins;
   const recordedClears = integer(source.cleared, 0, legacy ? LEGACY_MISSIONS.length : CHAPTERS.length) ? source.cleared : 0;
   result.cleared = legacy ? LEGACY_CHAPTERS.filter((chapter) => chapter.waves.at(-1)!.legacyMission < recordedClears).length : recordedClears;
@@ -160,7 +195,7 @@ function decodeSave(source: Record<string, unknown> | undefined): Save | null {
 
 export function loadSave(): Save {
   try {
-    const source = object(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
+    const source = object(JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'));
     const save = decodeSave(source);
     if (!source || !save) return newSave();
     const branches = object(source.branches);
@@ -177,13 +212,13 @@ export function loadSave(): Save {
 export function parseSaveBackup(text: string): Save | null {
   try {
     const source = object(JSON.parse(text.replace(/^\uFEFF/, '')));
-    if (!source || (source.version !== 1 && source.version !== 2)) return null;
+    if (!source || (source.version !== 1 && source.version !== 2 && source.version !== 3)) return null;
     const legacy = source.version === 1;
     const total = legacy ? LEGACY_MISSIONS.length : CHAPTERS.length;
     if (!integer(source.coins, 0, 100_000) || !integer(source.cleared, 0, total) || !object(source.options)
       || !Array.isArray(source.unlocked) || !source.unlocked.every((id) => validId(id, SHOP_STUDENT_IDS))
       || !Array.isArray(source.seen) || !source.seen.every((id) => validId(id, ENEMY_IDS))) return null;
-    const save = decodeSave(source);
+    const save = decodeSave(source, true);
     if (!save) return null;
     const records = source.chapterRecords;
     if (!legacy && records !== undefined && (!Array.isArray(records)
@@ -204,7 +239,7 @@ export function parseSaveBackup(text: string): Save | null {
 
 export function writeSave(save: Save): boolean {
   try {
-    localStorage.setItem(KEY, JSON.stringify(save));
+    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
     return true;
   } catch {
     return false;
@@ -213,7 +248,7 @@ export function writeSave(save: Save): boolean {
 
 export function clearSave(): boolean {
   try {
-    localStorage.removeItem(KEY);
+    localStorage.removeItem(SAVE_KEY);
     return true;
   } catch {
     return false;

@@ -3,15 +3,15 @@ import {
   STUDENTS, studentTexture, studentUnlocked, type ChapterId, type EnemyId, type StudentId,
 } from './data';
 import { chapterLocation } from './chapter-route';
-import { BREAD_GUARDS, breadGuardStats, BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
+import { breadGuardStats, BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, maxBattleHp, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
 import { branchAvailable, branchLabel, branchParent, BRANCH_CHAPTERS, BRANCH_IDS } from './game/branches';
 import { tripLegAt } from './game/event-chapters';
 import { lunchChoiceText } from './game/lunch';
-import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, requiredResearchChapter, type ResearchId } from './game/research';
+import { availableCredits, defenseStars } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS } from './game/snack-skills';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
 
-import { chapterArt, coin, icon, iconButton, type Icon } from './ui';
+import { chapterArt, coin, formatRange, icon, iconButton, type Icon } from './ui';
 
 const back = () => iconButton('home', 'map', '챕터 지도로 돌아가기', 'back-button');
 
@@ -95,50 +95,6 @@ export function chapterSelect(save: Save) {
   </main>`;
 }
 
-const researchSections = [
-  { name: '기초 연구', projects: ['preparation', 'morale', 'placement', 'supply', 'recovery'] },
-  { name: '심화 연구', projects: ['training', 'cooperation', 'resilience'] },
-  { name: '전직 연구', projects: ['yawn', 'vendor'] },
-] as const;
-
-function researchCard(id: ResearchId, save: Save, credits: number) {
-  const item = RESEARCH[id];
-  const rank = save.research[id] ?? 0;
-  const cost = nextResearchCost(id, save.research, save.unlocked);
-  const chapter = requiredResearchChapter(id, save.cleared);
-  const condition = chapter !== undefined ? `${chapter}챕터 클리어 후 가능` : cost !== undefined && cost > credits ? '학점 부족' : '';
-  return `<article class="research-card" aria-labelledby="research-${id}">
-      <div class="research-card-heading">
-        ${icon(item.icon, 'feature-art')}
-        <h3 id="research-${id}" tabindex="-1">${item.name}</h3>
-        ${'unlock' in item ? '' : `<span aria-label="${item.costs.length}단계 중 ${rank}단계">${rank}/${item.costs.length}</span>`}
-      </div>
-      <p>${item.description}</p>
-      <div class="research-actions">
-        ${cost === undefined ? `<span class="research-complete">${icon('check')} 완료</span>` : `<button type="button" class="button" data-action="learn" data-research="${id}"
-          aria-label="${item.name} 연구, 학점 ${cost}점"${condition ? ` aria-describedby="requirement-${id}" disabled` : ''}>연구 ${icon('credit')} <strong>${cost}</strong></button>
-          ${condition ? `<span class="research-condition" id="requirement-${id}">${condition}</span>` : ''}`}
-      </div>
-    </article>`;
-}
-
-export function researchPage(save: Save) {
-  const credits = availableCredits(save.stars, save.research);
-  const sections = researchSections.map(({ name, projects }, index) => {
-    return `<section class="research-section" aria-labelledby="research-section-${index}">
-      <h2 id="research-section-${index}">${name}</h2>
-      <div class="research-grid">${projects.map((id) => researchCard(id, save, credits)).join('')}</div>
-    </section>`;
-  }).join('');
-  return `<main class="page research-page">
-    <div class="page-top">${back()}
-      <div class="research-title">${icon('lab')}<h1 data-screen-title tabindex="-1">연구실</h1></div>
-      <span class="wallet" title="보유 학점">${icon('credit')}<span class="sr-only">보유 학점 </span><strong id="research-credits">${credits}</strong></span></div>
-    <p class="research-note">메인 챕터 최고 별 1개마다 학점 1점을 받습니다. 전투 보너스는 새 판부터 적용됩니다.</p>
-    ${sections}
-  </main>`;
-}
-
 type Catalog = 'shop' | 'codex';
 
 interface CatalogEntry {
@@ -208,7 +164,7 @@ export function studentCodex(save: Save, flipped: ReadonlySet<string>) {
           + stat('interval', '공격 간격', `${interval.toFixed(2)}초`);
       const lock = evolved ? promotionUnlockRequirement(id, save) : undefined;
       const requirement = lock ?? (id === 'music' ? `반경 ${BROADCAST_RADIUS} 안에 다른 학생 배치` : '');
-      const cost = evolved ? promotion!.cost : deploymentPrice(id, save.research);
+      const cost = evolved ? promotion!.cost : deploymentPrice(id);
       const status = lock ? '전직 잠김' : evolved ? `${level}단계 전직` : `${level}단계 배치`;
       return catalogCard({ id, name, status, available: !lock, texture: studentTexture(id, level), stats: `
         ${combat}
@@ -262,7 +218,7 @@ export function catalog(kind: Catalog, save: Save, flipped: Set<string>) {
     ` }, flipped);
   }).join('');
   const summary = shop
-    ? `<span class="wallet" title="상점 코인">${coin()} <span class="sr-only">상점 코인</span> <strong>${save.coins.toLocaleString('ko-KR')}</strong></span>`
+    ? `<span class="wallet" title="상점 골드">${coin()} <span class="sr-only">상점 골드</span> <strong>${save.coins.toLocaleString('ko-KR')}</strong></span>`
     : `<span class="wallet" title="발견한 적">${icon('eye')} <span class="sr-only">발견한 적 </span><strong>${save.seen.length}/${ENEMY_IDS.length}</strong></span>`;
   return `<main class="page ${shop ? 'shop-page' : 'codex-page'}">
     <div class="page-top">${back()}<h1 class="sr-only" data-screen-title tabindex="-1">${shop ? '캐릭터 상점' : '적 도감'}</h1>
@@ -325,8 +281,11 @@ export function saveRestorePanel(current: Save, incoming: Save) {
   const details = (save: Save) => {
     const stars = CHAPTERS.reduce((total, _, chapter) => total + chapterStars(save, chapter), 0);
     const cleared = Object.keys(save.branches).length;
-    return `<dd>메인 클리어 ${save.cleared} / ${CHAPTERS.length} · 별 ${stars}개 · 상점 코인 ${save.coins}개<br>
-      선택 챕터 클리어 ${cleared} / ${BRANCH_IDS.length}</dd>`;
+    const cards = Object.values(save.deck.inventory).reduce((sum, ranks) =>
+      sum + Object.values(ranks).reduce((count, copies) => count + copies, 0), 0);
+    const equipped = save.deck.slots.filter(Boolean).length;
+    return `<dd>메인 클리어 ${save.cleared} / ${CHAPTERS.length} · 별 ${stars}개 · 상점 골드 ${save.coins}개<br>
+      선택 챕터 클리어 ${cleared} / ${BRANCH_IDS.length}<br>연구 카드 ${cards}장 · 장착 ${equipped}장</dd>`;
   };
   return `<p class="panel-note">클리어·해금 기록과 설정을 파일 내용으로 복원합니다. 전투는 1스테이지부터 시작합니다.</p>
     <dl class="save-comparison">
@@ -383,7 +342,7 @@ export function battlePage(battle: Battle) {
       <div class="range-preview" id="range-preview" aria-hidden="true" hidden></div>
       <header class="battle-top${battle.chapter === 0 ? ' battle-top--tutorial' : ''}">
         <div class="battle-resources">
-          <span class="hud-value" title="HP">${icon('heart')}<span>HP</span> <strong id="morale">${battle.hp}</strong><small>/${maxMorale(battle.research)}</small></span>
+          <span class="hud-value" title="HP">${icon('heart')}<span>HP</span> <strong id="morale">${battle.hp}</strong><small>/${maxBattleHp(battle.cards)}</small></span>
           <span class="hud-value" title="전투 코인">${coin()}<span class="sr-only">전투 코인 </span><strong id="field-coins">${battle.coins}</strong></span>
         </div>
         <div class="battle-stage">
@@ -440,7 +399,7 @@ export function battlePage(battle: Battle) {
         <div class="snack-options" id="snack-options" role="group" aria-label="간식 스킬" hidden>
           ${SNACK_SKILL_IDS.map((id) => {
             const skill = SNACK_SKILLS[id];
-            const effect = id === 'snackTime' ? `HP와 빵 전사의 체력을 각각 ${snackHeal(battle.research)} 회복합니다.` : skill.effect;
+            const effect = id === 'snackTime' ? `HP와 빵 전사의 체력을 각각 ${SNACK_SKILLS.snackTime.heal} 회복합니다.` : skill.effect;
             return `<button type="button" class="icon-button snack-skill" data-action="snack-skill" data-action-preview data-skill="${id}"
               aria-label="${skill.name}, 간식 ${skill.cost}" aria-describedby="skill-info-${id} skill-state-${id}">
               <span class="snack-skill-cost">${icon(`skill-${id}`)}<strong>${skill.cost}</strong></span>
@@ -462,12 +421,12 @@ export function battlePage(battle: Battle) {
       <div class="placement-menu" id="placement-menu" role="group" aria-label="배치할 타워 선택" hidden>
         ${BASE_STUDENT_IDS.map((id, index) => {
           const student = STUDENTS[id];
-          const price = deploymentPrice(id, battle.research);
+          const price = deploymentPrice(id);
           const unit = { kind: id, level: 1 };
-          const guards = breadGuardStats(unit);
-          const { damage, range } = studentStats(unit);
+          const guards = breadGuardStats(unit, battle.cards);
+          const { damage, range } = studentStats(unit, battle.cards);
           const type = damageTypeOf(id) === 'magic' ? '마법' : '일반';
-          const combat = guards ? `빵 타격 ${guards.damage} · 길막 ${BREAD_GUARDS.reach}` : `${type} ${damage} · 사거리 ${range}`;
+          const combat = guards ? `빵 타격 ${guards.damage} · 길막 ${formatRange(guards.range)}` : `${type} ${damage} · 사거리 ${formatRange(range)}`;
           return `<button type="button" class="placement-option" tabindex="-1" data-action="place" data-student="${id}" style="--angle: ${index * 60 - 90}deg"
             aria-label="${student.name}, 전투 코인 ${price}" aria-describedby="placement-description-${id}">
             <img src="${art(id)}" alt="" draggable="false">

@@ -3,15 +3,20 @@ import './tutorial.css';
 import { GameAudio } from './audio';
 import { mountChapterRoute } from './chapter-route';
 import { BASE_STUDENT_IDS, chapterOf, ENEMIES, isExam, mapOfChapter, mapPaths, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type ChapterId, type StudentId } from './data';
-import { BREAD_GUARDS, breadGuardPoint, chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, isBreadGuardTower, LUNCH_BONUS, LUNCH_MENU_IDS, newBattle, passedMidterm, promote, sell, setTargetPriority, snackSkillUnavailable, startWave, studentKind, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type Student, type VacationPlanId } from './game/battle';
+import { breadGuardRange, breadGuardPoint, chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, isBreadGuardTower, LUNCH_BONUS, LUNCH_MENU_IDS, maxBattleHp, newBattle, passedMidterm, promote, sell, setTargetPriority, snackSkillUnavailable, startWave, studentKind, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type Student, type VacationPlanId } from './game/battle';
 import { branchAvailable, branchLabel, branchParent, BRANCH_IDS, isBranchId } from './game/branches';
 import { tripLegAt, TRIP_RULE } from './game/event-chapters';
 import { BattleHud, type ActionPreview, type SnackPanel } from './game/hud';
-import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, requiredResearchChapter, researchUnlock, type ResearchId } from './game/research';
+import { defenseStars } from './game/research';
+import {
+  addCard, cardName, DRAW_PRICE, equippedLevels, isCardRank, isCardType, mergeCards, rollCard,
+  setCardSlot, SLOT_COUNT, type ResearchCard, type ResearchDeck,
+} from './game/research-cards';
+import { researchPage } from './research-view';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
 import { BattleTutorial } from './game/tutorial';
-import { canBind, clearSave, defaultKeys, keyLabel, loadSave, newSave, parseSaveBackup, SHORTCUTS, writeSave, type Save, type Shortcut, type Volume } from './save';
-import { battlePage, catalog, chapterSelect, researchPage, saveRestorePanel, settingsFields, settingsPage, stageStars, studentCodex } from './views';
+import { canBind, clearSave, defaultKeys, keyLabel, loadSave, newSave, parseSaveBackup, SHORTCUTS, SAVE_KEY, writeSave, type Save, type Shortcut, type Volume } from './save';
+import { battlePage, catalog, chapterSelect, saveRestorePanel, settingsFields, settingsPage, stageStars, studentCodex } from './views';
 import { chapterArt, coin, icon, iconButton, type Icon } from './ui';
 
 type ScreenEntry = 'forward' | 'back' | 'battle';
@@ -22,6 +27,8 @@ type MoraleLeak = Extract<BattleEvent, { type: 'leak' }>;
 type BattlePress = { button: HTMLButtonElement; battle: Battle; wave: number; mode: Battle['mode']; intent?: number | string | Student | null };
 type PointerPress = BattlePress & { id: number; type: string; x: number; y: number; cancelled: boolean };
 const trackedActions = ['slot', 'place', 'confirm-placement', 'choose-lunch', 'sell', 'snack-skill'];
+const CARD_ACTIONS = ['card-draw', 'card-merge', 'card-equip', 'card-remove'];
+const CARD_INPUT_GAP = 370;
 const MAX_SAVE_FILE_BYTES = 1_000_000;
 
 class GameApp {
@@ -59,6 +66,10 @@ class GameApp {
   private lunchTouch: LunchMenuId | null = null;
   private pointerPress?: PointerPress;
   private keyPress?: BattlePress;
+  private cardSlot = 0;
+  private lastDraw: ResearchCard | null = null;
+  private updatingCards = false;
+  private lastCardPurchase = { key: '', at: -Infinity };
   private toastTimer = 0;
   private storageError = false;
 
@@ -118,6 +129,11 @@ class GameApp {
       this.backPanel();
     });
     document.addEventListener('visibilitychange', () => this.audio.visibility(document.hidden));
+    window.addEventListener('storage', (event) => {
+      if (event.storageArea !== localStorage || event.key !== SAVE_KEY) return;
+      this.save = loadSave();
+      if (this.screen === 'research' && !this.updatingCards) this.refreshResearch();
+    });
   }
 
   private applyMotionPreference() {
@@ -136,7 +152,7 @@ class GameApp {
     }
     if (this.screen === 'shop' || this.screen === 'codex') this.screenRoot.innerHTML = catalog(this.screen, this.save, this.flipped);
     if (this.screen === 'student-codex') this.screenRoot.innerHTML = studentCodex(this.save, this.flipped);
-    if (this.screen === 'research') this.screenRoot.innerHTML = researchPage(this.save);
+    if (this.screen === 'research') this.screenRoot.innerHTML = researchPage(this.save, this.cardSlot, this.lastDraw);
     if (this.screen === 'settings') this.screenRoot.innerHTML = settingsPage(this.save.options, this.capture);
     if (this.screen === 'battle' && this.battle) {
       this.screenRoot.innerHTML = battlePage(this.battle);
@@ -206,7 +222,7 @@ class GameApp {
   private begin(chapter: ChapterId, replaying = false) {
     this.releaseBoard();
     this.hidePanel();
-    const battle = newBattle(chapter, 0, this.save.research);
+    const battle = newBattle(chapter, 0, equippedLevels(this.save.deck));
     this.battle = battle;
     this.replaying = typeof chapter === 'number' && replaying;
     this.speed = 1;
@@ -333,11 +349,11 @@ class GameApp {
       const kind = this.placementChoice();
       if (!kind) return null;
       return isBreadGuardTower(kind)
-        ? { point: breadGuardPoint(this.battle.chapter, { slot, post: 0 }, this.battle.wave), range: BREAD_GUARDS.reach }
-        : { point, range: STUDENTS[kind].range };
+        ? { point: breadGuardPoint(this.battle.chapter, { slot, post: 0 }, this.battle.wave), range: breadGuardRange(this.battle.cards) }
+        : { point, range: studentStats({ kind, level: 1 }, this.battle.cards).range };
     }
     const unit = this.battle.students.find((entry) => entry.slot === slot);
-    return unit && !isBreadGuardTower(studentKind(unit)) ? { point, range: studentStats(unit).range } : null;
+    return unit && !isBreadGuardTower(studentKind(unit)) ? { point, range: studentStats(unit, this.battle.cards).range } : null;
   }
 
   private updateMusic() {
@@ -680,6 +696,9 @@ class GameApp {
           }
           this.audio.play('clear');
           break;
+        case 'emergency-heal':
+          this.notify(`비상 회복 · HP +${event.amount}`);
+          break;
         case 'trip-leg':
           this.audio.play('clear');
           break;
@@ -701,7 +720,7 @@ class GameApp {
     const battle = this.battle!;
     const id = battle.chapter;
     const chapter = chapterOf(id);
-    const record = { morale: battle.hp, maxMorale: maxMorale(battle.research), leaks: battle.leaks };
+    const record = { morale: battle.hp, maxMorale: maxBattleHp(battle.cards), leaks: battle.leaks };
     const moraleRatio = record.morale / record.maxMorale;
     const previousRecord = typeof id === 'number' ? this.save.chapterRecords[id] : this.save.branches[id]?.record;
     const previousRatio = previousRecord ? previousRecord.morale / previousRecord.maxMorale : 0;
@@ -711,7 +730,6 @@ class GameApp {
     let credits = 0;
     let reward = 0;
     let lastClear = false;
-    let unlockedResearch: ResearchId[] = [];
     let unlockedBranch: string | undefined;
     if (typeof id === 'number') {
       credits = Math.max(0, stars - this.save.stars[id]);
@@ -724,7 +742,6 @@ class GameApp {
           reward = chapter.reward;
           this.save.cleared = id + 1;
           if (next !== null) this.save.revealChapter = next;
-          unlockedResearch = RESEARCH_IDS.filter((research) => requiredResearchChapter(research, id) === id + 1);
           const branch = BRANCH_IDS.find((key) => branchParent(key) === id);
           if (branch) unlockedBranch = branchLabel(branch);
         }
@@ -752,11 +769,10 @@ class GameApp {
       ${!victory || branch ? `<p class="result-stage">${name}${victory ? '' : `<br>도달 스테이지 ${battle.wave + 1} / ${chapter.waves.length}`}</p>` : ''}
       ${note ? `<p class="panel-note">${note}</p>` : ''}
       ${cause ? `<p class="result-cause">${cause}</p>` : ''}
-      ${unlockedResearch.length ? `<p class="panel-note">연구실에 ${unlockedResearch.map((id) => RESEARCH[id].name).join('·')} 연구가 열렸습니다.</p>` : ''}
       ${unlockedBranch ? `<p class="panel-note">선택 챕터 ‘${unlockedBranch}’이 열렸습니다.</p>` : ''}
       ${victory ? `<div class="result-stars">${stageStars(stars)}</div>` : ''}
       <div class="result-rewards">
-        ${reward > 0 ? `<span class="result-reward" title="상점 코인">${coin()}<span class="sr-only">상점 코인 </span><strong>+${reward}</strong></span>` : ''}
+        ${reward > 0 ? `<span class="result-reward" title="상점 골드">${coin()}<span class="sr-only">상점 골드 </span><strong>+${reward}</strong></span>` : ''}
         ${credits > 0 ? `<span class="result-reward" title="학점">${icon('credit')}<span class="sr-only">학점 </span><strong>+${credits}</strong></span>` : ''}
       </div></div>
       <div class="panel-actions">
@@ -792,20 +808,92 @@ class GameApp {
     this.notify(`${item.name} 전직이 해금됐습니다.`);
   }
 
-  private learn(id: ResearchId) {
-    if (this.screen !== 'research' || !RESEARCH_IDS.includes(id)) return;
-    const { research, stars, unlocked, cleared } = this.save;
-    if (requiredResearchChapter(id, cleared) !== undefined) return;
-    const cost = nextResearchCost(id, research, unlocked);
-    if (cost === undefined || cost > availableCredits(stars, research)) return;
-    research[id] = (research[id] ?? 0) + 1;
-    const student = researchUnlock(id);
-    if (student) unlocked.push(student);
-    this.persist();
-    this.audio.play('purchase');
+  private refreshResearch(focus?: string) {
+    const opened = [...this.screenRoot.querySelectorAll<HTMLDetailsElement>('.lab-details[open]')].map(({ id }) => id);
     this.renderScreen(false);
-    this.screenRoot.querySelector<HTMLElement>(`#research-${id}`)?.focus({ preventScroll: true });
-    this.notify(`${RESEARCH[id].name} 완료`);
+    for (const id of opened) this.screenRoot.querySelector<HTMLDetailsElement>(`#${id}`)!.open = true;
+    if (focus) this.screenRoot.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+  }
+
+  private selectCardSlot(slot: number) {
+    if (this.screen !== 'research' || !Number.isInteger(slot) || slot < 0 || slot >= SLOT_COUNT) return;
+    this.cardSlot = slot;
+    this.refreshResearch(`[data-action=card-slot][data-card-slot="${slot}"]`);
+  }
+
+  private updateCards(action: string, button: HTMLButtonElement, event: MouseEvent) {
+    if (this.screen !== 'research' || this.updatingCards || !event.isTrusted) return;
+    const purchase = action === 'card-draw' || action === 'card-merge';
+    const purchaseKey = `${action}:${button.dataset.cardType ?? ''}:${button.dataset.cardRank ?? ''}`;
+    const now = performance.now();
+    if (purchase && (event.detail > 1 || (this.lastCardPurchase.key === purchaseKey && now - this.lastCardPurchase.at < CARD_INPUT_GAP))) return;
+    this.updatingCards = true;
+    if (purchase) this.lastCardPurchase = { key: purchaseKey, at: now };
+    button.setAttribute('aria-busy', 'true');
+
+    const slot = this.cardSlot;
+    const commit = () => {
+      if (this.screen !== 'research') return;
+      const current = loadSave();
+      const type = button.dataset.cardType;
+      const rank = Number(button.dataset.cardRank);
+      const card = isCardType(type) && isCardRank(rank) ? { type, rank } : null;
+      let deck: ResearchDeck | null = null;
+      let coins = current.coins;
+      let drawn: ResearchCard | null = null;
+      let message = '';
+      let focus = `[data-action=card-slot][data-card-slot="${slot}"]`;
+      if (action === 'card-draw') {
+        if (coins < DRAW_PRICE) {
+          this.save = current;
+          this.refreshResearch();
+          this.notify(`상점 골드 ${DRAW_PRICE - coins} 부족`);
+          return;
+        }
+        drawn = rollCard();
+        deck = addCard(current.deck, drawn);
+        coins -= DRAW_PRICE;
+        message = `${cardName(drawn)} 획득`;
+        focus = coins >= DRAW_PRICE ? '[data-action=card-draw]' : '#lab-draw-result';
+      } else if (action === 'card-merge' && card) {
+        deck = mergeCards(current.deck, card);
+        const result = { type: card.type, rank: card.rank + 1 };
+        message = `${cardName(result)} 합성 완료`;
+        focus = `#lab-card-${result.type}-${result.rank}`;
+      } else if (action === 'card-equip' && card) {
+        deck = setCardSlot(current.deck, slot, card);
+        message = `${slot + 1}번 슬롯 · ${cardName(card)} 장착`;
+      } else if (action === 'card-remove') {
+        const removed = Number(button.dataset.cardSlot);
+        deck = setCardSlot(current.deck, removed, null);
+        message = `${removed + 1}번 슬롯 장착 해제`;
+        focus = `[data-action=card-slot][data-card-slot="${removed}"]`;
+      }
+      if (!deck) {
+        this.save = current;
+        this.refreshResearch();
+        this.notify('현재 보유함에서 사용할 수 없는 카드입니다.');
+        return;
+      }
+      const next = { ...current, coins, deck };
+      if (!writeSave(next)) {
+        this.notify('저장하지 못했습니다. 보유함과 골드는 그대로입니다.');
+        return;
+      }
+      this.save = next;
+      if (drawn) this.lastDraw = drawn;
+      this.audio.play(purchase ? 'purchase' : 'click');
+      this.refreshResearch(focus);
+      this.notify(message);
+    };
+    // A waiting tab re-reads both the wallet and deck after getting the lock.
+    const result = navigator.locks
+      ? navigator.locks.request(SAVE_KEY, commit)
+      : Promise.resolve().then(commit);
+    void result.catch(() => this.notify('연구 카드를 처리하지 못했습니다. 다시 눌러 주세요.')).finally(() => {
+      button.removeAttribute('aria-busy');
+      this.updatingCards = false;
+    });
   }
 
   private toggleMute() {
@@ -867,6 +955,8 @@ class GameApp {
 
   private applySave(save: Save) {
     this.save = save;
+    this.lastDraw = null;
+    this.cardSlot = 0;
     this.storageError = false;
     this.audio.apply(save.options);
     this.applyMotionPreference();
@@ -950,7 +1040,7 @@ class GameApp {
     if (code === 'Enter' || code === 'Space') {
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-action]') : null;
       const press = this.captureBattlePress(button);
-      if (event.repeat && press) {
+      if (event.repeat && (press || CARD_ACTIONS.includes(button?.dataset.action ?? ''))) {
         event.preventDefault();
         return;
       }
@@ -1097,7 +1187,10 @@ class GameApp {
         break;
       case 'flip': this.toggleCard(button, card); break;
       case 'buy': this.purchase(card as StudentId); break;
-      case 'learn': this.learn(button.dataset.research as ResearchId); break;
+      case 'card-slot': this.selectCardSlot(Number(button.dataset.cardSlot)); break;
+      case 'card-draw': case 'card-merge': case 'card-equip': case 'card-remove':
+        this.updateCards(action, button, event);
+        break;
       case 'mute': this.toggleMute(); break;
       case 'export-save': this.exportSave(); break;
       case 'choose-save-file':

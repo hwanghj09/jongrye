@@ -31,3 +31,7 @@ export function iconButton(action: string, art: Icon, label: string, className =
   return `<button type="button" class="icon-button${className ? ` ${className}` : ''}" data-action="${action}"
     aria-label="${label}" title="${label}"${attributes ? ` ${attributes}` : ''}>${icon(art)}</button>`;
 }
+
+export function formatRange(value: number) {
+  return value.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+}

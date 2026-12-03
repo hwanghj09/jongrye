@@ -1,5 +1,4 @@
-import { LUNCH_MENUS, LUNCH_WAVE, type Battle, type LunchMenuId } from './battle';
-import { maxMorale } from './research';
+import { LUNCH_MENUS, maxBattleHp, LUNCH_WAVE, type Battle, type LunchMenuId } from './battle';
 
 const attack = Math.round((LUNCH_MENUS.chicken.attack - 1) * 100);
 const coins = LUNCH_MENUS.porkCutlet.coins;
@@ -26,10 +25,10 @@ const mealText = {
   },
 };
 
-export function lunchChoiceText(battle: Pick<Battle, 'hp' | 'research'>, menu: LunchMenuId) {
+export function lunchChoiceText(battle: Pick<Battle, 'hp' | 'cards'>, menu: LunchMenuId) {
   if (menu !== 'iceCream') return mealText[menu];
   const limit = LUNCH_MENUS.iceCream.morale;
-  const recovery = Math.min(limit, maxMorale(battle.research) - battle.hp);
+  const recovery = Math.min(limit, maxBattleHp(battle.cards) - battle.hp);
   return {
     summary: `HP ${recovery} 회복`,
     detail: `선택 즉시 HP를 최대 ${limit} 회복합니다. 현재 회복량은 ${recovery}입니다.`,
