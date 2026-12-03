@@ -1,9 +1,10 @@
 import {
   art, BASE_STUDENT_IDS, chapterOf, DAMAGE_LABELS, damageTypeOf, ENEMIES, ENEMY_IDS, enemyDefense, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, SHOP_STUDENT_IDS, CHAPTERS,
-  STUDENTS, studentTexture, studentUnlocked, type EnemyId, type StudentId,
+  STUDENTS, studentTexture, studentUnlocked, type ChapterId, type EnemyId, type StudentId,
 } from './data';
+import { chapterLocation } from './chapter-route';
 import { BREAD_GUARDS, breadGuardStats, BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
-import { BRANCH_CHAPTERS, BRANCH_IDS, type BranchId } from './game/branches';
+import { BRANCH_CHAPTERS, BRANCH_IDS } from './game/branches';
 import { lunchChoiceText } from './game/lunch';
 import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, requiredResearchChapter, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS } from './game/snack-skills';
@@ -23,59 +24,68 @@ function chapterStars(save: Save, chapter: number) {
   return record ? defenseStars(record.morale, record.maxMorale) : save.stars[chapter];
 }
 
-function branchNode(save: Save, id: BranchId, row: number) {
-  const branch = BRANCH_CHAPTERS[id];
-  const { record, battle } = save.branches[id] ?? {};
-  const locked = save.cleared < branch.requiredClear;
-  const status = locked ? '잠김' : battle ? '이어하기' : record ? '클리어 · 재도전' : '시작';
-  const condition = `${branch.requiredClear}챕터 클리어 후 해금`;
-  const stars = record ? defenseStars(record.morale, record.maxMorale) : 0;
-  const left = branch.side === 'left';
-  return `<button type="button" class="branch-cell" data-action="select-branch" data-branch="${id}" data-branch-from="${branch.requiredClear - 1}"
-      data-state="${locked ? 'locked' : record ? 'cleared' : 'current'}"${locked ? ' aria-disabled="true"' : ''}${battle ? ' data-saved' : ''}
-      style="--chapter-column: ${left ? 1 : 5}; --chapter-row: ${row}; --chapter-mobile-column: ${left ? 1 : 2}; --chapter-mobile-row: ${branch.requiredClear}"
-      aria-label="선택 챕터 ${branch.title}, ${branch.hint}, ${condition}, ${status}, 별 ${stars}개">
-    <span class="branch-label">선택 챕터</span>
-    <strong class="branch-name">${branch.title}</strong>
-    <span class="branch-hint">${branch.hint}</span>
-    <span class="stage-condition">${condition}</span>
-    <span class="stage-status">${status}</span>
-    ${stageStars(stars)}
-  </button>`;
+interface ChapterMarker {
+  id: ChapterId;
+  from?: number;
+  name: string;
+  label: string;
+  stars: number;
+  cleared: boolean;
+  resumed: boolean;
+  revealed: boolean;
+}
+
+function chapterMarker({ id, name, label, stars, cleared, resumed, revealed }: ChapterMarker) {
+  const { wide, narrow } = chapterLocation(id);
+  const status = resumed ? '이어하기' : cleared ? '재도전' : '시작';
+  const action = typeof id === 'number' ? `data-action="select-chapter" data-chapter="${id}"` : `data-action="select-branch" data-branch="${id}"`;
+  return `<button type="button" class="stage-cell" ${action} data-map-node="${id}"
+      data-state="${cleared ? 'cleared' : 'current'}"${resumed ? ' data-saved' : ''}${revealed ? ' data-reveal' : ''}
+      style="--map-x: ${wide[0] / 1200 * 100}%; --map-y: ${wide[1] / 800 * 100}%; --map-narrow-x: ${narrow[0] / 360 * 100}%; --map-narrow-y: ${narrow[1]}px"
+      aria-label="${label}, 별 ${stars}개, ${status}" title="${label}">
+      <span class="stage-anchor"><span class="stage-marker">${chapterArt(id)}</span></span>
+      ${stageStars(stars)}
+      <span class="stage-name">${name}</span>
+      <span class="stage-status">${status}</span>
+    </button>`;
 }
 
 export function chapterSelect(save: Save) {
-  const chapters = CHAPTERS.map(({ title }, index) => {
-    const state = index < save.cleared ? 'cleared' : index === save.cleared ? 'current' : 'locked';
-    const resumed = save.resume?.chapter === index && Boolean(save.resume.battle);
-    const status = resumed ? '이어하기' : state === 'cleared' ? '클리어 · 재도전' : state === 'locked' ? `${index}챕터 후 해금` : '시작';
-    const stars = chapterStars(save, index);
-    const row = Math.floor(index / 3);
-    const column = row % 2 ? 4 - index % 3 : 2 + index % 3;
-    const branch = BRANCH_IDS.find((id) => BRANCH_CHAPTERS[id].requiredClear === index + 1);
-    const mobileColumn = branch ? (BRANCH_CHAPTERS[branch].side === 'left' ? 2 : 1) : '1 / -1';
-    return `<button type="button" class="stage-cell" data-action="select-chapter" data-chapter="${index}"
-      data-state="${state}"${state === 'locked' ? ' aria-disabled="true"' : ''}${resumed ? ' data-saved' : ''}${index === save.revealChapter ? ' data-reveal' : ''}
-      style="--chapter-column: ${column}; --chapter-row: ${row + 1}; --chapter-mobile-column: ${mobileColumn}; --chapter-mobile-row: ${index + 1}"
-      aria-label="${index + 1}챕터 ${title}, 별 ${stars}개, ${status}" title="${title}">
-      <span class="stage-anchor"><span class="stage-marker">${chapterArt(index)}</span><span class="stage-number">${index + 1}</span></span>
-      <span class="stage-name">${mapOfChapter(index).name}</span>
-      <span class="stage-status">${status}</span>
-      ${stageStars(stars)}
-    </button>${branch ? branchNode(save, branch, row + 1) : ''}`;
+  const branches = BRANCH_IDS.filter((id) => BRANCH_CHAPTERS[id].requiredClear <= save.cleared);
+  const chapters = CHAPTERS.slice(0, save.cleared + 1).flatMap<ChapterMarker>(({ title }, index) => {
+    const markers: ChapterMarker[] = [{
+      id: index, from: index > 0 ? index - 1 : undefined,
+      name: `${index + 1}. ${mapOfChapter(index).name}`, label: `${index + 1}챕터 ${title}`,
+      stars: chapterStars(save, index), cleared: index < save.cleared,
+      resumed: save.resume?.chapter === index && Boolean(save.resume.battle), revealed: index === save.revealChapter,
+    }];
+    const id = branches.find((branch) => BRANCH_CHAPTERS[branch].requiredClear === index + 1);
+    if (id) {
+      const { record, battle } = save.branches[id] ?? {};
+      const name = BRANCH_CHAPTERS[id].title;
+      markers.push({
+        id, from: index, name, label: name, stars: record ? defenseStars(record.morale, record.maxMorale) : 0,
+        cleared: Boolean(record), resumed: Boolean(battle), revealed: index + 1 === save.revealChapter,
+      });
+    }
+    return markers;
+  });
+  const narrowHeight = Math.max(490, ...chapters.map(({ id }) => chapterLocation(id).narrow[1] + 128));
+  const paths = chapters.filter(({ from }) => from !== undefined).map(({ id, from, revealed }) => {
+    const { wideApproach } = chapterLocation(id);
+    return `<path data-from="${from}" data-to="${id}"${wideApproach ? ` data-wide-approach="${wideApproach}"` : ''}${revealed ? ' data-reveal' : ''}/>`;
   }).join('');
   return `<main class="stages-page">
     <section class="chapter-paper" aria-label="챕터 이동 경로">
       <div class="paper-binding" aria-hidden="true"></div>
-      ${icon('compass', 'map-compass')}
       <header class="chapter-heading">
         <h1 data-screen-title tabindex="-1">챕터 지도</h1>
-        <div class="chapter-legend"><span>메인 줄기</span><span>선택 챕터</span></div>
       </header>
       <div class="chapter-scroll">
-        <div class="chapter-trail">
-          <canvas class="chapter-trail-route" aria-hidden="true"></canvas>
-          <div class="chapter-world">${chapters}</div>
+        <div class="chapter-trail" style="--map-narrow-height: ${narrowHeight}px">
+          ${icon('compass', 'map-compass')}
+          <svg class="chapter-trail-route" aria-hidden="true" focusable="false">${paths}</svg>
+          ${chapters.map(chapterMarker).join('')}
         </div>
       </div>
     </section>

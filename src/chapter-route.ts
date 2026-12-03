@@ -1,92 +1,106 @@
-import type { Point } from './data';
+import type { ChapterId, Point } from './data';
+import type { BranchId } from './game/branches';
+
+type MapLocation = {
+  wide: readonly [number, number];
+  narrow: readonly [number, number];
+  wideApproach?: 'vertical' | 'horizontal';
+};
+
+const mainLocations: readonly MapLocation[] = [
+  { wide: [140, 165], narrow: [100, 118] },
+  { wide: [329, 96], narrow: [242, 279] },
+  { wide: [493, 208], narrow: [91, 441] },
+  { wide: [678, 378], narrow: [113, 614], wideApproach: 'vertical' },
+  { wide: [851, 267], narrow: [250, 777] },
+  { wide: [1046, 389], narrow: [235, 940] },
+  { wide: [875, 454], narrow: [223, 1110] },
+  { wide: [752, 650], narrow: [88, 1274] },
+  { wide: [508, 447], narrow: [123, 1437] },
+  { wide: [365, 643], narrow: [112, 1608], wideApproach: 'horizontal' },
+  { wide: [216, 426], narrow: [257, 1770] },
+  { wide: [101, 618], narrow: [137, 1935] },
+];
+
+const branchLocations: Record<BranchId, MapLocation> = {
+  'library-return': { wide: [674, 108], narrow: [259, 462] },
+  'gym-storage': { wide: [1080, 601], narrow: [78, 964] },
+  'night-study': { wide: [580, 642], narrow: [278, 1463] },
+};
+
+export function chapterLocation(id: ChapterId) {
+  return typeof id === 'number' ? mainLocations[id] : branchLocations[id];
+}
+
+type Pin = { node: HTMLButtonElement; circle: HTMLElement };
+
+function port(circle: DOMRect, bottom: number, horizontal: boolean, direction: number, crossDistance: number): Point {
+  const x = circle.left + circle.width / 2;
+  const y = circle.top + circle.height / 2;
+  const gap = 5;
+  const lean = Math.max(-10, Math.min(10, crossDistance * .16));
+  if (horizontal) return { x: x + direction * (circle.width / 2 + gap), y: y + lean };
+  // Leave space for the stars and caption when departing below a marker.
+  return { x: x + lean, y: direction > 0 ? bottom + gap : circle.top - gap };
+}
 
 export function mountChapterRoute(root: HTMLElement, onReveal: () => void): () => void {
   const trail = root.querySelector<HTMLElement>('.chapter-trail')!;
-  const canvas = trail.querySelector<HTMLCanvasElement>('canvas')!;
-  const context = canvas.getContext('2d');
-  const main = Array.from(trail.querySelectorAll<HTMLButtonElement>('.stage-cell'));
-  const branches = Array.from(trail.querySelectorAll<HTMLButtonElement>('.branch-cell'));
-  const reveal = trail.querySelector<HTMLButtonElement>('[data-reveal]');
-  const reducedMotion = document.documentElement.hasAttribute('data-reduced-motion');
-  let frame = 0;
-  let progress = reveal && !reducedMotion ? 0 : 1;
-
-  function connect(from: Point, to: Point, bend: Point, t = 1) {
-    if (!context || t <= 0) return;
-    const u = 1 - t;
-    context.beginPath();
-    context.moveTo(from.x, from.y);
-    context.quadraticCurveTo(u * from.x + t * bend.x, u * from.y + t * bend.y,
-      u * u * from.x + 2 * u * t * bend.x + t * t * to.x,
-      u * u * from.y + 2 * u * t * bend.y + t * t * to.y);
-    context.stroke();
+  const route = trail.querySelector<SVGSVGElement>('.chapter-trail-route')!;
+  const markers = new Map<string, Pin>();
+  for (const node of trail.querySelectorAll<HTMLButtonElement>('.stage-cell')) {
+    markers.set(node.dataset.mapNode!, { node, circle: node.querySelector<HTMLElement>('.stage-anchor')! });
   }
+  const connections = Array.from(route.querySelectorAll('path'), (path) => ({
+    path, from: markers.get(path.dataset.from!)!, to: markers.get(path.dataset.to!)!,
+  }));
 
   function paint() {
-    if (!context) return;
-    const { width, height, left, top } = trail.getBoundingClientRect();
-    const scale = Math.min(2, window.devicePixelRatio);
-    const pixelsWide = Math.round(width * scale);
-    const pixelsHigh = Math.round(height * scale);
-    if (canvas.width !== pixelsWide || canvas.height !== pixelsHigh) {
-      canvas.width = pixelsWide;
-      canvas.height = pixelsHigh;
-    }
-    context.setTransform(scale, 0, 0, scale, 0, 0);
-    context.clearRect(0, 0, width, height);
-    context.translate(-left, -top);
-    const markers = main.map((node) => node.querySelector('.stage-anchor')!.getBoundingClientRect());
-    const centerX = (bounds: DOMRect) => bounds.left + bounds.width / 2;
-    const centerY = (bounds: DOMRect) => bounds.top + bounds.height / 2;
-    context.lineWidth = 2;
-    context.lineCap = 'round';
-    context.setLineDash([]);
-    for (let index = 1; index < main.length; index++) {
-      const a = markers[index - 1];
-      const b = markers[index];
-      const horizontal = Math.abs(a.top - b.top) < 4;
-      const right = a.left < b.left;
-      const from = horizontal ? { x: right ? a.right + 2 : a.left - 2, y: centerY(a) }
-        : { x: centerX(a), y: main[index - 1].getBoundingClientRect().bottom + 3 };
-      const to = horizontal ? { x: right ? b.left - 2 : b.right + 2, y: centerY(b) }
-        : { x: centerX(b), y: b.top - 3 };
-      context.strokeStyle = main[index].dataset.state === 'locked' ? '#ac9475' : '#8e6348';
-      connect(from, to, { x: (from.x + to.x) / 2 + (horizontal ? 0 : 10), y: (from.y + to.y) / 2 - (horizontal ? 10 : 0) },
-        main[index] === reveal ? progress : 1);
-    }
-    context.setLineDash([5, 5]);
-    for (const branch of branches) {
-      const origin = markers[Number(branch.dataset.branchFrom)];
-      const box = branch.getBoundingClientRect();
-      const right = origin.left < box.left;
-      const from = { x: right ? origin.right + 2 : origin.left - 2, y: centerY(origin) };
-      const to = { x: right ? box.left - 2 : box.right + 2, y: box.top + Math.min(62, box.height * .44) };
-      context.strokeStyle = branch.dataset.state === 'locked' ? '#8b8a6d' : '#52776d';
-      connect(from, to, { x: (from.x + to.x) / 2, y: from.y });
+    const { left, top, width, height } = trail.getBoundingClientRect();
+    const narrow = getComputedStyle(trail).getPropertyValue('--map-layout').trim() === 'narrow';
+    route.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    for (const { path, from, to } of connections) {
+      const a = from.circle.getBoundingClientRect();
+      const b = to.circle.getBoundingClientRect();
+      const dx = b.left - a.left;
+      const dy = b.top - a.top;
+      const approach = path.dataset.wideApproach;
+      const horizontal = narrow ? to.node.hasAttribute('data-branch')
+        : approach ? approach === 'horizontal' : Math.abs(dx) > Math.abs(dy);
+      const direction = Math.sign(horizontal ? dx : dy);
+      const crossDistance = horizontal ? dy : dx;
+      const start = port(a, from.node.getBoundingClientRect().bottom, horizontal, direction, crossDistance);
+      const end = port(b, to.node.getBoundingClientRect().bottom, horizontal, -direction, -crossDistance);
+      const span = Math.abs(horizontal ? end.x - start.x : end.y - start.y);
+      const handle = Math.min(86, span * .62, Math.hypot(end.x - start.x, end.y - start.y) * .43) * direction;
+      const x = horizontal ? handle : 0;
+      const y = horizontal ? 0 : handle;
+      const ax = start.x - left;
+      const ay = start.y - top;
+      const bx = end.x - left;
+      const by = end.y - top;
+      path.setAttribute('d', `M ${ax} ${ay} C ${ax + x} ${ay + y}, ${bx - x} ${by - y}, ${bx} ${by}`);
     }
   }
 
   const resize = new ResizeObserver(paint);
   resize.observe(trail);
-  for (const node of [...main, ...branches]) resize.observe(node);
-  if (reveal) {
-    frame = requestAnimationFrame((first) => {
-      reveal.scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'instant' : 'smooth' });
-      const draw = (now: number) => {
-        const elapsed = now - first;
-        if (progress < 1 || elapsed === 0) {
-          progress = reducedMotion ? 1 : Math.min(1, elapsed / 420);
-          paint();
-        }
-        if (!reducedMotion && elapsed < 910) frame = requestAnimationFrame(draw);
-        else onReveal();
-      };
-      draw(first);
-    });
-  } else paint();
+  for (const { node } of markers.values()) resize.observe(node);
+  paint();
+
+  const reveal = trail.querySelector<HTMLButtonElement>('[data-chapter][data-reveal]');
+  const current = reveal ?? trail.querySelector<HTMLButtonElement>('[data-chapter][data-saved]')
+    ?? trail.querySelector<HTMLButtonElement>('[data-chapter][data-state="current"]');
+  let timer = 0;
+  const frame = requestAnimationFrame(() => {
+    const reducedMotion = document.documentElement.hasAttribute('data-reduced-motion');
+    current?.scrollIntoView({ block: 'nearest', behavior: reveal && !reducedMotion ? 'smooth' : 'instant' });
+    if (reveal) timer = window.setTimeout(onReveal, reducedMotion ? 0 : 480);
+  });
 
   return () => {
     resize.disconnect();
     cancelAnimationFrame(frame);
+    window.clearTimeout(timer);
   };
 }
