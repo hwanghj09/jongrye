@@ -93,10 +93,6 @@ export function rollCard(random = Math.random): ResearchCard {
   return { type, rank };
 }
 
-export function combinedProbability(type: CardType, rarity: (typeof RARITIES)[number]): string {
-  return (CARD_TYPES[type].weight * rarity.weight / 100).toFixed(2) + '%';
-}
-
 function withCount(deck: ResearchDeck, card: ResearchCard, count: number): ResearchDeck {
   const ranks = { ...deck.inventory[card.type] };
   if (count > 0) ranks[card.rank] = count;
@@ -117,24 +113,16 @@ export function setCardSlot(deck: ResearchDeck, index: number, card: ResearchCar
   if (!Number.isInteger(index) || index < 0 || index >= SLOT_COUNT) return null;
   if (card && usedSlots(deck, card).filter((slot) => slot !== index).length >= copyCount(deck, card)) return null;
   const slots = [...deck.slots] as ResearchDeck['slots'];
-  slots[index] = card;
+  slots[index] = card && { type: card.type, rank: card.rank };
   return { ...deck, slots };
 }
 
-export function affectedSlots(deck: ResearchDeck, card: ResearchCard): number[] {
-  const equipped = usedSlots(deck, card);
-  const unequipped = copyCount(deck, card) - equipped.length;
-  return equipped.slice(0, Math.max(0, 2 - unequipped));
+export function availableCopies(deck: ResearchDeck, card: ResearchCard): number {
+  return copyCount(deck, card) - usedSlots(deck, card).length;
 }
 
 export function mergeCards(deck: ResearchDeck, card: ResearchCard): ResearchDeck | null {
-  const count = copyCount(deck, card);
   const result = { type: card.type, rank: card.rank + 1 };
-  if (count < 2 || !isCardRank(result.rank)) return null;
-  const affected = affectedSlots(deck, card);
-  const next = addCard(withCount(deck, card, count - 2), result);
-  if (!next || affected.length === 0) return next;
-  const slots = [...deck.slots] as ResearchDeck['slots'];
-  affected.forEach((slot, index) => { slots[slot] = index === 0 ? result : null; });
-  return { ...next, slots };
+  if (availableCopies(deck, card) < 2 || !isCardRank(result.rank)) return null;
+  return addCard(withCount(deck, card, copyCount(deck, card) - 2), result);
 }
