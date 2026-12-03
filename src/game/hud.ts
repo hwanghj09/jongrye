@@ -1,5 +1,5 @@
 import { art, chapterOf, DAMAGE_LABELS, damageTypeOf, ENEMIES, enemyDefense, isExam, isFinaleBoss, mapOfChapter, mapPaths, MAX_UNIT_LEVEL, promotionFor, STUDENTS, studentTexture, type ChapterId, type Point, type StudentId } from '../data';
-import { BREAD_GUARDS, breadGuardStats, currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasRevisedFormation, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, remainingLatches, sellValue, snackHeal, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type Enemy, type LunchMenuId, type PromotionProgress, type TargetPriority } from './battle';
+import { BREAD_GUARDS, breadGuardStats, currentPlan, currentWave, deploymentPrice, deploymentSlotAllowed, FINAL_EXAM_PHASES, finalExamWarning, hasRevisedFormation, hasScheduleWarning, isVacationStage, LUNCH_BONUS, LUNCH_MENUS, MIDTERM_PHASES, pathLength, pointOnPath, promotionRequirement, remainingLatches, sellValue, snackHeal, snackSkillUnavailable, studentKind, studentStats, TARGET_PRIORITY_LABELS, upgradeCost, VACATION_PLANS, waitingForTutorialPlacement, type Battle, type Enemy, type LunchMenuId, type PromotionProgress, type Student, type TargetPriority } from './battle';
 import { lunchChoiceText } from './lunch';
 import { keyLabel, type Options } from '../save';
 import { coin, icon, iconButton, type Icon } from '../ui';
@@ -23,7 +23,8 @@ interface Controls {
   placementChoice?: StudentId;
   chosenPlacement: StudentId | null;
   lunchPreview: LunchMenuId | null;
-  lunchSelection: LunchMenuId | null;
+  lunchTouch: LunchMenuId | null;
+  salePending: Student | null;
   inspected: number | null;
   enemy?: Enemy;
   actionPreview: ActionPreview | null;
@@ -53,15 +54,15 @@ function towerAction(action: string, graphic: Icon, label: string, angle: number
     ${icon(graphic)}${promotionLabel}${price === undefined ? '' : `<small>${coin()}${price}</small>`}</button>`;
 }
 
-function previewMarkup({ name, role, description, stats, cost, note, unavailable }: {
-  name: string; role?: string; description: string; stats?: string; cost: string; note?: string; unavailable?: boolean;
+function previewMarkup({ name, titleId, role, description, stats, cost, note, unavailable }: {
+  name: string; titleId?: string; role?: string; description: string; stats?: string; cost?: string; note?: string; unavailable?: boolean;
 }) {
-  return `<div class="battle-preview-title"><strong>${name}</strong>${role ? `<span>${role}</span>` : ''}</div>
+  return `<div class="battle-preview-title"><strong${titleId ? ` id="${titleId}"` : ''}>${name}</strong>${role ? `<span>${role}</span>` : ''}</div>
     <p>${description}</p>
     ${stats ? `<p class="battle-preview-stats">${stats}</p>` : ''}
-    <div class="battle-preview-footer"><strong>${cost}</strong>
+    ${cost ? `<div class="battle-preview-footer"><strong>${cost}</strong>
       ${note ? `<span${unavailable ? ' class="unavailable"' : ''}>${note}</span>` : ''}
-    </div>`;
+    </div>` : ''}`;
 }
 
 function enemyStat(graphic: Icon, label: string, value: string | number) {
@@ -91,8 +92,8 @@ export class BattleHud {
   private readonly lunchChoices: HTMLElement;
   private readonly lunchOptions: HTMLButtonElement[];
   private readonly lunchDetails: HTMLElement[];
-  private readonly lunchConfirm: HTMLButtonElement;
-  private readonly lunchPending: HTMLElement;
+  private readonly lunchPreview: HTMLElement;
+  private readonly lunchTapHint: HTMLElement;
   private readonly iceCreamSummary: HTMLElement;
   private readonly iceCreamDetail: HTMLElement;
   private readonly vacationChoices: HTMLElement;
@@ -107,7 +108,9 @@ export class BattleHud {
   private readonly slots: HTMLButtonElement[];
   private readonly placement: HTMLElement;
   private readonly placementConfirm: HTMLButtonElement;
+  private readonly placementCancel: HTMLButtonElement;
   private readonly placementPreview: HTMLElement;
+  private readonly placementInfo: HTMLElement;
   private readonly actionPreview: HTMLElement;
   private readonly enemyDetails: HTMLElement;
   private readonly enemyInfo: HTMLElement;
@@ -160,10 +163,10 @@ export class BattleHud {
     this.lunchChoices = find('#lunch-choices');
     this.lunchOptions = [...this.lunchChoices.querySelectorAll<HTMLButtonElement>('.lunch-option')];
     this.lunchDetails = [...this.lunchChoices.querySelectorAll<HTMLElement>('[data-lunch-detail]')];
-    this.lunchConfirm = find('#lunch-confirm');
-    this.lunchPending = find('#lunch-pending');
+    this.lunchPreview = find('#lunch-preview');
+    this.lunchTapHint = find('#lunch-tap-hint');
     this.iceCreamSummary = find('#lunch-summary-iceCream');
-    this.iceCreamDetail = find('#lunch-detail-iceCream span');
+    this.iceCreamDetail = find('#lunch-detail-iceCream .lunch-effect');
     this.vacationChoices = find('#vacation-choices');
     this.snackToggle = find('#snack-toggle');
     this.snackCount = find('#snack-count');
@@ -175,7 +178,9 @@ export class BattleHud {
     this.slots = [...root.querySelectorAll<HTMLButtonElement>('.board-slot')];
     this.placement = find('#placement-menu');
     this.placementConfirm = find('#placement-confirm');
+    this.placementCancel = find('.placement-cancel');
     this.placementPreview = find('#placement-preview');
+    this.placementInfo = find('#placement-info');
     this.actionPreview = find('#action-preview');
     this.enemyDetails = find('#enemy-details');
     this.enemyInfo = find('#enemy-info');
@@ -275,13 +280,13 @@ export class BattleHud {
   }
 
   movePlacementTab(backward: boolean): boolean {
-    const focused = document.activeElement;
-    if (backward && focused === this.placementConfirm) {
-      this.options.find((option) => option.getAttribute('aria-pressed') === 'true')?.focus({ preventScroll: true });
-      return true;
-    }
-    if (backward || this.placementConfirm.disabled || !this.options.some((option) => option === focused)) return false;
-    this.placementConfirm.focus({ preventScroll: true });
+    if (this.placement.hidden) return false;
+    const order = [...this.options, this.placementCancel];
+    if (!this.placementConfirm.hidden && !this.placementConfirm.disabled) order.push(this.placementConfirm);
+    const focused = order.findIndex((button) => button === document.activeElement);
+    const step = backward ? -1 : 1;
+    const next = focused < 0 ? (backward ? order.length - 1 : 0) : (focused + order.length + step) % order.length;
+    order[next].focus({ preventScroll: true });
     return true;
   }
 
@@ -292,22 +297,23 @@ export class BattleHud {
   }
 
   focusedLunch(): LunchMenuId | undefined {
-    return this.lunchOptions.find((option) => option === document.activeElement)?.dataset.menu as LunchMenuId | undefined;
+    return this.lunchOptions.find((option) => option.matches(':focus-visible'))?.dataset.menu as LunchMenuId | undefined;
   }
 
-  private updateLunchChoices(battle: Battle, { lunchPreview, lunchSelection }: Controls) {
+  private updateLunchChoices(battle: Battle, { lunchPreview, lunchTouch }: Controls) {
     const iceCream = lunchChoiceText(battle, 'iceCream');
     if (this.iceCreamSummary.textContent !== iceCream.summary) this.iceCreamSummary.textContent = iceCream.summary;
     if (this.iceCreamDetail.textContent !== iceCream.detail) this.iceCreamDetail.textContent = iceCream.detail;
-    for (const option of this.lunchOptions) {
-      option.setAttribute('aria-pressed', String(option.dataset.menu === lunchSelection));
-      option.classList.toggle('is-previewed', option.dataset.menu === lunchPreview);
+    const showHint = lunchPreview !== null && lunchPreview === lunchTouch;
+    this.lunchPreview.hidden = lunchPreview === null;
+    this.lunchTapHint.hidden = !showHint;
+    for (const [index, option] of this.lunchOptions.entries()) {
+      const active = option.dataset.menu === lunchPreview;
+      option.classList.toggle('is-previewed', active);
+      option.setAttribute('aria-describedby', `lunch-detail-${option.dataset.menu}${active && showHint ? ' lunch-tap-hint' : ''}`);
+      if (active) this.lunchPreview.style.setProperty('--preview-tip', `${(index + 0.5) / this.lunchOptions.length * 100}%`);
     }
-    for (const description of this.lunchDetails) description.toggleAttribute('data-active', description.dataset.lunchDetail === (lunchPreview ?? ''));
-    const name = lunchSelection && LUNCH_MENUS[lunchSelection].name;
-    this.lunchConfirm.setAttribute('aria-label', name ? `${name} 선택` : '선택');
-    const status = name ? `${name} 선택 예정` : '';
-    if (this.lunchPending.textContent !== status) this.lunchPending.textContent = status;
+    for (const description of this.lunchDetails) description.hidden = description.dataset.lunchDetail !== lunchPreview;
   }
 
   focusSnacks() {
@@ -414,7 +420,6 @@ export class BattleHud {
       && (battle.mode === 'ready' || (battle.mode === 'wave' && plan === 'rest'));
     this.breakBox.hidden = !tutorial && !lunch && !lunchEffect && !vacation;
     this.lunchChoices.hidden = vacation || !lunch || Boolean(menu);
-    this.lunchConfirm.disabled = this.lunchChoices.hidden || !controls.lunchSelection;
     this.vacationChoices.hidden = !vacation || battle.mode !== 'ready' || Boolean(plan);
     if (!this.lunchChoices.hidden) this.updateLunchChoices(battle, controls);
     if (!this.breakBox.hidden) {
@@ -467,9 +472,10 @@ export class BattleHud {
     this.placementSlot = controls.placementSlot;
     this.placement.hidden = this.placementSlot === null;
     const selected = controls.chosenPlacement;
-    const availableSlot = this.placementSlot !== null && deploymentSlotAllowed(battle, this.placementSlot);
-    this.placementConfirm.hidden = !selected || this.placement.hidden;
-    this.placementConfirm.disabled = !selected || !availableSlot || battle.coins < deploymentPrice(selected, battle.research);
+    const availableSlot = this.placementSlot !== null && !bySlot.has(this.placementSlot) && deploymentSlotAllowed(battle, this.placementSlot);
+    const confirmable = selected !== null && controls.placementChoice === selected && !this.placement.hidden;
+    this.placementConfirm.hidden = !confirmable;
+    this.placementConfirm.disabled = !confirmable || !availableSlot || battle.coins < deploymentPrice(selected, battle.research);
     if (selected) {
       this.placementConfirm.setAttribute('aria-label', `${STUDENTS[selected].name} 배치, 전투 코인 ${deploymentPrice(selected, battle.research)}`);
     }
@@ -480,7 +486,7 @@ export class BattleHud {
         const unaffordable = battle.coins < price;
         button.toggleAttribute('data-unaffordable', unaffordable);
         button.setAttribute('aria-label', `${STUDENTS[kind].name}, 전투 코인 ${price}${unaffordable ? ', 코인 부족' : ''}`);
-        button.setAttribute('aria-pressed', String(kind === selected));
+        button.toggleAttribute('data-touch-preview', kind === selected);
         button.classList.toggle('is-previewed', kind === controls.placementChoice);
       }
     }
@@ -518,9 +524,8 @@ export class BattleHud {
     const price = deploymentPrice(kind, battle.research);
     const shortfall = price - battle.coins;
     const unavailable = !availableSlot || shortfall > 0;
-    const note = !availableSlot ? '이번 스테이지에 배치 불가' : shortfall > 0 ? `${shortfall}코인 부족`
-      : selected === kind ? '가운데 배치 버튼으로 확정' : '';
-    const key = `${kind}:${price}:${note}`;
+    const note = !availableSlot ? '이 자리에 배치할 수 없습니다.' : shortfall > 0 ? `전투 코인 ${shortfall}개 부족` : '';
+    const key = `${kind}:${price}:${note}:${selected === kind}`;
     if (key === this.placementPreviewKey) return false;
     this.placementPreviewKey = key;
     this.placementPreview.hidden = false;
@@ -529,7 +534,7 @@ export class BattleHud {
     const guards = breadGuardStats(unit);
     const stats = guards ? `빵 전사 타격 ${guards.damage} · 길막 반경 ${BREAD_GUARDS.reach}`
       : `${DAMAGE_LABELS[damageTypeOf(kind)]} ${damage} · 사거리 ${range} · ${interval.toFixed(2)}초 간격`;
-    this.placementPreview.innerHTML = previewMarkup({
+    this.placementInfo.innerHTML = previewMarkup({
       name, role, description: trait, stats, cost: `${coin()} 전투 코인 ${price}`, note, unavailable,
     });
     return true;
@@ -629,16 +634,20 @@ export class BattleHud {
     const key = `${unit.slot}:${kind}:${unit.level}:${unit.targetPriority}:${panel}`;
     const changed = key !== this.detailKey;
     const wasFocused = changed && this.detail.contains(document.activeElement);
+    const refund = sellValue(unit, battle.research);
+    const { name, role, trait } = STUDENTS[kind];
+    const guards = breadGuardStats(unit);
     if (changed) {
       this.detailKey = key;
       this.detail.classList.toggle('is-promoting', panel === 'promotion');
-      const name = STUDENTS[kind].name;
-      const guards = breadGuardStats(unit);
       const { damage, range, interval } = studentStats(unit);
       const combat = guards
-        ? `빵 전사 최대 ${guards.count}기, 공격력 ${guards.damage}, 체력 ${guards.hp}, 재배치 ${guards.respawn}초`
-        : `공격력 ${damage}, 사거리 ${range}, 간격 ${interval.toFixed(2)}초`;
-      this.detail.innerHTML = `<p class="sr-only" id="tower-name">${name} ${unit.level}단계, ${combat}</p>`;
+        ? `빵 전사 공격력 ${guards.damage} · 사거리 ${BREAD_GUARDS.reach} (길막 반경) · 최대 ${guards.count}기`
+        : `공격력 ${damage} · 사거리 ${range} · ${interval.toFixed(2)}초 간격`;
+      this.detail.innerHTML = `<div class="battle-preview tower-info" id="tower-info"${panel ? ' hidden' : ''}>
+        ${previewMarkup({ name, titleId: 'tower-name', role, description: trait, stats: `레벨 ${unit.level} · ${combat}` })}
+        <p class="sell-description" id="sell-description" hidden>${name} 판매 · 전투 코인 ${refund}개 환급</p>
+      </div>`;
       if (panel === 'target') {
         const priorities = Object.keys(TARGET_PRIORITY_LABELS) as TargetPriority[];
         this.detail.insertAdjacentHTML('beforeend', priorities.map((priority, index) =>
@@ -657,18 +666,31 @@ export class BattleHud {
             <span class="sr-only promotion-state" id="promotion-state-${option}"></span></button>`;
         }).join(''));
       } else {
-        const refund = sellValue(unit, battle.research);
         const enhancement = canUpgrade ? `강화, 전투 코인 ${cost}` : promotion ? `전직 선택, 전투 코인 ${cost}` : '최대 강화 완료';
         const targeting = guards ? '빵 전사는 길목에서 만난 적을 먼저 막습니다'
           : `공격 우선순위, 현재 ${TARGET_PRIORITY_LABELS[unit.targetPriority]}`;
         this.detail.insertAdjacentHTML('beforeend', [
           towerAction(canUpgrade ? 'upgrade' : 'open-promotion', 'upgrade', enhancement, towerAngles[0], cost),
           towerAction('open-target', 'target', targeting, towerAngles[1]),
-          towerAction('sell', 'sell', `타워 삭제, 전투 코인 ${refund} 반환`, towerAngles[2], refund),
+          towerAction('sell', 'sell', `${name} 판매, 전투 코인 ${refund}개 환급`, towerAngles[2], refund),
         ].join(''));
         this.detail.querySelector('[data-action="open-target"]')?.setAttribute('aria-disabled', String(Boolean(guards)));
       }
       if (panel) this.detail.insertAdjacentHTML('beforeend', iconButton('tower-back', 'back', '타워 메뉴로 돌아가기', 'tower-return'));
+      this.positionTowerMenu();
+    }
+    const saleButton = this.detail.querySelector<HTMLButtonElement>('[data-action="sell"]');
+    const confirming = controls.salePending === unit;
+    if (saleButton && confirming !== saleButton.hasAttribute('data-confirming')) {
+      saleButton.toggleAttribute('data-confirming', confirming);
+      saleButton.querySelector('img')!.src = art(confirming ? 'ui/check' : 'ui/sell');
+      const description = `${name} 판매, 전투 코인 ${refund}개 환급`;
+      saleButton.setAttribute('aria-label', confirming ? '판매 확정' : description);
+      saleButton.title = confirming ? `판매 확정 · ${description}` : description;
+      const note = this.detail.querySelector<HTMLElement>('#sell-description')!;
+      note.hidden = !confirming;
+      if (confirming) saleButton.setAttribute('aria-describedby', note.id);
+      else saleButton.removeAttribute('aria-describedby');
       this.positionTowerMenu();
     }
     for (const button of this.detail.querySelectorAll<HTMLButtonElement>('[data-action="upgrade"], [data-action="open-promotion"], [data-action="promote"]')) {
@@ -691,22 +713,37 @@ export class BattleHud {
     const layout = this.layout;
     if (!layout || this.placementSlot === null) return;
     const point = screenPoint(this.positions[this.placementSlot], layout);
-    this.placement.style.visibility = withinView(point, layout) ? '' : 'hidden';
+    this.placement.style.setProperty('--wheel-room', layout.playHeight + 'px');
+    this.positionRadial(this.placement, this.placementPreview, point, layout);
+  }
+
+  private positionTowerMenu() {
+    const layout = this.layout;
+    if (!layout || this.detailSlot === null) return;
+    const point = screenPoint(this.positions[this.detailSlot], layout);
+    const scale = Math.min(layout.scaleX, layout.scaleY);
+    const radius = Math.min(94, Math.max(31, (layout.playHeight - 64) / 2), Math.max(49, 29 * scale + 28));
+    this.detail.style.setProperty('--orbit', radius + 'px');
+    this.positionRadial(this.detail, this.detail.querySelector<HTMLElement>('#tower-info'), point, layout);
+  }
+
+  private positionRadial(menu: HTMLElement, preview: HTMLElement | null, point: Point, layout: BoardLayout) {
+    const visible = withinView(point, layout);
+    menu.style.visibility = visible ? '' : 'hidden';
+    if (!visible) return;
+
+    const { offsetWidth: width, offsetHeight: height } = menu;
+    const style = getComputedStyle(this.board);
+    const leftLimit = Math.max(8, Number.parseFloat(style.paddingLeft));
+    const rightLimit = layout.width - Math.max(8, Number.parseFloat(style.paddingRight));
     const topLimit = layout.top;
     const bottomLimit = layout.height - layout.bottom;
-    this.placement.style.setProperty('--wheel-room', `${bottomLimit - topLimit}px`);
-    const width = this.placement.offsetWidth;
-    const height = this.placement.offsetHeight;
-    const boardStyle = getComputedStyle(this.placement.parentElement!);
-    const leftLimit = Math.max(8, Number.parseFloat(boardStyle.paddingLeft));
-    const rightLimit = layout.width - Math.max(8, Number.parseFloat(boardStyle.paddingRight));
-    const gap = 10;
-    const minSide = 220;
+    const gap = actionPreviewGap;
+    const minSide = actionPreviewMinSide;
     let left = Math.max(leftLimit, Math.min(point.x - width / 2, rightLimit - width));
-    if (layout.playHeight - height < 160 && rightLimit - leftLimit - width >= minSide + gap) {
+    if (layout.playHeight - height < 166 && rightLimit - leftLimit - width >= minSide + gap) {
       const rightPreview = rightLimit - width - gap - minSide;
       const leftPreview = leftLimit + gap + minSide;
-      // Leave space beside the wheel when the viewport is too short to stack the card.
       left = left + width / 2 <= layout.width / 2 ? Math.min(left, rightPreview) : Math.max(left, leftPreview);
     }
     const highestTop = Math.min(topLimit, Math.max(6, bottomLimit - height));
@@ -716,53 +753,29 @@ export class BattleHud {
     const roomRight = rightLimit - (left + width) - gap;
     const sideRoom = Math.max(roomLeft, roomRight);
     const beside = sideRoom >= minSide;
-    const stackBelow = lowestTop - top >= top - highestTop;
+    const below = lowestTop - top >= top - highestTop;
     if (!beside) {
-      // Make space when the wheel opens so its touch targets stay put when the preview appears.
-      const previewRoom = Math.min(180, lowestTop - highestTop);
-      top = stackBelow ? Math.min(top, lowestTop - previewRoom) : Math.max(top, highestTop + previewRoom);
+      // Reserve room before showing the details so the radial buttons do not move.
+      const reserve = Math.min(menu === this.placement ? 180 : 162, lowestTop - highestTop);
+      top = below ? Math.min(top, lowestTop - reserve) : Math.max(top, highestTop + reserve);
     }
-    this.placement.style.left = `${left}px`;
-    this.placement.style.top = `${top}px`;
-    if (this.placementPreview.hidden) return;
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+    if (!preview || preview.hidden) return;
 
     const previewWidth = Math.min(280, beside ? sideRoom : rightLimit - leftLimit);
-    this.placementPreview.style.width = `${previewWidth}px`;
-    const previewHeight = this.placementPreview.offsetHeight;
+    const availableHeight = beside ? bottomLimit - topLimit : below ? bottomLimit - top - height - gap : top - topLimit - gap;
+    preview.style.width = previewWidth + 'px';
+    preview.style.maxHeight = Math.max(44, availableHeight) + 'px';
+    const previewHeight = preview.offsetHeight;
     const previewLeft = beside
       ? roomRight >= previewWidth ? left + width + gap : left - gap - previewWidth
       : Math.max(leftLimit, Math.min(left + (width - previewWidth) / 2, rightLimit - previewWidth));
     const preferredTop = beside ? top + (height - previewHeight) / 2
-      : stackBelow ? top + height + gap : top - previewHeight - gap;
+      : below ? top + height + gap : top - previewHeight - gap;
     const previewTop = Math.max(topLimit, Math.min(preferredTop, bottomLimit - previewHeight));
-    this.placementPreview.style.left = `${previewLeft - left}px`;
-    this.placementPreview.style.top = `${previewTop - top}px`;
-  }
-
-  private positionTowerMenu() {
-    const layout = this.layout;
-    if (!layout || this.detailSlot === null) return;
-    const point = screenPoint(this.positions[this.detailSlot], layout);
-    const visible = withinView(point, layout);
-    this.detail.style.visibility = visible ? '' : 'hidden';
-    if (!visible) return;
-    const scale = Math.min(layout.scaleX, layout.scaleY);
-    const radius = Math.min(94, Math.max(31, (layout.playHeight - 64) / 2), Math.max(49, 29 * scale + 28));
-    this.detail.style.setProperty('--orbit', `${radius}px`);
-    const size = this.detail.offsetWidth;
-    const left = Math.max(5, Math.min(point.x - size / 2, layout.width - size - 5));
-    const bottom = layout.height - layout.bottom;
-    let top = Math.max(layout.top, Math.min(point.y - size / 2 - 8 * scale, bottom - size));
-    const sideRoom = Math.max(left, layout.width - left - size) - 8 - actionPreviewGap;
-    if (this.detail.classList.contains('is-promoting') && sideRoom < actionPreviewMinSide && bottom > layout.top + size) {
-      // Reserve room when the menu opens so the options stay in place during preview.
-      const reserve = Math.min(158, bottom - layout.top - size);
-      top = bottom - top - size >= top - layout.top
-        ? Math.min(top, bottom - size - reserve)
-        : Math.max(top, layout.top + reserve);
-    }
-    this.detail.style.left = `${left}px`;
-    this.detail.style.top = `${top}px`;
+    preview.style.left = (previewLeft - left) + 'px';
+    preview.style.top = (previewTop - top) + 'px';
   }
 
   private positionActionPreview() {

@@ -31,16 +31,15 @@ interface ChapterMarker {
   label: string;
   stars: number;
   cleared: boolean;
-  resumed: boolean;
   revealed: boolean;
 }
 
-function chapterMarker({ id, name, label, stars, cleared, resumed, revealed }: ChapterMarker) {
+function chapterMarker({ id, name, label, stars, cleared, revealed }: ChapterMarker) {
   const { wide, narrow } = chapterLocation(id);
-  const status = resumed ? '이어하기' : cleared ? '재도전' : '시작';
+  const status = cleared ? '재도전' : '시작';
   const action = typeof id === 'number' ? `data-action="select-chapter" data-chapter="${id}"` : `data-action="select-branch" data-branch="${id}"`;
   return `<button type="button" class="stage-cell" ${action} data-map-node="${id}"
-      data-state="${cleared ? 'cleared' : 'current'}"${resumed ? ' data-saved' : ''}${revealed ? ' data-reveal' : ''}
+      data-state="${cleared ? 'cleared' : 'current'}"${revealed ? ' data-reveal' : ''}
       style="--map-x: ${wide[0] / 1200 * 100}%; --map-y: ${wide[1] / 800 * 100}%; --map-narrow-x: ${narrow[0] / 360 * 100}%; --map-narrow-y: ${narrow[1]}px"
       aria-label="${label}, 별 ${stars}개, ${status}" title="${label}">
       <span class="stage-anchor"><span class="stage-marker">${chapterArt(id)}</span></span>
@@ -57,15 +56,15 @@ export function chapterSelect(save: Save) {
       id: index, from: index > 0 ? index - 1 : undefined,
       name: `${index + 1}. ${mapOfChapter(index).name}`, label: `${index + 1}챕터 ${title}`,
       stars: chapterStars(save, index), cleared: index < save.cleared,
-      resumed: save.resume?.chapter === index && Boolean(save.resume.battle), revealed: index === save.revealChapter,
+      revealed: index === save.revealChapter,
     }];
     const id = branches.find((branch) => BRANCH_CHAPTERS[branch].requiredClear === index + 1);
     if (id) {
-      const { record, battle } = save.branches[id] ?? {};
+      const record = save.branches[id]?.record;
       const name = BRANCH_CHAPTERS[id].title;
       markers.push({
         id, from: index, name, label: name, stars: record ? defenseStars(record.morale, record.maxMorale) : 0,
-        cleared: Boolean(record), resumed: Boolean(battle), revealed: index + 1 === save.revealChapter,
+        cleared: Boolean(record), revealed: index + 1 === save.revealChapter,
       });
     }
     return markers;
@@ -326,15 +325,11 @@ export function settingsPage(options: Options, capture: Shortcut | null) {
 export function saveRestorePanel(current: Save, incoming: Save) {
   const details = (save: Save) => {
     const stars = CHAPTERS.reduce((total, _, chapter) => total + chapterStars(save, chapter), 0);
-    const resume = save.resume;
-    const position = resume ? `이어하기 ${resume.chapter + 1}챕터 ${1 + (resume.battle?.wave ?? 0)}스테이지` : '이어하기 기록 없음';
-    const branches = Object.values(save.branches);
-    const cleared = branches.filter(({ record }) => record).length;
-    const active = branches.filter(({ battle }) => battle).length;
-    return `<dd>메인 클리어 ${save.cleared} / ${CHAPTERS.length} · 별 ${stars}개 · 상점 코인 ${save.coins}개<br>${position}<br>
-      선택 챕터 클리어 ${cleared} / ${BRANCH_IDS.length} · 이어하기 ${active}개</dd>`;
+    const cleared = Object.keys(save.branches).length;
+    return `<dd>메인 클리어 ${save.cleared} / ${CHAPTERS.length} · 별 ${stars}개 · 상점 코인 ${save.coins}개<br>
+      선택 챕터 클리어 ${cleared} / ${BRANCH_IDS.length}</dd>`;
   };
-  return `<p class="panel-note">복원하면 현재 진행 기록과 설정을 백업 파일에 담긴 내용으로 덮어씁니다.</p>
+  return `<p class="panel-note">클리어·해금 기록과 설정을 파일 내용으로 복원합니다. 전투는 1스테이지부터 시작합니다.</p>
     <dl class="save-comparison">
       <div><dt>현재 기록</dt>${details(current)}</div>
       <div><dt>파일 속 기록</dt>${details(incoming)}</div>
@@ -349,20 +344,15 @@ function lunchChoices(battle: Battle) {
   const choices = LUNCH_MENU_IDS.map((id) => ({ id, name: LUNCH_MENUS[id].name, ...lunchChoiceText(battle, id) }));
   return `<div class="lunch-choices" id="lunch-choices" hidden>
     <div class="lunch-options" role="group" aria-label="점심 메뉴">
-      ${choices.map(({ id, name, summary }) => `<button type="button" class="button lunch-option" data-action="preview-lunch" data-menu="${id}"
-        aria-pressed="false" aria-describedby="lunch-detail-${id}">
-        <span class="lunch-option-name">${icon(`meal-${id}`)} ${name}</span><small id="lunch-summary-${id}">${summary}</small>
-      </button>`).join('')}
+      ${choices.map(({ id, name }) => `<button type="button" class="button lunch-option" data-action="choose-lunch" data-menu="${id}"
+        aria-label="${name}" aria-describedby="lunch-detail-${id}">${icon(`meal-${id}`)}</button>`).join('')}
     </div>
-    <div class="lunch-review">
-      <div class="lunch-details">
-        <p data-lunch-detail="" data-active>메뉴를 고른 뒤 선택 버튼으로 확정하세요.</p>
-        ${choices.map(({ id, name, detail }) => `<p data-lunch-detail="${id}" id="lunch-detail-${id}"><strong>${name}</strong> <span>${detail}</span></p>`).join('')}
-      </div>
-      <div class="lunch-selection">
-        <span id="lunch-pending"></span>
-        <button type="button" class="button primary" id="lunch-confirm" data-action="choose-lunch" disabled>선택</button>
-      </div>
+    <div class="battle-preview lunch-preview" id="lunch-preview" hidden>
+      ${choices.map(({ id, name, summary, detail }) => `<div data-lunch-detail="${id}" id="lunch-detail-${id}" hidden>
+        <div class="battle-preview-title"><strong>${name}</strong><span id="lunch-summary-${id}">${summary}</span></div>
+        <p class="lunch-effect">${detail}</p>
+      </div>`).join('')}
+      <small class="lunch-tap-hint" id="lunch-tap-hint" hidden>한 번 더 탭하면 선택</small>
     </div>
   </div>`;
 }
@@ -478,19 +468,18 @@ export function battlePage(battle: Battle) {
           const type = damageTypeOf(id) === 'magic' ? '마법' : '일반';
           const combat = guards ? `빵 타격 ${guards.damage} · 길막 ${BREAD_GUARDS.reach}` : `${type} ${damage} · 사거리 ${range}`;
           return `<button type="button" class="placement-option" tabindex="-1" data-action="place" data-student="${id}" style="--angle: ${index * 60 - 90}deg"
-            aria-label="${student.name}, 전투 코인 ${price}" aria-describedby="placement-role-${id} placement-combat-${id} placement-description-${id}" aria-pressed="false">
+            aria-label="${student.name}, 전투 코인 ${price}" aria-describedby="placement-description-${id}">
             <img src="${art(id)}" alt="" draggable="false">
-            <span class="placement-label">${student.name}<span class="placement-price">${coin()}${price}</span></span>
-            <span class="placement-role" id="placement-role-${id}">${student.role}</span>
-            <span class="placement-combat" id="placement-combat-${id}">${combat}</span>
-            <span id="placement-description-${id}" hidden>${student.trait}</span>
+            <span id="placement-description-${id}" hidden>${student.role} · ${combat} · ${student.trait}</span>
           </button>`;
         }).join('')}
         <div class="placement-controls">
           ${iconButton('cancel-placement', 'close', '배치 취소', 'placement-cancel', 'tabindex="-1"')}
+        </div>
+        <div class="battle-preview placement-preview" id="placement-preview" hidden>
+          <div id="placement-info"></div>
           <button type="button" class="button primary placement-confirm" id="placement-confirm" data-action="confirm-placement" hidden disabled>배치</button>
         </div>
-        <div class="battle-preview placement-preview" id="placement-preview" aria-hidden="true" hidden></div>
       </div>
       ${battle.chapter === 0 ? `<div class="tutorial-overlay" id="battle-tutorial" hidden>
         <div class="tutorial-mask" aria-hidden="true"><i></i><i></i><i></i><i></i></div>

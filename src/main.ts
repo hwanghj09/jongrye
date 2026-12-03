@@ -3,7 +3,7 @@ import './tutorial.css';
 import { GameAudio } from './audio';
 import { mountChapterRoute } from './chapter-route';
 import { BASE_STUDENT_IDS, chapterOf, ENEMIES, isExam, mapOfChapter, mapPaths, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type ChapterId, type StudentId } from './data';
-import { BREAD_GUARDS, breadGuardPoint, chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, isBreadGuardTower, LUNCH_MENU_IDS, newBattle, passedMidterm, promote, sell, setTargetPriority, snackSkillUnavailable, startWave, studentKind, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type VacationPlanId } from './game/battle';
+import { BREAD_GUARDS, breadGuardPoint, chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, isBreadGuardTower, LUNCH_MENU_IDS, newBattle, passedMidterm, promote, sell, setTargetPriority, snackSkillUnavailable, startWave, studentKind, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type Student, type VacationPlanId } from './game/battle';
 import { BRANCH_CHAPTERS, BRANCH_IDS, isBranchId } from './game/branches';
 import { BattleHud, type ActionPreview, type SnackPanel } from './game/hud';
 import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, requiredResearchChapter, researchUnlock, type ResearchId } from './game/research';
@@ -15,10 +15,12 @@ import { chapterArt, coin, icon, iconButton, type Icon } from './ui';
 
 type ScreenEntry = 'forward' | 'back' | 'battle';
 type Screen = 'home' | 'shop' | 'codex' | 'student-codex' | 'research' | 'settings' | 'battle';
-type Panel = 'pause' | 'settings' | 'restart' | 'result' | 'chapter' | 'restore' | 'erase';
+type Panel = 'pause' | 'settings' | 'result' | 'chapter' | 'restore' | 'erase';
 type TowerPanel = 'target' | 'promotion' | null;
 type MoraleLeak = Extract<BattleEvent, { type: 'leak' }>;
-type BattlePress = { button: HTMLButtonElement; battle: Battle; wave: number; mode: Battle['mode']; lunchSelection?: LunchMenuId | null };
+type BattlePress = { button: HTMLButtonElement; battle: Battle; wave: number; mode: Battle['mode']; intent?: number | string | Student | null };
+type PointerPress = BattlePress & { id: number; type: string; x: number; y: number; cancelled: boolean };
+const trackedActions = ['slot', 'place', 'confirm-placement', 'choose-lunch', 'sell', 'snack-skill'];
 const MAX_SAVE_FILE_BYTES = 1_000_000;
 
 class GameApp {
@@ -44,15 +46,17 @@ class GameApp {
   private placementSlot: number | null = null;
   private hoveredChoice: StudentId | null = null;
   private chosenPlacement: StudentId | null = null;
+  private keyboardPreview = false;
   private actionPreview: ActionPreview | null = null;
   private inspected: number | null = null;
+  private salePending: Student | null = null;
   private selectedEnemy: number | null = null;
   private towerPanel: TowerPanel = null;
   private hovered: number | null = null;
   private snackPanel: SnackPanel = null;
   private lunchHover: LunchMenuId | null = null;
-  private lunchSelection: LunchMenuId | null = null;
-  private pointerPress?: BattlePress;
+  private lunchTouch: LunchMenuId | null = null;
+  private pointerPress?: PointerPress;
   private keyPress?: BattlePress;
   private toastTimer = 0;
   private storageError = false;
@@ -67,11 +71,28 @@ class GameApp {
 
     root.addEventListener('click', (event) => this.onClick(event));
     root.addEventListener('pointerdown', (event) => {
-      if (event.isPrimary && event.button === 0) this.pointerPress = this.captureBattlePress(event.target);
+      if (!event.isPrimary) {
+        if (this.pointerPress) this.pointerPress.cancelled = true;
+        return;
+      }
+      this.keyboardPreview = false;
+      const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-action]') : null;
+      const press = event.button === 0 && this.captureBattlePress(button);
+      this.pointerPress = press ? { ...press, id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY, cancelled: false } : undefined;
     });
-    root.addEventListener('pointercancel', (event) => {
-      if (event.isPrimary) this.pointerPress = undefined;
+    document.addEventListener('pointermove', (event) => {
+      this.checkPointerMovement(event);
+      if (!this.keyboardPreview || event.pointerType === 'touch' || (!event.movementX && !event.movementY)) return;
+      this.keyboardPreview = false;
+      this.updateHud();
+    }, { passive: true });
+    document.addEventListener('pointerup', (event) => this.checkPointerMovement(event), { passive: true });
+    document.addEventListener('pointercancel', (event) => {
+      if (this.pointerPress?.id === event.pointerId) this.pointerPress.cancelled = true;
     });
+    root.addEventListener('wheel', () => {
+      if (this.pointerPress) this.pointerPress.cancelled = true;
+    }, { passive: true });
     root.addEventListener('input', (event) => this.onVolume(event));
     root.addEventListener('change', (event) => {
       const input = event.target;
@@ -95,16 +116,7 @@ class GameApp {
       event.preventDefault();
       this.backPanel();
     });
-    document.addEventListener('visibilitychange', () => {
-      this.audio.visibility(document.hidden);
-      if (document.hidden && this.isBattleActive()) this.persist();
-    });
-    window.addEventListener('pagehide', () => {
-      if (this.isBattleActive()) this.persist();
-    });
-    window.setInterval(() => {
-      if (this.boardReady && this.isBattleActive() && !this.panel && !document.hidden) this.persist();
-    }, 1250);
+    document.addEventListener('visibilitychange', () => this.audio.visibility(document.hidden));
   }
 
   private applyMotionPreference() {
@@ -185,20 +197,17 @@ class GameApp {
     this.boardReady = false;
     this.actionPreview = null;
     this.selectedEnemy = null;
-    this.lunchHover = this.lunchSelection = null;
+    this.keyboardPreview = false;
+    this.lunchHover = this.lunchTouch = null;
+    this.pointerPress = this.keyPress = undefined;
   }
 
-  private begin(chapter: ChapterId, previous?: Battle | null, replaying = false) {
+  private begin(chapter: ChapterId, replaying = false) {
     this.releaseBoard();
     this.hidePanel();
-    const battle = previous ?? newBattle(chapter, 0, this.save.research);
+    const battle = newBattle(chapter, 0, this.save.research);
     this.battle = battle;
     this.replaying = typeof chapter === 'number' && replaying;
-    if (typeof chapter !== 'number') {
-      this.save.branches[chapter] = { record: this.save.branches[chapter]?.record ?? null, battle };
-    } else if (!replaying) {
-      this.save.resume = { chapter, battle };
-    }
     this.speed = 1;
     this.placementSlot = null;
     this.hoveredChoice = null;
@@ -208,11 +217,10 @@ class GameApp {
     this.snackPanel = null;
     this.screen = 'battle';
     this.renderScreen(true, 'battle');
-    this.persist();
     this.updateMusic();
     window.scrollTo(0, 0);
 
-    if (!previous && !replaying) {
+    if (!replaying) {
       const { title, story } = chapterOf(chapter);
       const main = typeof chapter === 'number';
       this.showPanel('chapter', main ? '방어 시작' : title, `<div class="chapter-intro">${chapterArt(chapter)}
@@ -254,32 +262,21 @@ class GameApp {
 
   private selectChapter(chapter: number) {
     if (this.screen !== 'home' || this.panel || !Number.isInteger(chapter) || !CHAPTERS[chapter] || chapter > this.save.cleared) return;
-    if (this.save.resume?.chapter === chapter) {
-      this.begin(chapter, this.save.resume.battle);
-    } else if (chapter < this.save.cleared) {
-      this.begin(chapter, undefined, true);
-    } else if (this.save.resume?.battle) {
-      this.showPanel('restart', '이 챕터를 시작할까요?', `<p class="panel-note">저장된 전투가 새 챕터의 전투로 바뀝니다.</p>
-        <div class="panel-actions">${iconButton('panel-back', 'back', '취소')}
-        ${iconButton('confirm-chapter', 'play', '새 챕터 시작', 'primary', `data-chapter="${chapter}"`)}</div>`);
-    } else {
-      this.begin(chapter);
-    }
+    this.begin(chapter, chapter < this.save.cleared);
   }
 
   private selectBranch(id: unknown) {
     if (this.screen !== 'home' || this.panel || !isBranchId(id) || this.save.cleared < BRANCH_CHAPTERS[id].requiredClear) return;
-    this.begin(id, this.save.branches[id]?.battle);
+    this.begin(id);
   }
 
   private exitBattle() {
     const fromBranch = typeof this.battle?.chapter === 'string';
-    if (this.isBattleActive()) this.persist();
     this.releaseBoard();
     this.hidePanel();
     this.navigate('home');
     if (fromBranch) {
-      const chapter = this.save.resume?.chapter ?? Math.min(this.save.cleared, CHAPTERS.length - 1);
+      const chapter = Math.min(this.save.cleared, CHAPTERS.length - 1);
       const main = this.screenRoot.querySelector<HTMLElement>(`[data-action="select-chapter"][data-chapter="${chapter}"]`);
       main?.focus();
       main?.scrollIntoView({ block: 'center' });
@@ -288,18 +285,21 @@ class GameApp {
 
   private updateHud() {
     if (!this.battle || !this.hud) return;
-    if (this.battle.mode !== 'ready' || !this.battle.lunch || this.battle.lunch.menu) this.lunchHover = this.lunchSelection = null;
+    if (this.battle.mode !== 'ready' || !this.battle.lunch || this.battle.lunch.menu) this.lunchHover = this.lunchTouch = null;
     if (this.inspected !== null && !this.battle.students.some((unit) => unit.slot === this.inspected)) this.inspectSlot(null);
     const enemy = this.selectedEnemy !== null && this.battle.mode === 'wave'
       ? this.battle.enemies.find((entry) => entry.id === this.selectedEnemy && entry.hp > 0)
       : undefined;
     this.selectedEnemy = enemy?.id ?? null;
     const placementChoice = this.placementChoice();
+    const lunchFocus = this.hud.focusedLunch() ?? null;
+    const lunchPreview = this.keyboardPreview ? lunchFocus ?? this.lunchHover : this.lunchHover ?? lunchFocus;
     this.hud.update(this.battle, {
       ready: this.boardReady, placementSlot: this.placementSlot, inspected: this.inspected, snackPanel: this.snackPanel,
       enemy, actionPreview: this.actionPreview,
       placementChoice, chosenPlacement: this.chosenPlacement,
-      lunchPreview: this.lunchHover ?? this.hud.focusedLunch() ?? this.lunchSelection, lunchSelection: this.lunchSelection,
+      lunchPreview: this.lunchTouch ?? lunchPreview, lunchTouch: this.lunchTouch,
+      salePending: this.salePending,
       speed: this.speed, options: this.save.options, progress: this.save, towerPanel: this.towerPanel,
     });
     this.hud.setRangePreview(this.rangePreview());
@@ -312,7 +312,9 @@ class GameApp {
 
   private placementChoice(): StudentId | undefined {
     if (this.placementSlot === null) return;
-    return this.hoveredChoice ?? this.hud?.focusedPlacement() ?? this.chosenPlacement ?? undefined;
+    const focused = this.hud?.focusedPlacement();
+    if (this.keyboardPreview && focused) return focused;
+    return this.hoveredChoice ?? this.chosenPlacement ?? focused;
   }
 
   private rangePreview() {
@@ -343,6 +345,8 @@ class GameApp {
 
   private showPanel(kind: Panel, title: string, content: string, drawer = false, artwork?: Icon) {
     this.panel = kind;
+    this.inspectSlot(null);
+    this.lunchHover = this.lunchTouch = null;
     this.hud?.setRangePreview(null);
     this.tutorial?.clear();
     this.closePlacement();
@@ -377,13 +381,11 @@ class GameApp {
 
   private pause() {
     if (!this.isBattleActive()) return;
-    this.persist();
-    const exitHint = this.replaying ? '재도전을 종료하고 챕터 지도로 이동' : '전투를 저장하고 챕터 지도로 이동';
     this.showPanel('pause', '일시정지', `<nav class="pause-menu" aria-label="일시정지 메뉴">
       <button type="button" class="button primary" data-action="resume">${icon('play')} 계속하기</button>
       <button type="button" class="button" data-action="pause-settings">${icon('settings')} 설정</button>
-      <button type="button" class="button" data-action="exit" title="${exitHint}">${icon('exit')} ${this.replaying ? '재도전 종료' : '저장 후 나가기'}</button>
-    </nav>`, true, 'pause');
+      <button type="button" class="button" data-action="exit" aria-describedby="battle-exit-note">${icon('exit')} 챕터 지도로 나가기</button>
+    </nav><p id="battle-exit-note" class="panel-note">다시 입장하면 1스테이지부터 시작합니다.</p>`, true, 'pause');
   }
 
   private wantErase() {
@@ -412,6 +414,7 @@ class GameApp {
 
   private inspectSlot(slot: number | null) {
     this.inspected = slot;
+    this.salePending = null;
     this.towerPanel = null;
     this.actionPreview = null;
   }
@@ -428,6 +431,7 @@ class GameApp {
   private showTowerPanel(panel: TowerPanel, focus?: string) {
     if (!this.isBattleActive() || this.inspected === null || this.panel) return;
     this.towerPanel = panel;
+    this.salePending = null;
     this.actionPreview = null;
     this.updateHud();
     this.hud?.focusTowerMenu(focus);
@@ -470,20 +474,23 @@ class GameApp {
     if (restoreFocus && !this.tutorial?.active) this.hud?.focusSlot(slot);
   }
 
-  private choosePlacement(kind: StudentId) {
+  private choosePlacement(kind: StudentId, touch: boolean) {
     if (!this.isBattleActive() || this.placementSlot === null || this.panel || !BASE_STUDENT_IDS.includes(kind)) return;
+    if (!touch) {
+      this.placeStudent(kind);
+      return;
+    }
     this.hoveredChoice = null;
     this.chosenPlacement = kind;
     this.audio.play('click');
     this.updateHud();
   }
 
-  private confirmPlacement() {
-    const { battle, placementSlot: slot, chosenPlacement: kind } = this;
-    if (!battle || slot === null || !kind || this.panel || !deploy(battle, kind, slot)) return;
+  private placeStudent(kind: StudentId) {
+    const { battle, placementSlot: slot } = this;
+    if (!battle || slot === null || this.panel || !deploy(battle, kind, slot)) return;
     this.audio.play('place');
     this.clearToast();
-    this.persist();
     this.closePlacement(true);
   }
 
@@ -496,12 +503,25 @@ class GameApp {
     const slot = this.inspected;
     if (action === 'sell') this.inspectSlot(null);
     else this.hud?.flashUpgrade(slot);
+    this.salePending = null;
     this.towerPanel = null;
     this.actionPreview = null;
     this.audio.play(action === 'sell' ? 'click' : 'upgrade');
-    this.persist();
     this.updateHud();
     if (action === 'sell') this.hud?.focusSlot(slot);
+  }
+
+  private chooseSale() {
+    if (!this.battle || !this.isBattleActive() || this.panel || this.towerPanel) return;
+    const unit = this.battle.students.find((student) => student.slot === this.inspected);
+    if (!unit) return;
+    if (this.salePending === unit) {
+      this.modifyUnit('sell');
+      return;
+    }
+    this.salePending = unit;
+    this.audio.play('click');
+    this.updateHud();
   }
 
   private setSnackPanel(panel: SnackPanel, focusToggle = false) {
@@ -512,35 +532,54 @@ class GameApp {
     if (focusToggle) this.hud?.focusSnacks();
   }
 
-  private captureBattlePress(target: EventTarget | null): BattlePress | undefined {
+  private captureBattlePress(button: HTMLButtonElement | null): BattlePress | undefined {
     const battle = this.battle;
-    const button = target instanceof Element ? target.closest<HTMLButtonElement>('button[data-action]') : null;
-    if (!battle || !button) return;
-    const { action } = button.dataset;
-    if (action === 'snack-skill' || (action === 'slot' && this.snackPanel === 'target') || action === 'preview-lunch' || action === 'choose-lunch') {
-      return { button, battle, wave: battle.wave, mode: battle.mode, lunchSelection: action === 'choose-lunch' ? this.lunchSelection : undefined };
+    if (!battle || !button || !trackedActions.includes(button.dataset.action ?? '')) return;
+    let intent: BattlePress['intent'];
+    switch (button.dataset.action) {
+      case 'choose-lunch': intent = this.lunchTouch; break;
+      case 'place': intent = this.placementSlot; break;
+      case 'confirm-placement': intent = `${this.placementSlot}:${this.chosenPlacement}`; break;
+      case 'sell': intent = this.salePending; break;
     }
+    return { button, battle, wave: battle.wave, mode: battle.mode, intent };
   }
 
-  private interruptedBattlePress(event: MouseEvent, button: HTMLButtonElement | null): boolean {
-    const keyboard = event.detail === 0;
-    const press = keyboard ? this.keyPress : this.pointerPress;
+  private checkPointerMovement(event: PointerEvent) {
+    const press = this.pointerPress;
+    if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) press.cancelled = true;
+  }
+
+  private battleActivation(event: MouseEvent, button: HTMLButtonElement | null) {
+    const pointerType = event instanceof PointerEvent ? event.pointerType : '';
+    const keyboard = event.detail === 0 && !pointerType;
+    const pointer = keyboard ? undefined : this.pointerPress;
+    const press = keyboard ? this.keyPress : pointer;
     if (keyboard) this.keyPress = undefined;
     else this.pointerPress = undefined;
-    return Boolean(press && (press.button !== button || press.battle !== this.battle
-      || press.wave !== this.battle.wave || press.mode !== this.battle.mode
-      || (press.lunchSelection !== undefined && press.lunchSelection !== this.lunchSelection)));
+    const current = this.captureBattlePress(button);
+    if (pointer?.cancelled || (current && (!event.isTrusted || (!keyboard && !pointer)))) return;
+    if (press && (!current || press.button !== current.button || press.battle !== current.battle
+      || press.wave !== current.wave || press.mode !== current.mode || press.intent !== current.intent)) return;
+    return { keyboard, touch: (pointer?.type || pointerType) === 'touch' };
   }
 
-  private previewLunch(button: HTMLButtonElement) {
+  private chooseMeal(button: HTMLButtonElement, touch: boolean) {
     const kind = button.dataset.menu as LunchMenuId;
     const battle = this.battle;
     if (!battle?.lunch || battle.lunch.menu || battle.mode !== 'ready' || this.panel || !LUNCH_MENU_IDS.includes(kind)) return;
-    this.lunchHover = null;
-    this.lunchSelection = kind;
-    button.focus({ preventScroll: true });
+    if (touch && this.lunchTouch !== kind) {
+      this.lunchHover = null;
+      this.lunchTouch = kind;
+      button.focus({ preventScroll: true });
+      this.audio.play('click');
+      this.updateHud();
+      return;
+    }
+    if (!chooseLunch(battle, kind)) return;
     this.audio.play('click');
     this.updateHud();
+    this.screenRoot.querySelector<HTMLButtonElement>('#prep-countdown')?.focus({ preventScroll: true });
   }
 
   private chooseSnackSkill(id: SnackSkillId) {
@@ -558,7 +597,6 @@ class GameApp {
   private castSnackSkill(id: SnackSkillId, slot?: number) {
     if (!this.battle || !useSnackSkill(this.battle, id, slot)) return;
     this.audio.play('upgrade');
-    this.persist();
     if (id === 'notes') this.setSnackPanel(null, true);
     else this.updateHud();
   }
@@ -570,15 +608,18 @@ class GameApp {
       if (preview?.touch && preview.button.dataset.action === 'snack-skill') this.actionPreview = { ...preview, touch: false };
       if (this.snackPanel === 'target' && this.battle?.mode === 'ready') this.setSnackPanel('open', true);
     }
-    if (this.battle && passedMidterm(this.battle)) this.save.midtermCleared = true;
-    let discovery = false;
+    let progressChanged = false;
+    if (!this.save.midtermCleared && this.battle && passedMidterm(this.battle)) {
+      this.save.midtermCleared = true;
+      progressChanged = true;
+    }
     let lastLeak: MoraleLeak | undefined;
     for (const event of events) {
       switch (event.type) {
         case 'spawn':
           if (!this.save.seen.includes(event.kind)) {
             this.save.seen.push(event.kind);
-            discovery = true;
+            progressChanged = true;
           }
           if (isExam(event.kind)) {
             this.audio.play('paper-tear');
@@ -604,7 +645,6 @@ class GameApp {
             this.screenRoot.querySelector<HTMLElement>('[data-screen-title]')?.focus({ preventScroll: true });
           }
           this.audio.play('bell');
-          this.persist();
           break;
         case 'clear':
           if (this.tutorial && this.battle?.mode === 'ready' && !this.battle.tutorialSkipped) {
@@ -613,14 +653,13 @@ class GameApp {
             this.inspectSlot(null);
           }
           this.audio.play('clear');
-          this.persist();
           break;
         case 'finish':
           this.finish(event.victory, lastLeak);
           break;
       }
     }
-    if (discovery) this.persist();
+    if (progressChanged) this.persist();
     this.updateHud();
     this.updateMusic();
   }
@@ -656,13 +695,10 @@ class GameApp {
           const branch = BRANCH_IDS.find((key) => BRANCH_CHAPTERS[key].requiredClear === id + 1);
           if (branch) unlockedBranch = BRANCH_CHAPTERS[branch].title;
         }
-        this.save.resume = victory ? (next === null ? null : { chapter: next, battle: null }) : { chapter: id, battle: null };
       }
     } else {
       if (victory && !previousRecord) reward = chapter.reward;
-      const best = recordImproved ? record : previousRecord;
-      if (best) this.save.branches[id] = { record: best, battle: null };
-      else delete this.save.branches[id];
+      if (recordImproved) this.save.branches[id] = { record };
     }
     this.save.coins += reward;
     this.persist();
@@ -825,6 +861,10 @@ class GameApp {
     const target = event.target;
     const related = (event as PointerEvent | FocusEvent).relatedTarget;
     if (!(target instanceof Element)) return;
+    if (event.type === 'focusin' && this.salePending && !target.closest('#tower-menu')) {
+      this.salePending = null;
+      this.updateHud();
+    }
     const action = target.closest<HTMLButtonElement>('[data-action-preview]');
     if (action && !this.panel && !(related instanceof Node && action.contains(related))) {
       if (event instanceof PointerEvent && event.pointerType !== 'touch') {
@@ -837,15 +877,27 @@ class GameApp {
     if (option && this.placementSlot !== null && !(related instanceof Node && option.contains(related))) {
       if (event instanceof PointerEvent && event.pointerType !== 'touch') {
         this.hoveredChoice = event.type === 'pointerover' ? option.dataset.student as StudentId : null;
+      } else if (event.type === 'focusin' && option.matches(':focus-visible')) {
+        this.hoveredChoice = null;
+        if (this.pointerPress?.type !== 'touch') {
+          this.keyboardPreview = true;
+          if (option.dataset.student !== this.chosenPlacement) this.chosenPlacement = null;
+        }
       }
       this.updateHud();
     }
     const meal = target.closest<HTMLButtonElement>('.lunch-option');
     if (meal && !this.panel && !(related instanceof Node && meal.contains(related))) {
+      const kind = meal.dataset.menu as LunchMenuId;
       if (event instanceof PointerEvent && event.pointerType !== 'touch') {
-        this.lunchHover = event.type === 'pointerover' ? meal.dataset.menu as LunchMenuId : null;
-      } else if (event.type === 'focusin') {
+        this.lunchHover = event.type === 'pointerover' ? kind : null;
+        if (this.lunchHover && this.lunchTouch !== kind) this.lunchTouch = null;
+      } else if (event.type === 'focusin' && meal.matches(':focus-visible')) {
         this.lunchHover = null;
+        if (this.pointerPress?.type !== 'touch') {
+          this.keyboardPreview = true;
+          if (this.lunchTouch !== kind) this.lunchTouch = null;
+        }
       }
       this.updateHud();
     }
@@ -859,12 +911,18 @@ class GameApp {
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     const code = event.code || event.key;
     if (code === 'Enter' || code === 'Space') {
-      const press = this.captureBattlePress(event.target);
+      const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-action]') : null;
+      const press = this.captureBattlePress(button);
       if (event.repeat && press) {
         event.preventDefault();
         return;
       }
       this.keyPress = press;
+    }
+    if (!event.repeat && code === 'Escape' && this.placementSlot !== null && !this.panel) {
+      event.preventDefault();
+      this.closePlacement(true);
+      return;
     }
     if (this.tutorial?.active && !this.panel) {
       if (code === 'Tab') {
@@ -888,11 +946,6 @@ class GameApp {
         event.preventDefault();
         this.hoveredChoice = null;
         this.updateHud();
-        return;
-      }
-      if (code === 'Escape' || code === 'Tab') {
-        if (code === 'Escape') event.preventDefault();
-        this.closePlacement(true);
         return;
       }
       if (this.hud?.movePlacementFocus(code)) {
@@ -969,19 +1022,23 @@ class GameApp {
   private onClick(event: MouseEvent) {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>('button[data-action]');
-    if (this.interruptedBattlePress(event, button)) return;
+    const activation = this.battleActivation(event, button);
+    if (!activation) return;
     if (this.tutorial?.active && !this.tutorial.allows(button)) return;
     const action = button?.dataset.action;
+    if (event.detail > 1 && (action === 'sell' || (activation.touch && action === 'choose-lunch'))) return;
     if (action !== 'slot' && action !== 'skip-tutorial' && !event.target.closest('#placement-menu')) this.closePlacement();
-    if (this.snackPanel === 'open' && action !== 'start-now' && action !== 'speed' && !event.target.closest('.snack-tools')) this.setSnackPanel(null);
-    if (!button) {
-      if (this.inspected !== null && event.target.closest('#game-canvas')) {
-        this.inspectSlot(null);
-        this.updateHud();
-      }
-      return;
+    if (!this.panel && this.inspected !== null && action !== 'slot' && !event.target.closest('#tower-menu')) {
+      this.inspectSlot(null);
+      this.updateHud();
     }
-    const touchPreview = button.hasAttribute('data-action-preview') && event instanceof PointerEvent && event.pointerType === 'touch';
+    if (this.lunchTouch && !event.target.closest('#lunch-choices')) {
+      this.lunchTouch = null;
+      this.updateHud();
+    }
+    if (this.snackPanel === 'open' && action !== 'start-now' && action !== 'speed' && !event.target.closest('.snack-tools')) this.setSnackPanel(null);
+    if (!button) return;
+    const touchPreview = button.hasAttribute('data-action-preview') && activation.touch;
     if (touchPreview && !this.panel && this.isBattleActive()
       && (!this.actionPreview?.touch || this.actionPreview.button !== button)) {
       this.actionPreview = { button, touch: true };
@@ -997,11 +1054,6 @@ class GameApp {
     switch (action) {
       case 'select-chapter': this.audio.play('click'); this.selectChapter(Number(button.dataset.chapter)); break;
       case 'select-branch': this.audio.play('click'); this.selectBranch(button.dataset.branch); break;
-      case 'confirm-chapter': {
-        const chapter = Number(button.dataset.chapter);
-        if (this.screen === 'home' && this.panel === 'restart' && chapter === this.save.cleared && CHAPTERS[chapter]) this.begin(chapter);
-        break;
-      }
       case 'home': case 'shop': case 'codex': case 'student-codex': case 'research': case 'settings':
         this.audio.play('click');
         this.navigate(action);
@@ -1033,11 +1085,14 @@ class GameApp {
         this.persist();
         this.audio.play('click');
         break;
-      case 'place': this.choosePlacement(button.dataset.student as StudentId); break;
-      case 'confirm-placement': this.confirmPlacement(); break;
+      case 'place': this.choosePlacement(button.dataset.student as StudentId, activation.touch); break;
+      case 'confirm-placement':
+        if (this.chosenPlacement === this.placementChoice() && this.chosenPlacement) this.placeStudent(this.chosenPlacement);
+        break;
       case 'cancel-placement': this.audio.play('click'); this.closePlacement(true); break;
-      case 'slot': this.chooseSlot(Number(button.dataset.slot), event.detail === 0); break;
-      case 'upgrade': case 'sell': this.modifyUnit(action); break;
+      case 'slot': this.chooseSlot(Number(button.dataset.slot), activation.keyboard); break;
+      case 'upgrade': this.modifyUnit(action); break;
+      case 'sell': this.chooseSale(); break;
       case 'promote': this.modifyUnit(action, button.dataset.student as StudentId); break;
       case 'open-target': this.audio.play('click'); this.showTowerPanel('target'); break;
       case 'open-promotion': this.audio.play('click'); this.showTowerPanel('promotion'); break;
@@ -1048,7 +1103,7 @@ class GameApp {
       case 'target-priority':
         if (!this.battle || this.inspected === null || this.panel || this.towerPanel !== 'target' || !this.isBattleActive()) break;
         this.audio.play('click');
-        if (setTargetPriority(this.battle, this.inspected, button.dataset.priority)) this.persist();
+        setTargetPriority(this.battle, this.inspected, button.dataset.priority);
         this.showTowerPanel(null, 'open-target');
         break;
       case 'snacks':
@@ -1064,7 +1119,6 @@ class GameApp {
         if (this.battle && this.tutorial?.active) {
           this.tutorial.focusTarget();
           this.battle.tutorialSkipped = true;
-          this.persist();
           this.updateHud();
         }
         break;
@@ -1073,14 +1127,10 @@ class GameApp {
           this.battleEvents(startWave(this.battle));
         }
         break;
-      case 'preview-lunch': this.previewLunch(button); break;
-      case 'choose-lunch': case 'choose-vacation':
-        if (this.battle && !this.panel) {
-          const chosen = action === 'choose-lunch' ? this.lunchSelection && chooseLunch(this.battle, this.lunchSelection)
-            : chooseVacation(this.battle, button.dataset.plan as VacationPlanId);
-          if (!chosen) break;
+      case 'choose-lunch': this.chooseMeal(button, activation.touch); break;
+      case 'choose-vacation':
+        if (this.battle && !this.panel && chooseVacation(this.battle, button.dataset.plan as VacationPlanId)) {
           this.audio.play('click');
-          this.persist();
           this.updateHud();
           this.screenRoot.querySelector<HTMLButtonElement>('#prep-countdown')?.focus({ preventScroll: true });
         }
@@ -1097,7 +1147,7 @@ class GameApp {
       case 'retry':
         if (this.panel === 'result' && this.battle) {
           const replaying = this.replaying || this.battle.mode === 'victory';
-          this.begin(this.battle.chapter, undefined, replaying);
+          this.begin(this.battle.chapter, replaying);
         }
         break;
     }

@@ -89,8 +89,7 @@ export function mountChapterRoute(root: HTMLElement, onReveal: () => void): () =
   paint();
 
   const reveal = trail.querySelector<HTMLButtonElement>('[data-chapter][data-reveal]');
-  const current = reveal ?? trail.querySelector<HTMLButtonElement>('[data-chapter][data-saved]')
-    ?? trail.querySelector<HTMLButtonElement>('[data-chapter][data-state="current"]');
+  const current = reveal ?? trail.querySelector<HTMLButtonElement>('[data-chapter][data-state="current"]');
   let timer = 0;
   const frame = requestAnimationFrame(() => {
     const reducedMotion = document.documentElement.hasAttribute('data-reduced-motion');

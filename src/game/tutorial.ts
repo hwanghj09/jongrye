@@ -50,7 +50,8 @@ export class BattleTutorial {
   }
 
   allows(button: HTMLButtonElement | null) {
-    return button === this.target || button === this.skip || button === this.pause;
+    return button === this.target || button === this.skip || button === this.pause
+      || (button?.dataset.action === 'cancel-placement' && Boolean(this.target?.closest('#placement-menu')));
   }
 
   focusTarget() {
@@ -145,7 +146,7 @@ export class BattleTutorial {
     const card = this.board.querySelector<HTMLButtonElement>(`#placement-menu:not([hidden]) [data-student="${kind}"]:not([data-unaffordable])`);
     if (card) return {
       target: card, title: `${STUDENTS[kind].name} 선택`,
-      message: `${STUDENTS[kind].trait} 학생을 선택하면 배치 예정 사거리가 표시됩니다.`,
+      message: '마우스나 키보드로 선택하면 바로 배치해요. 터치할 때는 그림을 탭하고 설명 아래의 배치 버튼을 누르세요.',
     };
 
     const empty = (slot: HTMLButtonElement) => !slot.disabled && !slot.classList.contains('occupied');
@@ -170,7 +171,8 @@ export class BattleTutorial {
   private position(target: HTMLButtonElement) {
     const bounds = this.overlay.getBoundingClientRect();
     const wheel = target.closest('#placement-menu');
-    const rect = (wheel ?? target).getBoundingClientRect();
+    const preview = target.closest('#placement-preview');
+    const rect = (preview ?? wheel ?? target).getBoundingClientRect();
     const pad = 6;
     const left = Math.max(0, rect.left - bounds.left - pad);
     const top = Math.max(0, rect.top - bounds.top - pad);
