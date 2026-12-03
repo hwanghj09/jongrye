@@ -15,7 +15,11 @@
 
 ### 학교 행사
 
-- 계주 주자, 응원단 북, 발표 타이머, 심사위원, 관람조, 전시 카트, 짐수레, 막차 카운트다운을 붉은 볼펜풍 경로로 직접 그려 투명한 256×256 WebP로 내보냈다.
+- 기존 교과서·젊꼰 선생님·되감기 초시계 등 저장소의 적 토큰을 참고해 OpenAI ImageGen으로 행사 적 8종을 다시 그렸다. 붉은 볼펜 외곽선과 사선 빗금을 사용하고, 시트에서 토큰을 분리해 투명 여백을 정리한 뒤 256×256 캔버스의 공통 바닥선에 맞춰 WebP로 내보냈다.
+- 체육대회. [계주 주자](../public/art/relayRunner.webp) · [응원단 북](../public/art/cheerDrum.webp)
+- 교내 대회. [발표 타이머](../public/art/pitchTimer.webp) · [심사위원](../public/art/judge.webp)
+- 현장체험학습. [흩어진 관람조](../public/art/scatteredGroup.webp) · [이동식 전시 카트](../public/art/exhibitCart.webp)
+- 수학여행. [짐수레](../public/art/luggageCart.webp) · [막차 카운트다운](../public/art/lastBusCountdown.webp)
 - 체육대회 깃발, 교내 대회 연단, 박물관, 수학여행 버스를 파란 볼펜풍으로 그려 기존 원형 마커에서 쓰는 216×216 WebP로 만들었다. 전투 맵의 트랙·무대·전시품·숙소·버스 소품은 Phaser에서 그린다.
 
 ### 방송실과 강당
