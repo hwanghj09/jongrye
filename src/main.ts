@@ -5,7 +5,7 @@ import { mountChapterRoute } from './chapter-route';
 import { BASE_STUDENT_IDS, isExam, mapOfChapter, promotionFor, SHOP_STUDENT_IDS, CHAPTERS, STUDENTS, studentUnlocked, type StudentId } from './data';
 import { chooseLunch, chooseVacation, deploy, deploymentSlotAllowed, isBreadGuardTower, newBattle, passedMidterm, promote, sell, setTargetPriority, snackSkillUnavailable, startWave, studentKind, studentStats, upgrade, useSnackSkill, type Battle, type BattleEvent, type LunchMenuId, type VacationPlanId } from './game/battle';
 import { BattleHud, type ActionPreview, type SnackPanel } from './game/hud';
-import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock, type ResearchId } from './game/research';
+import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, requiredResearchChapter, researchUnlock, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS, type SnackSkillId } from './game/snack-skills';
 import { BattleTutorial } from './game/tutorial';
 import { canBind, clearSave, defaultKeys, keyLabel, loadSave, newSave, parseSaveBackup, SHORTCUTS, writeSave, type Save, type Shortcut, type Volume } from './save';
@@ -578,12 +578,16 @@ class GameApp {
     if (victory) this.audio.play('page-turn');
     this.audio.play(victory ? 'win' : 'lose');
     const lastClear = victory && next === null && !this.replaying;
+    const unlockedResearch = reward > 0
+      ? RESEARCH_IDS.filter((id) => requiredResearchChapter(id, battle.chapter) === battle.chapter + 1)
+      : [];
     const title = victory ? (lastClear ? '최후의 종례' : '종례가 울렸다') : '전투 패배';
     const note = victory
       ? (lastClear ? '모든 챕터를 완료했습니다.' : '')
-      : battle.loss === 'boss' ? '시험지가 교실 끝에 도달했습니다.' : '정신력을 모두 잃었습니다.';
+      : battle.loss === 'boss' ? '시험지가 방어선에 도달했습니다.' : '정신력을 모두 잃었습니다.';
     this.showPanel('result', title, `<div class="result-summary">
       ${note ? `<p class="panel-note">${note}</p>` : ''}
+      ${unlockedResearch.length ? `<p class="panel-note">연구실에 ${unlockedResearch.map((id) => RESEARCH[id].name).join('·')} 연구가 열렸습니다.</p>` : ''}
       ${victory ? `<div class="result-stars">${stageStars(stars)}</div>` : ''}
       <div class="result-rewards">
         ${reward > 0 ? `<span class="result-reward" title="상점 코인">${coin()}<span class="sr-only">상점 코인 </span><strong>+${reward}</strong></span>` : ''}
@@ -624,7 +628,8 @@ class GameApp {
 
   private learn(id: ResearchId) {
     if (this.screen !== 'research' || !RESEARCH_IDS.includes(id)) return;
-    const { research, stars, unlocked } = this.save;
+    const { research, stars, unlocked, cleared } = this.save;
+    if (requiredResearchChapter(id, cleared) !== undefined) return;
     const cost = nextResearchCost(id, research, unlocked);
     if (cost === undefined || cost > availableCredits(stars, research)) return;
     research[id] = (research[id] ?? 0) + 1;

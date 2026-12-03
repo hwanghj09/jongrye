@@ -245,8 +245,9 @@ export function chooseVacation(battle: Battle, plan: VacationPlanId): boolean {
 }
 
 function applyStun(battle: Battle, student: Student, duration: number) {
-  const factor = battle.lunch?.menu === 'milk' ? LUNCH_MENUS.milk.stun : 1;
-  student.stunned = Math.max(student.stunned, duration * factor);
+  const milkFactor = battle.lunch?.menu === 'milk' ? LUNCH_MENUS.milk.stun : 1;
+  const reduction = (battle.research.resilience ?? 0) * RESEARCH.resilience.reduction;
+  student.stunned = Math.max(student.stunned, duration * milkFactor * ((100 - reduction) / 100));
 }
 
 function stunArea(battle: Battle, at: Point, { radius, stun, color }: { radius: number; stun: number; color: number }, events: BattleEvent[]) {
@@ -322,8 +323,9 @@ interface SynergyLink {
   to: number;
 }
 
-export function synergyLinks(battle: Pick<Battle, 'chapter' | 'students'>): SynergyLink[] {
+export function synergyLinks(battle: Pick<Battle, 'chapter' | 'students' | 'research'>): SynergyLink[] {
   const { positions } = mapOfChapter(battle.chapter);
+  const range = SYNERGY_LINK_RANGE + (battle.research.cooperation ?? 0) * RESEARCH.cooperation.range;
   const units = battle.students.map((student) => ({ slot: student.slot, kind: studentKind(student) }));
   const links: SynergyLink[] = [];
   for (const id of synergyIds) {
@@ -332,7 +334,7 @@ export function synergyLinks(battle: Pick<Battle, 'chapter' | 'students'>): Syne
     for (const unit of units) {
       if (unit.kind !== first) continue;
       for (const partner of partners) {
-        if (within(positions[unit.slot], positions[partner.slot], SYNERGY_LINK_RANGE)) {
+        if (within(positions[unit.slot], positions[partner.slot], range)) {
           links.push({ id, from: unit.slot, to: partner.slot });
         }
       }
@@ -358,8 +360,10 @@ export function studentStats(student: Pick<Student, 'kind' | 'specialization' | 
   };
 }
 
-export function upgradeCost(student: Student): number {
-  return Math.round(STUDENTS[student.kind].price * (student.level === 1 ? 0.65 : 1.05));
+export function upgradeCost(student: Pick<Student, 'kind' | 'level'>, research: Research): number {
+  const base = Math.round(STUDENTS[student.kind].price * (student.level === 1 ? 0.65 : 1.05));
+  const discount = (research.training ?? 0) * RESEARCH.training.discount;
+  return Math.round(base * (100 - discount) / 100);
 }
 
 export function deploymentPrice(kind: StudentId, research: Research): number {
@@ -368,8 +372,8 @@ export function deploymentPrice(kind: StudentId, research: Research): number {
 }
 
 export function sellValue(student: Student, research: Research): number {
-  const paid = deploymentPrice(student.kind, research) + (student.level > 1 ? upgradeCost({ ...student, level: 1 }) : 0)
-    + (student.level > 2 ? upgradeCost({ ...student, level: 2 }) : 0)
+  const paid = deploymentPrice(student.kind, research) + (student.level > 1 ? upgradeCost({ kind: student.kind, level: 1 }, research) : 0)
+    + (student.level > 2 ? upgradeCost({ kind: student.kind, level: 2 }, research) : 0)
     + (student.specialization ? promotionFor(student.kind)?.cost ?? 0 : 0);
   return Math.floor(paid * 0.55);
 }
@@ -514,9 +518,11 @@ export function setTargetPriority(battle: Battle, slot: number, priority: unknow
 
 export function upgrade(battle: Battle, slot: number): boolean {
   const student = battle.students.find((entry) => entry.slot === slot);
-  if (!isActive(battle) || !student || student.level >= MAX_UNIT_LEVEL || battle.coins < upgradeCost(student)) return false;
+  if (!isActive(battle) || !student || student.level >= MAX_UNIT_LEVEL) return false;
+  const cost = upgradeCost(student, battle.research);
+  if (battle.coins < cost) return false;
   const previousGuardHp = breadGuardStats(student)?.hp;
-  battle.coins -= upgradeCost(student);
+  battle.coins -= cost;
   student.level += 1;
   increaseBreadGuardHealth(battle, student, previousGuardHp);
   recruitBreadGuards(battle, student);

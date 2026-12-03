@@ -19,6 +19,10 @@ OpenAI ImageGen에서 붉은 볼펜 적 네 종류와 파란 볼펜 챕터 그�
 - 적 토큰. [빨리감기 테이프](../public/art/tapeReel.webp) · [이동식 스피커](../public/art/speakerBox.webp) · [접이식 의자](../public/art/foldingChair.webp) · [축제 풍선](../public/art/festivalBalloon.webp)
 - 챕터 지도 그림. [방송실](../public/art/ui/chapter-9.webp) · [강당](../public/art/ui/chapter-10.webp)
 
+### 발명실과 옥상 정원
+
+기존 방송실·강당 도장의 파란 볼펜 선을 참고해 OpenAI ImageGen으로 장소 그림 두 종류를 제작했다. 투명 가장자리를 정리하고 216×216 캔버스 가운데에 맞춰 WebP로 내보냈다. [발명실](../public/art/ui/chapter-11.webp) · [옥상 정원](../public/art/ui/chapter-12.webp)
+
 ### 잠금 필통과 학교용품 적
 
 방송실·강당의 토큰을 볼펜 스타일 참고로 사용해 OpenAI ImageGen에서 네 학교용품을 투명한 2×2 시트로 그렸다. 토큰을 개별로 잘라 투명 가장자리를 정리하고, 256×256 캔버스의 같은 바닥선에 맞춰 WebP로 내보냈다. [잠금 필통](../public/art/pencilCase.webp) · [새는 우유팩](../public/art/milkCarton.webp) · [채점 도장](../public/art/gradingStamp.webp) · [되감기 초시계](../public/art/rewindStopwatch.webp)

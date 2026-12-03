@@ -107,13 +107,13 @@ export class BattleTutorial {
     }
 
     if (battle.wave === 1 && battle.students.every(({ level }) => level === 1)) {
-      const unit = battle.students.find((student) => battle.coins >= upgradeCost(student));
+      const unit = battle.students.find((student) => battle.coins >= upgradeCost(student, battle.research));
       if (unit) {
         if (inspected === unit.slot) {
           const target = this.board.querySelector<HTMLButtonElement>('#tower-menu [data-action="upgrade"]:not(:disabled)');
           if (target) return {
             target, title: '강화 버튼을 누르세요',
-            message: `전투 코인 ${upgradeCost(unit)}개를 써서 학생을 2단계로 강화하세요.`,
+            message: `전투 코인 ${upgradeCost(unit, battle.research)}개를 써서 학생을 2단계로 강화하세요.`,
           };
         }
         const target = this.slots[unit.slot];
@@ -164,7 +164,8 @@ export class BattleTutorial {
 
   private position(target: HTMLButtonElement) {
     const bounds = this.overlay.getBoundingClientRect();
-    const rect = target.getBoundingClientRect();
+    const wheel = target.closest('#placement-menu');
+    const rect = (wheel ?? target).getBoundingClientRect();
     const pad = 6;
     const left = Math.max(0, rect.left - bounds.left - pad);
     const top = Math.max(0, rect.top - bounds.top - pad);
@@ -187,8 +188,7 @@ export class BattleTutorial {
     const roomRight = bounds.width - right - gap - margin;
     const centerX = (left + right) / 2;
     const centerY = (top + bottom) / 2;
-    const wheel = target.closest('#placement-menu')?.getBoundingClientRect();
-    const preferAbove = wheel && rect.top < wheel.top + wheel.height / 2;
+    const preferAbove = wheel && target.getBoundingClientRect().top < rect.top + rect.height / 2;
 
     if (below >= height || above >= height || Math.max(roomLeft, roomRight) < width) {
       const showBelow = above < height ? below >= above : below >= height && !preferAbove;

@@ -90,6 +90,29 @@ export const CAMPUS_MAPS = {
     { join: 3, points: [[350, 642], [350, 515], [408, 515]] },
     { join: 6, points: [[598, -22], [598, 109], [535, 109]] },
   ] }),
+  makerRoom: campusMap('발명실', [
+    [-22, 169], [218, 169], [218, 384], [456, 384], [456, 183], [712, 183],
+    [712, 434], [968, 434], [968, 274], [1184, 274],
+  ], [
+    [86, 94], [92, 247], [144, 306], [292, 250], [249, 99], [319, 315],
+    [356, 435], [218, 451], [376, 277], [529, 293], [525, 111], [620, 109],
+    [622, 259], [636, 393], [791, 259], [785, 356], [801, 500], [892, 504],
+    [898, 354], [1045, 365], [1039, 204], [1107, 341], [343, 571],
+  ], { size: [1160, 620], entries: [
+    { join: 3, points: [[296, 642], [296, 506], [456, 506]] },
+  ] }),
+  rooftopGarden: campusMap('옥상 정원', [
+    [-22, 171], [186, 171], [186, 430], [424, 430], [424, 227], [622, 227],
+    [685, 227], [685, 455], [955, 455], [955, 237], [1244, 237],
+  ], [
+    [83, 96], [89, 247], [111, 347], [258, 241], [265, 351], [335, 360],
+    [348, 486], [198, 519], [326, 597], [350, 225], [454, 155], [500, 302],
+    [520, 70], [648, 70], [608, 303], [607, 426], [763, 288], [763, 386],
+    [767, 523], [864, 385], [871, 524], [1032, 392], [1037, 169], [1090, 310], [1157, 167],
+  ], { size: [1220, 640], entries: [
+    { join: 3, points: [[268, 662], [268, 549], [424, 549]] },
+    { join: 5, points: [[571, -22], [571, 112], [622, 112]] },
+  ] }),
 };
 
 const fullDay = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -213,6 +236,46 @@ export const EXTRA_CHAPTERS: readonly Chapter[] = [
       { enemyHealth: 2.10, bonus: 215, groups: [['speakerBox', 5, 1.33], ['foldingChair', 9, 1.01], ['tapeReel', 12, 0.45], ['rewindStopwatch', 3, 0.45], ['festivalBalloon', 21, 0.41]] },
       { enemyHealth: 1.97, bonus: 197, groups: [['bookScience', 13, 0.51], ['gradingStamp', 4, 0.51], ['filmFolder', 10, 0.77], ['festivalBalloon', 17, 0.52]] },
       { enemyHealth: 2.25, bonus: 0, groups: [['foldingChair', 12, 0.88], ['speakerBox', 6, 1.07], ['festivalBalloon', 28, 0.38], ['record', 5, 1.28], ['tapeReel', 13, 0.48]] },
+    ],
+  },
+  {
+    title: '방과 후 발명실', map: 'makerRoom', startingCoins: 1_640, reward: 1_080,
+    story: '강당에서 발견한 설계도를 따라 발명실로 갔다. 뒤로 돌아가는 초시계와 공격에 적응하는 도장이 두 입구에서 몰려온다. 작업대 사이를 지켜 옥상 계단을 열자.',
+    waves: [
+      { enemyHealth: 1.64, bonus: 142, groups: [['pencilCase', 6, 1.28], ['bookMath', 13, 0.66], ['milkCarton', 6, 0.86]] },
+      { enemyHealth: 1.66, bonus: 148, groups: [['gradingStamp', 6, 1.12], ['bookEnglish', 12, 0.69], ['pencilCase', 5, 1.03]] },
+      { enemyHealth: 1.72, bonus: 154, groups: [['rewindStopwatch', 5, 1.37], ['teacher', 8, 0.87], ['milkCarton', 8, 0.75]] },
+      { enemyHealth: 1.77, bonus: 162, groups: [['speakerBox', 2, 2.83], ['pencilCase', 8, 0.96], ['assignment', 8, 0.9], ['gradingStamp', 5, 1.22]] },
+      { enemyHealth: 1.72, bonus: 150, schoolEvent: 'groupProject', groups: [['pencilCase', 7, 0.93], ['gradingStamp', 9, 1.08], ['book', 12, 0.57]] },
+      { enemyHealth: 1.85, bonus: 168, groups: [['foldingChair', 5, 1.49], ['bookScience', 13, 0.59], ['rewindStopwatch', 6, 1.03]] },
+      { enemyHealth: 1.89, bonus: 174, groups: [['record', 3, 1.81], ['gradingStamp', 8, 0.84], ['milkCarton', 11, 0.64], ['brash', 3, 1.42]] },
+      { enemyHealth: 1.82, bonus: 170, groups: [['milkCarton', 10, 0.73], ['answerStack', 11, 0.88], ['bookEnglish', 12, 0.56]] },
+      { enemyHealth: 1.99, bonus: 189, schoolEvent: 'popQuiz', groups: [['speakerBox', 4, 1.65], ['filmFolder', 9, 0.88], ['pencilCase', 12, 0.62], ['tapeReel', 10, 0.59]] },
+      { enemyHealth: 2.03, bonus: 199, groups: [['record', 4, 1.49], ['foldingChair', 7, 1.13], ['rewindStopwatch', 10, 0.76], ['gradingStamp', 12, 0.66]] },
+      { enemyHealth: 2.09, bonus: 208, groups: [['scold', 3, 1.83], ['pencilCase', 12, 0.59], ['bookEnglish', 14, 0.51], ['assignment', 10, 0.77]] },
+      { enemyHealth: 2.15, bonus: 218, schoolEvent: 'groupProject', groups: [['gradingStamp', 12, 0.64], ['speakerBox', 5, 1.48], ['pencilCase', 12, 0.55], ['rewindStopwatch', 12, 0.76]] },
+      { enemyHealth: 2.05, bonus: 207, groups: [['chalkEraser', 14, 0.66], ['bookScience', 20, 0.51], ['answerStack', 11, 0.72]] },
+      { enemyHealth: 2.30, bonus: 0, groups: [['speakerBox', 6, 1.34], ['gradingStamp', 12, 0.61], ['foldingChair', 11, 0.91], ['rewindStopwatch', 14, 0.69], ['record', 5, 1.27]] },
+    ],
+  },
+  {
+    title: '옥상에 울리는 종', map: 'rooftopGarden', startingCoins: 1_780, reward: 1_200,
+    story: '발명실을 지나 옥상 정원에 올랐다. 세 입구로 몰려오는 종이 행렬 뒤에서 기말고사가 다시 움직인다. 마지막 종이 울릴 때까지 방어선을 지키자.',
+    waves: [
+      { enemyHealth: 1.71, bonus: 151, groups: [['bookEnglish', 10, 0.79], ['festivalBalloon', 12, 0.88], ['chalkEraser', 7, 0.89]] },
+      { enemyHealth: 1.75, bonus: 155, groups: [['rewindStopwatch', 6, 1.28], ['bookSocial', 12, 0.85], ['teacher', 7, 0.78]] },
+      { enemyHealth: 1.78, bonus: 164, groups: [['pencilCase', 9, 0.94], ['foldingChair', 4, 1.67], ['festivalBalloon', 12, 0.63]] },
+      { enemyHealth: 1.83, bonus: 175, groups: [['scold', 2, 2.26], ['assignment', 10, 0.93], ['gradingStamp', 8, 0.93], ['festivalBalloon', 8, 0.66]] },
+      { enemyHealth: 1.78, bonus: 168, schoolEvent: 'groupProject', groups: [['milkCarton', 10, 0.78], ['bookMath', 14, 0.58], ['tapeReel', 9, 0.74]] },
+      { enemyHealth: 1.94, bonus: 184, groups: [['speakerBox', 4, 1.73], ['record', 3, 1.62], ['rewindStopwatch', 7, 0.87], ['bookMath', 14, 0.52]] },
+      { enemyHealth: 2, bonus: 192, schoolEvent: 'sportsDay', groups: [['schedule', 2, 1.92], ['tapeReel', 15, 0.55], ['festivalBalloon', 15, 0.54], ['teacher', 9, 0.62]] },
+      { enemyHealth: 1.92, bonus: 185, groups: [['bookSocial', 14, 0.61], ['answerStack', 11, 0.76], ['milkCarton', 12, 0.7]] },
+      { enemyHealth: 2.09, bonus: 207, groups: [['gradingStamp', 13, 0.67], ['foldingChair', 8, 1.09], ['speakerBox', 5, 1.39], ['festivalBalloon', 14, 0.51]] },
+      { enemyHealth: 2.15, bonus: 216, schoolEvent: 'examSeason', groups: [['record', 5, 1.44], ['filmFolder', 10, 0.73], ['answerStack', 15, 0.69], ['assignment', 9, 0.79]] },
+      { enemyHealth: 2.22, bonus: 224, groups: [['brash', 5, 1.32], ['pencilCase', 16, 0.58], ['milkCarton', 12, 0.55], ['teacher', 14, 0.53]] },
+      { enemyHealth: 2.27, bonus: 233, groups: [['schedule', 3, 1.6], ['tapeReel', 20, 0.47], ['rewindStopwatch', 11, 0.71], ['foldingChair', 8, 0.94]] },
+      { enemyHealth: 2.18, bonus: 223, groups: [['pencilCase', 12, 0.61], ['chalkEraser', 13, 0.62], ['answerStack', 10, 0.75], ['armored', 7, 0.94]] },
+      { enemyHealth: 2.36, bonus: 0, finale: true, groups: [['finalExam', 1, 1.42], ['gradingStamp', 6, 1.04], ['speakerBox', 4, 1.65], ['rewindStopwatch', 9, 0.82], ['festivalBalloon', 18, 0.57], ['record', 4, 1.36]] },
     ],
   },
 ];

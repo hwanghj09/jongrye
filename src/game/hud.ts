@@ -520,7 +520,7 @@ export class BattleHud {
     const canUpgrade = unit.level < MAX_UNIT_LEVEL;
     const promotion = canUpgrade || unit.specialization ? undefined : promotionFor(unit.kind);
     const panel = controls.towerPanel;
-    const cost = canUpgrade ? upgradeCost(unit) : promotion?.cost;
+    const cost = canUpgrade ? upgradeCost(unit, battle.research) : promotion?.cost;
     const key = `${unit.slot}:${kind}:${unit.level}:${unit.targetPriority}:${panel}`;
     const changed = key !== this.detailKey;
     const wasFocused = changed && this.detail.contains(document.activeElement);

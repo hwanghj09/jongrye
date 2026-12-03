@@ -3,7 +3,7 @@ import {
   STUDENTS, studentTexture, studentUnlocked, type EnemyId, type StudentId,
 } from './data';
 import { breadGuardStats, BROADCAST_RADIUS, deploymentPrice, LUNCH_MENU_IDS, LUNCH_MENUS, promotionUnlockRequirement, snackHeal, studentStats, VACATION_PLAN_IDS, VACATION_PLANS, type Battle } from './game/battle';
-import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, RESEARCH_IDS, researchUnlock } from './game/research';
+import { availableCredits, defenseStars, maxMorale, nextResearchCost, RESEARCH, requiredResearchChapter, type ResearchId } from './game/research';
 import { SNACK_SKILL_IDS, SNACK_SKILLS } from './game/snack-skills';
 import { keyLabel, SHORTCUTS, shortcutIds, type Options, type Save, type Shortcut, type Volume } from './save';
 
@@ -38,6 +38,7 @@ export function chapterSelect(save: Save) {
       style="--chapter-column: ${column}; --chapter-row: ${row + 1}; --chapter-mobile-column: ${mobileColumn}; --chapter-mobile-row: ${mobileRow + 1}"
       aria-label="${index + 1}챕터 ${CHAPTERS[index].title}, 별 ${stars}개, ${status}" title="${CHAPTERS[index].title}">
       <span class="stage-anchor"><span class="stage-marker">${chapterArt(index)}</span></span>
+      <span class="stage-name">${index + 1}. ${mapOfChapter(index).name}</span>
       ${stageStars(stars)}
     </button>`;
   }).join('');
@@ -60,29 +61,47 @@ export function chapterSelect(save: Save) {
   </main>`;
 }
 
-export function researchPage(save: Save) {
-  const credits = availableCredits(save.stars, save.research);
-  const projects = RESEARCH_IDS.map((id) => {
-    const item = RESEARCH[id];
-    const rank = save.research[id] ?? 0;
-    const cost = nextResearchCost(id, save.research, save.unlocked);
-    const unlock = researchUnlock(id);
-    const status = unlock && cost === undefined ? icon('check') : !unlock ? `${rank}/${item.costs.length}` : '';
-    return `<article class="research-card" aria-labelledby="research-${id}">
+const researchSections = [
+  { name: '기초 연구', projects: ['preparation', 'morale', 'placement', 'supply', 'recovery'] },
+  { name: '심화 연구', projects: ['training', 'cooperation', 'resilience'] },
+  { name: '전직 연구', projects: ['yawn', 'vendor'] },
+] as const;
+
+function researchCard(id: ResearchId, save: Save, credits: number) {
+  const item = RESEARCH[id];
+  const rank = save.research[id] ?? 0;
+  const cost = nextResearchCost(id, save.research, save.unlocked);
+  const chapter = requiredResearchChapter(id, save.cleared);
+  const condition = chapter !== undefined ? `${chapter}챕터 클리어 후 가능` : cost !== undefined && cost > credits ? '학점 부족' : '';
+  return `<article class="research-card" aria-labelledby="research-${id}">
       <div class="research-card-heading">
-        ${icon(`research-${id}`, 'feature-art')}
-        <h2 id="research-${id}" tabindex="-1">${item.name}</h2>${status ? `<span>${status}</span>` : ''}
+        ${icon(item.icon, 'feature-art')}
+        <h3 id="research-${id}" tabindex="-1">${item.name}</h3>
+        ${'unlock' in item ? '' : `<span aria-label="${item.costs.length}단계 중 ${rank}단계">${rank}/${item.costs.length}</span>`}
       </div>
       <p>${item.description}</p>
-      ${cost === undefined ? '' : `<button type="button" class="button" data-action="learn" data-research="${id}"
-        aria-label="${item.name} 연구, 학점 ${cost}점"${cost > credits ? ' disabled' : ''}>${icon('credit')} <strong>${cost}</strong></button>`}
+      <div class="research-actions">
+        ${cost === undefined ? `<span class="research-complete">${icon('check')} 완료</span>` : `<button type="button" class="button" data-action="learn" data-research="${id}"
+          aria-label="${item.name} 연구, 학점 ${cost}점"${condition ? ` aria-describedby="requirement-${id}" disabled` : ''}>연구 ${icon('credit')} <strong>${cost}</strong></button>
+          ${condition ? `<span class="research-condition" id="requirement-${id}">${condition}</span>` : ''}`}
+      </div>
     </article>`;
+}
+
+export function researchPage(save: Save) {
+  const credits = availableCredits(save.stars, save.research);
+  const sections = researchSections.map(({ name, projects }, index) => {
+    return `<section class="research-section" aria-labelledby="research-section-${index}">
+      <h2 id="research-section-${index}">${name}</h2>
+      <div class="research-grid">${projects.map((id) => researchCard(id, save, credits)).join('')}</div>
+    </section>`;
   }).join('');
   return `<main class="page research-page">
-    <div class="page-top">${back()}<h1 class="sr-only" data-screen-title tabindex="-1">연구실</h1>${icon('lab', 'page-emblem')}
+    <div class="page-top">${back()}
+      <div class="research-title">${icon('lab')}<h1 data-screen-title tabindex="-1">연구실</h1></div>
       <span class="wallet" title="보유 학점">${icon('credit')}<span class="sr-only">보유 학점 </span><strong id="research-credits">${credits}</strong></span></div>
     <p class="research-note">챕터 최고 별 1개마다 학점 1점을 받습니다. 전투 보너스는 새 판부터 적용됩니다.</p>
-    <div class="research-grid">${projects}</div>
+    ${sections}
   </main>`;
 }
 
@@ -392,9 +411,11 @@ export function battlePage(battle: Battle) {
           const student = STUDENTS[id];
           const price = deploymentPrice(id, battle.research);
           return `<button type="button" class="placement-option" tabindex="-1" data-action="place" data-student="${id}" style="--angle: ${index * 60 - 90}deg"
-            aria-label="${student.name}, 전투 코인 ${price}" aria-describedby="placement-description-${id}">
-            <img src="${art(id)}" alt="" draggable="false"><small>${coin()} ${price}</small>
-            <span id="placement-description-${id}" hidden>${student.role}. ${student.trait}</span>
+            aria-label="${student.name}, 전투 코인 ${price}" aria-describedby="placement-role-${id} placement-description-${id}">
+            <img src="${art(id)}" alt="" draggable="false">
+            <span class="placement-label">${student.name}<span class="placement-price">${coin()}${price}</span></span>
+            <span class="placement-role" id="placement-role-${id}">${student.role}</span>
+            <span id="placement-description-${id}" hidden>${student.trait}</span>
           </button>`;
         }).join('')}
         ${iconButton('cancel-placement', 'close', '배치 취소', 'placement-cancel', 'tabindex="-1"')}

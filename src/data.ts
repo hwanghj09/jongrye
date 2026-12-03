@@ -4,16 +4,16 @@ import type { SchoolEventId } from './game/school-events';
 const breadGuardTowerStats = { damage: 36, range: 0, interval: 0 } as const;
 
 export const STUDENTS = {
-  standard: { name: '일반 학생', price: 100, unlock: 0, damage: 16, range: 148, interval: 0.74, role: '기본 공격', trait: '종이비행기를 빠르게 날려 선두를 공격합니다.', color: 0x457eae },
-  honor: { name: '모범생', price: 150, unlock: 0, damage: 28, range: 176, interval: 1.1, role: '단일 공격', trait: '연필로 정밀하게 공격합니다. 교과서와 시험 보스에게 추가 피해를 줍니다.', color: 0x5a62a1 },
+  standard: { name: '일반 학생', price: 100, unlock: 0, damage: 16, range: 148, interval: 0.74, role: '빠른 공격', trait: '종이비행기를 빠르게 날려 선두를 공격합니다.', color: 0x457eae },
+  honor: { name: '모범생', price: 150, unlock: 0, damage: 28, range: 176, interval: 1.1, role: '교과서·보스 특화', trait: '연필로 정밀하게 공격합니다. 교과서와 시험 보스에게 추가 피해를 줍니다.', color: 0x5a62a1 },
   specialist: { name: '특기생', price: 190, unlock: 0, damage: 35, range: 224, interval: 1.38, role: '장거리 정밀 공격', trait: '넓은 사거리에서 적 하나를 정밀하게 공격합니다.', color: 0x41589b },
   athletics: { name: '체육부', price: 200, unlock: 0, damage: 26, range: 128, interval: 1.2, role: '밀어내기', trait: '피구공으로 일반 적을 뒤로 밀어냅니다. 보스에게는 추가 피해를 줍니다.', color: 0x328b91 },
   art: { name: '미술부', price: 225, unlock: 0, damage: 20, range: 155, interval: 1.27, role: '범위 공격', trait: '물감 폭탄으로 가까이 모여 있는 적에게 범위 피해를 줍니다.', color: 0x855da3 },
-  sleeper: { name: '잠만보', price: 175, unlock: 95, damage: 10, range: 162, interval: 0.92, role: '이동 방해', trait: '터져 나오는 하품으로 일반 적의 이동 속도를 낮춥니다.', color: 0x4085a3 },
+  sleeper: { name: '잠만보', price: 175, unlock: 95, damage: 10, range: 162, interval: 0.92, role: '이동 감속', trait: '터져 나오는 하품으로 일반 적의 이동 속도를 낮춥니다.', color: 0x4085a3 },
   music: { name: '방송부', price: 0, unlock: 0, damage: 20, range: 157, interval: 1.09, role: '공격 속도 지원', trait: '음파로 범위 피해를 주고 가까운 학생의 공격 속도를 높입니다.', color: 0x4c69a6 },
   leader: { name: '반장', price: 0, unlock: 0, damage: 32, range: 171, interval: 1.05, role: '공격력 지원', trait: '가까운 학생들의 공격 피해를 높입니다.', color: 0x315992 },
   ace: { name: '전교 1등', price: 0, unlock: 0, damage: 47, range: 207, interval: 1.08, role: '보스 대응', trait: '먼 거리에서 한 적을 공격하고 시험 보스에게 추가 피해를 줍니다.', color: 0x445e9d },
-  snack: { name: '매점 단골', price: 225, unlock: 205, ...breadGuardTowerStats, role: '빵 전사 배치', trait: '가까운 길목에 빵 전사를 배치해 적을 한 기씩 막습니다.', color: 0x3878a5 },
+  snack: { name: '매점 단골', price: 225, unlock: 205, ...breadGuardTowerStats, role: '빵 전사로 길막', trait: '가까운 길목에 빵 전사를 배치해 적을 한 기씩 막습니다.', color: 0x3878a5 },
   troublemaker: { name: '말썽쟁이', price: 175, unlock: 0, damage: 58, range: 101, interval: 1.52, role: '근거리 강타', trait: '가까운 적 하나에게 구겨진 공책을 던져 큰 피해를 줍니다.', color: 0x3f58a5 },
   archiveExpert: { name: '족보 전문가', price: 0, unlock: 0, damage: 32, range: 178, interval: 1.1, role: '교과서·수행평가 추가 피해', trait: '교과서와 수행평가에 추가 피해를 줍니다.', color: 0x4b659d },
   artsSpecialist: { name: '예체능특기생', price: 0, unlock: 0, damage: 39, range: 224, interval: 1.32, role: '빠른 적 추가 피해·넉백', trait: '젊은 선생님과 수행평가에 추가 피해를 주고 일반 적을 가끔 밀어냅니다.', color: 0x3b6b9b },

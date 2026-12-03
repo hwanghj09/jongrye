@@ -176,6 +176,28 @@ function drawNotebook(canvas: Phaser.GameObjects.Graphics, chapter: number) {
         }
       }
       break;
+    case 'makerRoom':
+      canvas.lineStyle(1.35, blue, 0.43);
+      for (const [x, y] of [[334, 49], [788, 67], [995, 489]]) {
+        canvas.strokeRoundedRect(x, y, 138, 57, 6).lineBetween(x + 6, y + 46, x + 132, y + 46);
+        canvas.strokeRect(x + 12, y + 13, 32, 22).strokeRect(x + 21, y + 8, 14, 10);
+        canvas.strokePoints([{ x: x + 69, y: y + 33 }, { x: x + 85, y: y + 14 }, { x: x + 99, y: y + 33 }], true);
+        canvas.strokeCircle(x + 119, y + 23, 8).strokeCircle(x + 119, y + 23, 3);
+      }
+      drawDesks(canvas, [[81, 484]], true);
+      break;
+    case 'rooftopGarden':
+      canvas.lineStyle(1.3, graphite, 0.27).lineBetween(46, 35, 496, 35).lineBetween(672, 35, 1175, 35);
+      for (const [x, y] of [[282, 82], [809, 92], [514, 516], [990, 529]]) {
+        canvas.lineStyle(1.3, 0x587468, 0.47).strokeRoundedRect(x, y, 126, 58, 5);
+        canvas.strokeRoundedRect(x + 5, y + 5, 116, 45, 3);
+        for (let plant = 0; plant < 3; plant++) {
+          const center = x + 26 + plant * 37;
+          canvas.lineBetween(center, y + 38, center, y + 21);
+          canvas.strokeEllipse(center - 6, y + 23, 12, 6).strokeEllipse(center + 6, y + 18, 12, 6);
+        }
+      }
+      break;
     default:
       drawDesks(canvas);
   }
